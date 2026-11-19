@@ -614,6 +614,10 @@ _EXTERNAL_JS_RE = re.compile(
 )
 _ANCHOR_RE = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']((?:https?:)?//[^"'\s]+)""", re.I)
 _LOAD_KEYS = ("src", "poster", "image", "img", "icon", "thumbnail")
+# Blocks whose `src` is their own source text, not an address: code that
+# opens with a `//` comment reads as a protocol-relative URL otherwise.
+# What such a block loads is found in its text, like any other string.
+_SOURCE_TEXT_KINDS = ("code", "annotated-code", "live-snippet", "diagram", "svg")
 
 
 def _home_findings(staging: Path, origins: dict[str, list[Path]], texts: dict[Path, str]) -> list[Finding]:
@@ -823,9 +827,11 @@ def _values_at(node, keys: tuple[str, ...]):
         for x in node:
             yield from _values_at(x, keys)
     elif isinstance(node, dict):
+        own_text = node.get("k") in _SOURCE_TEXT_KINDS
         for k, v in node.items():
             if k in keys and isinstance(v, str):
-                yield v.strip()
+                if not (own_text and k == "src"):
+                    yield v.strip()
             else:
                 yield from _values_at(v, keys)
 

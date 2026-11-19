@@ -242,6 +242,22 @@ class TestTheLeakCheck:
         assert rc == 1
         assert "[external-load] https://img.example.com/a.png" in capsys.readouterr().out
 
+    def test_code_that_opens_with_a_comment_is_not_an_external_load(self, project, capsys) -> None:
+        # An annotated-code block keeps its code under `src`, the key an image keeps its address under.
+        block = '```oku-annotated-code\n{"src":"// META-INF/services/org.example.Plugin\\nclass A {}","lang":"java","annotations":[]}\n```\n'
+        fence = "```java\n// cdn.example.com/x is only a comment here\nclass B {}\n```\n"
+        (project / "docs" / "second.md").write_text(SECOND + "\n" + block + "\n" + fence, encoding="utf-8")
+        rc, _out = _pack(project)
+        assert rc == 0, capsys.readouterr().out
+
+    def test_a_protocol_relative_image_still_stops_the_pack(self, project, capsys) -> None:
+        (project / "docs" / "second.md").write_text(
+            SECOND + "\n![x](//img.example.com/a.png)\n", encoding="utf-8"
+        )
+        rc, _out = _pack(project)
+        assert rc == 1
+        assert "[external-load] //img.example.com/a.png" in capsys.readouterr().out
+
     def test_a_plain_external_link_is_a_note(self, project, capsys) -> None:
         (project / "docs" / "second.md").write_text(
             SECOND + "\nSee [the site](https://example.org/).\n", encoding="utf-8"
