@@ -121,6 +121,12 @@ uv run playwright install chromium
 uv run pytest -q                 # 2,300+ tests: converter, CLI, build, browser invariants
 ```
 
+## Feedback
+
+- Something broken? [Report a problem](https://github.com/mmdemirbas/oku/issues/new?template=bug.yml).
+- An idea, or a step that was harder than it should be? [Suggest an idea](https://github.com/mmdemirbas/oku/issues/new?template=idea.yml).
+- A question, or not sure it is a bug? [Start a discussion](https://github.com/mmdemirbas/oku/discussions).
+
 ## License
 
 [MIT](LICENSE).
