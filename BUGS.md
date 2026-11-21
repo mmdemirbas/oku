@@ -12,6 +12,69 @@ carries the record, including what was measured before and after.
 
 ---
 
+## A Mermaid gantt whose dates do not include today is drawn 2px tall
+
+- **Symptom.** A `mermaid` gantt renders as a hairline: the SVG is 738px
+  wide and 2px high at a 1280px viewport. The same source drew correctly
+  on the days its date range covered, so a delivered page goes wrong by
+  itself once its last task ends, and a plan for next year is wrong from
+  the start.
+- **Minimal reproduction.**
+
+  ````markdown
+  ```mermaid
+  gantt
+    dateFormat YYYY-MM-DD
+    section One
+    Task A :a1, 2026-01-01, 3d
+    Task B :after a1, 4d
+  ```
+  ````
+
+  `oku preview --out <dir> page.md`, open the result, read the largest
+  `svg` inside `oku-diagram`. `tools/mermaid_type_probe.py` reports it as
+  `drawn too small to read`.
+- **Expected vs actual.** Expected the box the tasks occupy, about
+  738x85. Actual, measured 2026-11-21 on kit `2026-10-26-r134` with the
+  vendored Mermaid 10.9.8:
+
+  | Source | `viewBox` | Drawn |
+  |---|---|---|
+  | Tasks in January 2026 | `-8 0 52459 148` | 738x2 |
+  | Tasks in November 2026 (range holds today) | `-8 0 1288 148` | 738x85 |
+  | January 2026 with `todayMarker off` | `-8 0 1288 148` | 738x85 |
+  | Tasks in March 2027 | `-16011 0 17291 148` | 738x6 |
+
+- **Where it was localised.** The diagram render pass in `kit/chrome.js`
+  replaces Mermaid's `viewBox` with one computed from `getBBox()` and
+  pins `max-width` to its width.
+- **Observed.** The four rows above: the box is wrong exactly when today
+  lies outside the task range, on either side, and right when the today
+  marker is switched off.
+- **Inferred, not executed.** Mermaid draws the today line at today's
+  x on the task scale, outside its own `viewBox` when today is out of
+  range, where it is clipped and invisible; the kit's `getBBox()` then
+  counts it. Which element carries the extent was not isolated.
+- **Workaround for an author.** `todayMarker off` in the gantt source.
+
+## `docs/diagrams.md` lists two Mermaid types as tested that the kit cannot draw
+
+- **Symptom.** The page says "Tested in this kit: … packet-beta,
+  architecture-beta". Both end in the kit's error card:
+  `No diagram type detected matching given configuration for text: …`.
+- **Minimal reproduction.** `uv run python tools/mermaid_type_probe.py`.
+  It draws one minimal diagram per listed type through `oku preview` and
+  exits 1 when one does not draw. Measured 2026-11-21: 16 of 19 draw; the
+  third failure is the gantt entry above.
+- **Expected vs actual.** The sentence is prose and nothing holds it, in
+  either language file. The vendored Mermaid is 10.9.8, the string
+  `architecture` occurs 0 times in `kit/vendor/mermaid.min.js`, and
+  upstream is at 12.3.0 (2026-11-03).
+- **Decision it waits on.** Whether Mermaid moves to 12.x. If it does,
+  both types draw and the sentence becomes true; if it does not, the two
+  names leave the sentence and the roadmap's "19 types catalogued". In
+  both cases the probe should become the test that holds the list.
+
 ## A dot-plot whose values are years labels its top tick `1.4k`
 
 - **Symptom.** A `dot-plot` with `min` 400 and `max` 1450 (Hijri death
