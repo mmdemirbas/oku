@@ -373,7 +373,9 @@ def running(ide: Ide) -> bool | None:
     its launcher (Contents/MacOS, bin/), or a JVM running its main class.
     """
     try:
-        ps = subprocess.run(["ps", "-A", "-o", "command="], capture_output=True, text=True, check=True).stdout
+        ps = subprocess.run(
+            ["ps", "-A", "-ww", "-o", "command="], capture_output=True, text=True, check=True
+        ).stdout
     except (OSError, subprocess.CalledProcessError):
         return None
     launchers = (str(ide.home / "Contents/MacOS") + os.sep, str(ide.home / "bin") + os.sep)
