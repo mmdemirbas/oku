@@ -289,6 +289,8 @@ def test_wide_flowchart_is_never_cut_off(page, wide_diagram, width):
     page.set_viewport_size({"width": width, "height": 900})
     page.goto(wide_diagram)
     page_quiet(page)
+    # Mermaid draws after the page has gone quiet on a slow runner.
+    page.wait_for_selector("oku-diagram .okd-render svg")
     r = page.evaluate(
         """() => {
             const el = document.querySelector('oku-diagram');

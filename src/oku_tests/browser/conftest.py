@@ -24,6 +24,14 @@ pytest.importorskip("playwright.sync_api")
 from oku import cli  # noqa: E402
 
 
+@pytest.fixture(scope="session")
+def browser_type_launch_args(browser_type_launch_args):
+    """Text is measured in some tests. Linux hints each glyph to whole pixels, so a
+    string's width there is not proportional to its size; macOS ignores the flag."""
+    args = [*browser_type_launch_args.get("args", []), "--font-render-hinting=none"]
+    return {**browser_type_launch_args, "args": args}
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _require_chromium():
     from playwright.sync_api import sync_playwright

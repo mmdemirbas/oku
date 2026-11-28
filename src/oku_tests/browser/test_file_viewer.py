@@ -139,7 +139,9 @@ def test_a_code_file_fills_the_frame(project, browser, viewport):
         page_quiet(pg)
         got = _open(pg, "tool.py")
         assert got["kind"] == "text"
-        assert got["w"] >= viewport[0] - 16 and got["h"] >= viewport[1] - 16, got
+        # The width the page has: less than the window where a scrollbar gutter is reserved.
+        width = pg.evaluate("document.documentElement.clientWidth")
+        assert got["w"] >= width - 16 and got["h"] >= viewport[1] - 16, got
     finally:
         context.close()
 
