@@ -8,6 +8,7 @@ kit-native SVG, so chart assertions DO require rendered <svg>.
 
 from __future__ import annotations
 
+from ._layout import LAYOUT_WIDTH
 from ._menu import flip_theme
 from ._wait import box_stable, page_quiet, scroll_stable
 
@@ -202,12 +203,15 @@ def test_the_warning_count_sits_on_the_warning_button(page, site_url):
     )
 
 
-# Gutters are measured against the layout viewport, `clientWidth`: the kit reserves the
-# scrollbar's gutter, which is 15px on a system without overlay scrollbars and 0 on one
-# with them, so `innerWidth` would count it as part of the right gutter.
-_MAIN_BOX = """() => { const r = document.querySelector('main').getBoundingClientRect();
-                       return [Math.round(r.x), Math.round(r.width),
-                               Math.round(document.documentElement.clientWidth - r.right)]; }"""
+# Gutters are measured against LAYOUT_WIDTH, so a reserved scrollbar gutter is not counted
+# as part of the right one.
+_MAIN_BOX = (
+    """() => { const r = document.querySelector('main').getBoundingClientRect();
+               return [Math.round(r.x), Math.round(r.width),
+                       Math.round("""
+    + LAYOUT_WIDTH
+    + """ - r.right)]; }"""
+)
 
 
 @pytest.mark.parametrize("width", [1600, 1280, 900])
@@ -264,11 +268,12 @@ def test_pinning_insets_the_column_rather_than_covering_it(page, site_url, width
         const m = document.querySelector('main').getBoundingClientRect();
         const n = document.querySelector('page-nav').getBoundingClientRect();
         return { mainLeft: Math.round(m.x), mainRight: Math.round(m.right),
-                 navRight: Math.round(n.right), vw: document.documentElement.clientWidth,
+                 navRight: Math.round(n.right),
                  scrim: getComputedStyle(document.body, '::before').content,
                  locked: getComputedStyle(document.body).overflow };
     }"""
     )
+    got["vw"] = page.evaluate(LAYOUT_WIDTH)
     assert got["mainLeft"] >= got["navRight"], (
         f"the pinned panel overlaps the column it is meant to sit beside: {got}"
     )
@@ -625,8 +630,7 @@ def test_lightbox_uses_full_viewport_and_keeps_live_content(page, site_url):
     page.wait_for_selector(".okt-lightbox.open")
 
     frame = page.locator(".okt-lightbox-frame").bounding_box()
-    # The layout viewport: a reserved scrollbar gutter is not part of it (see _MAIN_BOX).
-    vw, vh = page.evaluate("[document.documentElement.clientWidth, document.documentElement.clientHeight]")
+    vw, vh = page.evaluate(LAYOUT_WIDTH), page.evaluate("innerHeight")
     assert abs(frame["width"] - vw) <= 1 and abs(frame["height"] - vh) <= 1, (
         f"lightbox frame {frame['width']}x{frame['height']} must fill viewport {vw}x{vh}"
     )
