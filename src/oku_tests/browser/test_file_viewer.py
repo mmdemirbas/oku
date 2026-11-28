@@ -27,6 +27,7 @@ import pytest
 
 from oku import cli
 
+from ._layout import LAYOUT_WIDTH
 from ._wait import page_quiet
 
 pytestmark = pytest.mark.browser
@@ -140,7 +141,7 @@ def test_a_code_file_fills_the_frame(project, browser, viewport):
         got = _open(pg, "tool.py")
         assert got["kind"] == "text"
         # The width the page has: less than the window where a scrollbar gutter is reserved.
-        width = pg.evaluate("document.documentElement.clientWidth")
+        width = pg.evaluate(LAYOUT_WIDTH)
         assert got["w"] >= width - 16 and got["h"] >= viewport[1] - 16, got
     finally:
         context.close()
