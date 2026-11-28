@@ -1218,6 +1218,38 @@ def test_undefined_footnote_and_link_reference_are_flagged(tmp_path: Path) -> No
     assert len(ln) == 1 and "nope" in ln[0]["message"], ln
 
 
+@pytest.mark.parametrize(
+    "sample",
+    [
+        pytest.param(
+            "It prints `Reference link [id][0] has no [0]:\ndefinition, so [id][0] is literal`.",
+            id="code-span-across-two-lines",
+        ),
+        pytest.param(
+            "- An entry.\n\n  ````markdown\n  var first = map[id][0];\n  ````",
+            id="fence-indented-under-a-list-item",
+        ),
+        pytest.param(
+            "<div id=\"probe\"></div>\n<script>\nvar map = {a: [1]}, id = 'a';\n\n"
+            "var first = map[id][0]; // and a[^1]\n</script>",
+            id="script-island",
+        ),
+        pytest.param("<pre>\nmap[id][0]\n</pre>", id="pre-island"),
+    ],
+)
+def test_reference_shaped_code_is_not_a_reference(tmp_path: Path, sample: str) -> None:
+    """Program text is not markdown, wherever it is written. The line after
+    each sample holds a real undefined reference, so a scan that drops too
+    much fails here as well, and its line number must not move."""
+    page = {"k": "page", "t": "T", "b": [f"## S {{#s}}\n\n{sample}\n\nA [bad][nope] link.\n"]}
+    issues = cli.check_pages([(tmp_path / "page.json", page)], tmp_path)
+    refs = _issues_of(issues, code="undefined-link-reference")
+    assert [r["message"].split(" has ")[0] for r in refs] == ["Reference link [bad][nope]"], refs
+    assert not _issues_of(issues, code="undefined-footnote"), issues
+    expected_line = page["b"][0].split("\n").index("A [bad][nope] link.") + 1
+    assert refs[0]["where"] == f"b[0] line {expected_line}", refs
+
+
 # ---------- empty layout payloads ----------
 
 

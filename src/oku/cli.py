@@ -3112,6 +3112,11 @@ _HTML_RAW_TEXT_RE = re.compile(r"<(script|style|textarea)\b[^>]*>.*?</\1\s*>", r
 # list and not the other is a <pre> whose body is read as prose.
 _RAW_TEXT_OPEN_RE = re.compile(r"<(?:" + "|".join(sorted(_RAW_TEXT_TAGS)) + r")\b", re.I)
 _RAW_TEXT_CLOSE_RE = re.compile(r"</(?:" + "|".join(sorted(_RAW_TEXT_TAGS)) + r")\s*>", re.I)
+# A raw-text element that starts its line, body and all. Anchored to the line
+# start so a tag merely named in a sentence opens nothing.
+_RAW_TEXT_ELEMENT_RE = re.compile(
+    r"^[ \t]*<(" + "|".join(sorted(_RAW_TEXT_TAGS)) + r")\b[^>]*>.*?</\1\s*>", re.I | re.S | re.M
+)
 
 
 def _island_balance(src: str, stack: list[tuple[str, int]], lineno: int = 0) -> None:
@@ -3866,11 +3871,14 @@ def _lint_md_reference_forms(
     the page. The renderer leaves it as literal source text, so nothing
     else in the pipeline tells the author it did not resolve."""
     issues: list[tuple[str, str, str, str]] = []
-    prose, _ = _split_md_fences(text)
-    for lineno, raw in prose:
-        if _MD_FOOTNOTE_DEF_RE.match(raw) or _MD_LINK_DEF_RE.match(raw):
+    # Program text is not markdown: `map[id][0]` in a fence (a list item's
+    # indented one too), in a <script> or <pre>, or in a code span that wraps
+    # onto a second line is no reference. All three are blanked over the whole
+    # string, keeping every line break, so line numbers stay true.
+    shown = _RAW_TEXT_ELEMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), _md_fence_mask(text))
+    for lineno, line in enumerate(_mask_code_spans(shown).split("\n"), start=1):
+        if _MD_FOOTNOTE_DEF_RE.match(line) or _MD_LINK_DEF_RE.match(line):
             continue
-        line = _INLINE_CODE_RE.sub("", raw)
         for fid in _MD_FOOTNOTE_REF_RE.findall(line):
             if fid not in fn_defs:
                 issues.append(

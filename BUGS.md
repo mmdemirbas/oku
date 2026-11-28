@@ -12,39 +12,6 @@ carries the record, including what was measured before and after.
 
 ---
 
-## A double index inside an island's `<script>` is reported as a reference link
-
-- **Symptom.** `oku check` prints `undefined-link-reference` for a line of
-  JavaScript: `Reference link [id][0] has no [0]: definition on this page;
-  it renders as literal text.` Under `--strict` the page fails.
-- **Minimal reproduction.**
-
-  ````markdown
-  ## One {#one}
-
-  A paragraph.
-
-  <div id="probe"></div>
-  <script>
-  var map = {a: [1]}, id = 'a';
-  var first = map[id][0];
-  </script>
-  ````
-
-  `oku check` in that directory, measured 2026-11-21 on kit
-  `2026-10-26-r134`: one warning, at the `map[id][0]` line.
-- **Expected vs actual.** Expected no finding: the body of a `<script>`
-  is program text, and the renderer treats it as such (the script runs,
-  and the page it was found on behaved correctly in a browser). Actual:
-  the reference-link check reads it as markdown.
-- **Where it was localised.** Only as far as the rule: the check that
-  emits `undefined-link-reference`.
-- **Observed.** The warning on the six-line page above, and its absence
-  once the line is written `var els = map[id]; var first = els[0];`.
-- **Inferred, not executed.** That the check runs over island lines
-  without blanking raw-text element bodies, which the glossary-element
-  scan does. `<style>` and `<pre>` bodies were not tried.
-
 ## A Mermaid gantt whose dates do not include today is drawn 2px tall
 
 - **Symptom.** A `mermaid` gantt renders as a hairline: the SVG is 738px
