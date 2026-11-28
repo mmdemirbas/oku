@@ -1,6 +1,6 @@
 name: pages
 
-# Publishes two things to https://mmdemirbas.github.io/oku/: the landing page
+# Publishes two things to GitHub Pages, read at https://tools.mdemirbas.com/oku/: the landing page
 # in site/ at the root (plain static HTML, generated from a spec by
 # atolye/bin/web/landing/build.py and committed, plus one redirect stub per
 # documentation page at its old root address), and the documentation built by
@@ -44,6 +44,8 @@ jobs:
           mkdir -p out/docs
           cp -R site/. out/
           cp -R docs/dist/site/. out/docs/
+          # site/sitemap.xml names the landing only; list the documentation too and give it canonical links.
+          python3 tools/site_addresses.py out
           # Keep every _oku/ asset (Pages skips underscore paths only under Jekyll; this makes it explicit)
           touch out/.nojekyll
 
