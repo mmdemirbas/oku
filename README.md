@@ -1,6 +1,6 @@
 # oku
 
-**Markdown in, self-contained visual HTML out.** Charts, tables, diagrams
+**Send a report that opens from the attachment.** Charts, tables, diagrams
 and step flows are typed fences in an ordinary Markdown file. The browser
 renders them with Custom Elements; one command builds a multi-page site
 with search, and a single-file copy of every page that opens from
@@ -15,9 +15,11 @@ with search, and a single-file copy of every page that opens from
 
 ## Why
 
-- **The reader gets one file.** It opens from a mail attachment, follows
-  the OS theme, and ships Mermaid, Prism and its fonts beside the output
-  instead of loading them from a CDN.
+- **The reader opens one file.** It works from a mail attachment and
+  follows the OS theme; charts and tables render from that file alone.
+  Mermaid, Prism and the fonts sit once in an `_oku/` folder beside the
+  pages. A page with a Mermaid diagram that travels without the folder
+  fetches Mermaid from a CDN.
 - **The author writes Markdown.** GitHub, Obsidian and VS Code still
   render the prose, the tables and the Mermaid; an `oku-*` fence shows
   there as readable JSON.
@@ -79,7 +81,7 @@ Markdown format existed keep rendering; `oku migrate` converts them.
 | **Tables** | sort, filter, chip rack, Table / List / Cards / Board views, a header that stays in view, copy as TSV or Markdown |
 | **Chrome** | one drawer holding the site tree and the on-page TOC, a reading rail with a landmark minimap, full-text search (Pagefind), one menu for text size, column width, theme, language and reader placeholders |
 | **Translations** | `page.md` and `page.tr.md` side by side; the manifest pairs them and the switch appears only where there is somewhere to go |
-| **Outputs** | `dist/standalone/` — one self-contained HTML per page; `dist/site/` — a multi-page site with a search index and `llms.txt` |
+| **Outputs** | `dist/standalone/` — one HTML file per page (fonts in `_oku/` beside them); `dist/site/` — a multi-page site with a search index and `llms.txt` |
 
 ## CLI
 
