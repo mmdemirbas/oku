@@ -86,7 +86,7 @@ def accent_pages(tmp_path_factory) -> dict[str, Path]:
 
 READ = """() => {
   const cs = getComputedStyle(document.documentElement);
-  const svg = document.querySelector('oku-diagram svg');
+  const svg = document.querySelector('oku-diagram .okd-render svg');
   return {
     accent: cs.getPropertyValue('--accent').trim(),
     soft: cs.getPropertyValue('--accent-soft').trim(),

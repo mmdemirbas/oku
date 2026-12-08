@@ -345,7 +345,7 @@ var __okuPanZoom = (function () {
     // populated by the caller. Cloning loses interactivity — that's
     // intentional; the live SVG is in the stage above.
     requestAnimationFrame(function () {
-      var svg = inner.querySelector('svg');
+      var svg = inner.querySelector('svg:not(.okt-bar *)');
       if (!svg) return;
       var copy = svg.cloneNode(true);
       copy.removeAttribute('width');
@@ -11625,7 +11625,7 @@ class OkuChart extends HTMLElement {
      value across all distributions" in a single glance. */
   _wireRidgelineCursor(lo, hi) {
     var self = this;
-    var svg = self.querySelector('svg');
+    var svg = self.querySelector('svg.okc-svg');
     if (!svg) return;
     var cursor = svg.querySelector('.okc-ridge-cursor');
     var label = svg.querySelector('.okc-ridge-cursor-label');
@@ -15439,9 +15439,8 @@ function __okuEnhanceBarCharts(root) {
     // DIV-based bars used to have no controls at all; the user
     // explicitly flagged that (Q14). Add a thin .okt-bar with three
     // affordances: Copy data (TSV), Configure (gear → popover), and
-    // Expand (lightbox). The toolbar lives at the top-right of the
-    // host like SVG charts do; CSS gives the host position:relative
-    // already so absolute positioning anchors cleanly.
+    // Expand (lightbox). The toolbar is the host's first row, as on
+    // SVG charts.
     if (!host.querySelector(':scope > .okt-bar')) {
       // .okt-host is the class the shared `.okt-host:hover .okt-bar`
       // CSS rule keys off — without it the toolbar stays at opacity 0
@@ -15458,7 +15457,7 @@ function __okuEnhanceBarCharts(root) {
         '<button type="button" title="Expand to fullscreen" aria-label="Expand to fullscreen">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 4 20 10 20"/><polyline points="20 10 20 4 14 4"/><line x1="14" y1="10" x2="20" y2="4"/><line x1="10" y1="14" x2="4" y2="20"/></svg>' +
         '</button>';
-      host.appendChild(bar);
+      host.prepend(bar);
       var btns = bar.querySelectorAll('button');
       // Copy data (TSV) — walk .bar-row to emit label \t value per row.
       // For .bar-chart-multi (stacked / grouped), emit one column per
@@ -16604,7 +16603,7 @@ var __okuVisualTools = (function () {
       });
       bar.appendChild(btn);
     });
-    host.appendChild(bar);
+    host.prepend(bar);
     return bar;
   }
 
@@ -17326,7 +17325,7 @@ function __okuFigureForAnchor(anchor, scope) {
     // plots. The rail's thumbnail carries the same scar.
     if (e.matches('svg.okc-svg, .bar-chart.okt-host')) return e;
     if (e.matches('oku-diagram, .mermaid')) {
-      var inner = e.querySelector('svg');
+      var inner = e.querySelector('svg:not(.okt-bar *)');
       if (inner) return inner;
     }
   }

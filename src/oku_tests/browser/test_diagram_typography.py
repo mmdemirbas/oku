@@ -84,7 +84,7 @@ READ = """(names) => {
   for (const name of names) {
     const sec = document.getElementById(name);
     if (!sec) { out[name] = null; continue; }
-    const svg = sec.querySelector('oku-diagram svg');
+    const svg = sec.querySelector('oku-diagram .okd-render svg');
     out[name] = {
       width: svg ? Math.round(svg.getBoundingClientRect().width) : 0,
       error: !!sec.querySelector('.okd-error-card'),
@@ -103,7 +103,7 @@ def drawn(browser, typography_page) -> dict:
         until(
             pg,
             "() => [...document.querySelectorAll('oku-diagram')]"
-            ".every(d => d.querySelector('svg') || /Parse error|failed to render/i.test(d.textContent))",
+            ".every(d => d.querySelector('.okd-render svg') || /Parse error|failed to render/i.test(d.textContent))",
             timeout=30000,
             what="every diagram finished (drew or reported)",
         )

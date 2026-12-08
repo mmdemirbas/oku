@@ -104,7 +104,7 @@ def page(built, browser):
 # so a renderer that answers some fourth way still counts as answering.
 STATE = """(id) => {
   const sec = document.getElementById(id);
-  const svg = sec.querySelector('svg');
+  const svg = sec.querySelector('svg:not(.okt-bar *)');
   return {
     hidden: sec.querySelectorAll('.okc-hidden').length,
     dim: sec.querySelectorAll('.dim').length,

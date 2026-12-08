@@ -105,7 +105,7 @@ def rendered(browser, served) -> dict:
             const sec = document.getElementById(name);
             out[name] = sec ? {
               card: !!sec.querySelector('.okt-block-error'),
-              svg: !!sec.querySelector('svg'),
+              svg: !!sec.querySelector('svg:not(.okt-bar *)'),
               bars: sec.querySelectorAll('.okt-bar').length,
               text: (sec.textContent || '').replace(/\\s+/g, ' ').trim().slice(0, 120),
             } : null;

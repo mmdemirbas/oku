@@ -343,7 +343,7 @@ def test_charts_render_kit_native_svg(page, site_url):
     _goto(page, f"{site_url}/docs/charts.html")
     page.wait_for_selector("oku-chart svg")
     assert page.locator("oku-chart").count() >= 40, "charts page lost its fence-lifted charts"
-    assert page.locator("oku-chart svg").count() >= 40, "charts must render kit-native SVG"
+    assert page.locator("oku-chart svg.okc-svg").count() >= 40, "charts must render kit-native SVG"
     assert _literal_tag_text_nodes(page) == 0
 
 
@@ -655,7 +655,7 @@ def test_lightbox_chart_tooltip_still_fires(page, site_url):
     page.hover('oku-chart[type="line"]')
     page.click('oku-chart[type="line"] [title*="ullscreen"]')
     page.wait_for_selector(".okt-lightbox.open")
-    page.locator(".okt-lightbox oku-chart svg").first.hover(position={"x": 150, "y": 100})
+    page.locator(".okt-lightbox oku-chart svg.okc-svg").first.hover(position={"x": 150, "y": 100})
     page.wait_for_selector(".okc-tooltip.visible", timeout=3000)
     page.keyboard.press("Escape")
 
@@ -740,7 +740,7 @@ def test_gantt_labels_never_clip_at_svg_edge(page, site_url):
                 });
                 host.appendChild(ex);
                 document.querySelector('main section').appendChild(host);
-                const svg = host.querySelector('svg');
+                const svg = host.querySelector('svg.okc-svg');
                 if (!svg) return {rendered: false};
                 const sr = svg.getBoundingClientRect();
                 const rows = [...svg.querySelectorAll('.okc-gantt-label')].map(t => {
@@ -828,7 +828,7 @@ def test_gutter_charts_keep_long_labels_inside_the_svg(page, site_url):
                     ex.textContent = JSON.stringify(payload);
                     host.appendChild(ex);
                     document.querySelector('main section').appendChild(host);
-                    const svg = host.querySelector('svg');
+                    const svg = host.querySelector('svg.okc-svg');
                     if (!svg) { host.remove(); return {rendered: false}; }
                     const sr = svg.getBoundingClientRect();
                     const rows = [...svg.querySelectorAll(selector)].map(t => {
@@ -992,7 +992,7 @@ def test_every_chart_on_the_charts_page_renders_a_visual(page, site_url):
     empty = page.evaluate(
         """() => [...document.querySelectorAll('oku-chart')]
              .filter(c => {
-               const v = c.querySelector('svg, .bar-chart, .bar-chart-multi, .waffle, .kpi-grid');
+               const v = c.querySelector('svg:not(.okt-bar *), .bar-chart, .bar-chart-multi, .waffle, .kpi-grid');
                if (!v) return true;
                const r = v.getBoundingClientRect();
                return r.width < 8 || r.height < 8;
@@ -1089,7 +1089,7 @@ def test_theme_toggle_leaves_the_dom_where_it_started(page, site_url):
     sluggish. Six round trips must land on the counts it started with."""
     snapshot = """() => ({
       elements: document.querySelectorAll('main *').length,
-      chartSvgs: document.querySelectorAll('oku-chart svg').length,
+      chartSvgs: document.querySelectorAll('oku-chart svg.okc-svg').length,
       copyBtns: document.querySelectorAll('main .copy-btn').length,
       wrapBtns: document.querySelectorAll('main .okt-wrap-btn').length,
       tableWraps: document.querySelectorAll('main .okt-table-wrap').length,

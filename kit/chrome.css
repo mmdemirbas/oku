@@ -2105,22 +2105,20 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   .okt-mdview-actions :is(.okt-mdview-copy, .okt-mdview-open, .okt-mdview-editor-go) { padding: 0 8px; }
 }
 
-/* Shared toolbar for diagrams + charts. Lives top-right of the host
-   element; reveals on hover/focus-within. Each button is the same
-   shape as .copy-btn for a single mental model. */
+/* Diagram + chart toolbar: the host's first row (over its corner it
+   covered titles, values, nodes), there at rest so hover moves nothing.
+   Buttons as .copy-btn; 44px for a finger. */
 .okt-bar {
-  position: absolute; top: 8px; right: 8px;
   display: flex; gap: 4px;
-  /* A chart in a narrow column is less wide than its five buttons: they
-     wrap onto a second row rather than hang out of the host. */
   flex-wrap: wrap; justify-content: flex-end;
-  max-width: calc(100% - 8px);
+  margin-bottom: 4px;
+  grid-column: 1 / -1;
   opacity: 0; transition: opacity 0.15s;
-  z-index: 10;
   pointer-events: none;
 }
 .okt-host:hover .okt-bar,
 .okt-host:focus-within .okt-bar { opacity: 1; pointer-events: auto; }
+@media (hover: none) { .okt-bar { opacity: 1; pointer-events: auto; } }
 .okt-bar button {
   width: 30px; height: 30px;
   border-radius: 6px;
@@ -2142,6 +2140,10 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   outline-offset: 2px;
 }
 .okt-bar button svg { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  .okt-bar button { width: 44px; height: 44px; }
+  .okt-bar button svg { width: 18px; height: 18px; }
+}
 .okt-bar-sep {
   display: inline-block;
   width: 1px;
@@ -5289,7 +5291,7 @@ footer {
      language pills, 25 fold markers, 10 column-resize bars and a full
      table toolbar — filter box, stats counter, both copy buttons —
      printed onto paper, where none of them can be operated. */
-  .okt-code-lang, .okt-code-bar, .okt-fold-marker, .okt-col-resize,
+  .okt-code-lang, .okt-code-bar, .okt-bar, .okt-fold-marker, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
   .okt-sortable::after { content: none !important; }

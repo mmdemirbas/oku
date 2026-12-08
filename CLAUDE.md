@@ -2405,6 +2405,29 @@ against every line box of the code, at 390 touch and 1440 desk, light
 and dark, wrapped and not, in the file viewer, keyboard included) and
 `browser/test_code_label_stays_in_its_corner.py`.
 
+**A chart's or a diagram's toolbar takes a row of its own too.** The
+same complaint, the rest of its class: `.okt-bar` (reset, copy, PNG,
+configure, expand; a diagram's source toggle) was absolute at the host's
+top-right, 30px buttons from 8px down, and that corner is where a chart
+draws its title, its legend row and the top of its plot, and Mermaid its
+first nodes. Measured on the kit's ten English doc pages: 92 buttons over
+text at 1440 and 166 at 390, "Reset zoom" over the title "Chart sample —
+cost vs. impact" among them. Now `makeToolbar` and the HTML bar charts'
+enhancer `prepend` the bar: it is the host's first row, in flow, there at
+rest (opacity only, so hover moves nothing), drawn under `(hover: none)`,
+44px buttons under `(pointer: coarse)`, hidden in print. Its buttons are
+icons with an `aria-label`, so the row adds no text to find or a copy.
+
+Prepending it put the toolbar's icons BEFORE the plot in document order,
+so a bare `querySelector('svg')` on a host now finds an icon. The three
+that did (the lightbox minimap, the ridgeline cursor, the rail's figure
+for a diagram) ask for `svg.okc-svg` or `svg:not(.okt-bar *)`; any new
+lookup must too. Held by `browser/test_figure_controls_cover_no_text.py`:
+every chart type in the schema's enum, the HTML bar charts, a chart grid
+and eleven Mermaid types, each button's box against every text box the
+figure draws, at 390 touch and 1440 desk, light and dark; plus no text in
+the row, 44px targets, no shift on hover, and the buttons by keyboard.
+
 **Add a regression test with every fix.** The user has explicitly
 called out that bugs keep recurring because tests don't cover the
 surface. For Python CLI behaviour use pytest under

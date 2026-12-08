@@ -62,7 +62,7 @@ GEOMETRY = """() => {
   };
   return {
     main: box('main'),
-    chart: box('oku-chart svg'),
+    chart: box('oku-chart svg.okc-svg'),
     nav: box('page-nav'),
     navLink: box('.page-nav-tree a'),
     menuBtn: box('.ctrl-btn.menu-toggle'),

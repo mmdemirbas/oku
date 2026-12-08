@@ -234,7 +234,7 @@ def test_mermaid_fits_container(page, served):
     fit = page.eval_on_selector(
         "oku-diagram",
         """el => {
-            const svg = el.querySelector('svg');
+            const svg = el.querySelector('.okd-render svg');
             const host = el.querySelector('.okd-render');
             if (!svg || !host) return {ok:false, reason:'no svg/host'};
             return {ok: svg.getBoundingClientRect().width <= host.getBoundingClientRect().width + 1,
@@ -295,7 +295,7 @@ def test_wide_flowchart_is_never_cut_off(page, wide_diagram, width):
         """() => {
             const el = document.querySelector('oku-diagram');
             const host = el.querySelector('.okd-render');
-            const svg = el.querySelector('svg');
+            const svg = el.querySelector('.okd-render svg');
             if (!svg || !host) return null;
             const hb = host.getBoundingClientRect(), sb = svg.getBoundingClientRect();
             const outside = [...svg.querySelectorAll('.node, .edgeLabel, foreignObject')]

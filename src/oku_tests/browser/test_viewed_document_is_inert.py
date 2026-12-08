@@ -149,7 +149,7 @@ PROBE = """() => {
     reaching: document.querySelectorAll('.okt-mdview base, .okt-mdview meta').length,
     handlers: view.querySelectorAll('[onerror], [onload], [onclick], [onmouseover]').length,
     notice: view.querySelector('.okt-mdview-inert') ? view.querySelector('.okt-mdview-inert').textContent.trim() : null,
-    diagramDrew: !!view.querySelector('oku-diagram svg'),
+    diagramDrew: !!view.querySelector('oku-diagram .okd-render svg'),
     barsDrew: view.querySelectorAll('.okt-bar, .okt-bar-row, [class*="okt-bar"]').length,
     cardText: view.querySelector('.okt-card') ? view.querySelector('.okt-card').textContent.replace(/\\s+/g, ' ').trim() : null,
     sourceHasScript: !!src && src.textContent.indexOf('__RAN_SCRIPT') >= 0,
@@ -177,7 +177,7 @@ def opened(browser, served):
         pg.wait_for_function("() => window.__okuRendered === true", timeout=60000)
         pg.click("a[href='/note.md']")
         pg.wait_for_selector(".okt-mdview-rendered", timeout=20000)
-        pg.wait_for_selector(".okt-mdview-rendered oku-diagram svg", timeout=30000)
+        pg.wait_for_selector(".okt-mdview-rendered oku-diagram .okd-render svg", timeout=30000)
         yield pg.evaluate(PROBE)
     finally:
         pg.close()

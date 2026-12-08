@@ -239,6 +239,12 @@ def test_a_stacked_row_contributes_the_segment_the_line_falls_inside(chart_page)
     stacked row that is one segment, not the whole row — and at a given x
     the two rows can be inside different series, which is the read the
     old tooltip could not give at all."""
+    # Below the fold of a 1200px viewport since the toolbar took its row,
+    # and a pointer cannot reach what the viewport does not show.
+    chart_page.evaluate(
+        "() => document.getElementById('stacked').closest('section').querySelector('.bar-chart')"
+        ".scrollIntoView({ behavior: 'instant', block: 'center' })"
+    )
     rects = chart_page.evaluate(FILL_RECTS, "#stacked")
     assert len(rects) == 4, rects
     # Halfway across: alpha splits 4/6 so the line is in its second

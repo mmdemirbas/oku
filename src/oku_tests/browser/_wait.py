@@ -121,7 +121,7 @@ def after_rerender(page, action, *, selector: str = "oku-diagram", timeout: int 
         f" const hosts = [...document.querySelectorAll({json.dumps(selector)})];"
         " if (!hosts.length) return false;"
         " return hosts.every((h) => {"
-        "   const s = h.querySelector('svg');"
+        "   const s = h.querySelector('svg:not(.okt-bar *)');"
         "   return (s && !s.dataset.okuPrevRender) || /Parse error/.test(h.textContent); }); }",
         timeout=timeout,
         what=f"every {selector} drew again after the action",

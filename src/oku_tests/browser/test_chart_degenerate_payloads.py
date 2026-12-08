@@ -293,7 +293,7 @@ def drawn(browser, accepted, tmp_path_factory) -> dict:
                 }
               }
             }
-            out[name] = {bad: [...new Set(bad)].slice(0, 4), marks: marks, svg: !!sec.querySelector('svg')};
+            out[name] = {bad: [...new Set(bad)].slice(0, 4), marks: marks, svg: !!sec.querySelector('svg:not(.okt-bar *)')};
           }
           return out;
         }""",

@@ -37,7 +37,7 @@ MOUNT = """(src) => {
 STATE = """() => {
   const d = document.querySelector('#a11y-probe oku-diagram');
   const render = d.querySelector(':scope > .okd-render');
-  const svg = d.querySelector('svg');
+  const svg = d.querySelector('.okd-render svg');
   return {
     failed: /Parse error/.test(d.textContent),
     nodes: d.querySelectorAll('svg .node').length,

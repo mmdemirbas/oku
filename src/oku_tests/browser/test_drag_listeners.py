@@ -255,7 +255,7 @@ def test_a_column_still_resizes_and_gives_its_handlers_back(counted) -> None:
 
 
 def test_a_chart_still_pans_and_gives_its_handlers_back(counted) -> None:
-    chart = counted.query_selector("oku-chart svg")
+    chart = counted.query_selector("oku-chart svg.okc-svg")
     chart.scroll_into_view_if_needed()
     scroll_stable(counted)
     before = counts(counted)
