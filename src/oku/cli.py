@@ -9645,13 +9645,23 @@ def cmd_preview(args: argparse.Namespace) -> int:
 # independent of the CDN earlier.
 #
 # Inlining mermaid into each page is the obvious fix and the wrong one:
-# it is 3,337,857 bytes against a 1.1 MB page, and a doc tree pays that
+# it is 5,757,583 bytes (12.4.1) against a 1.5 MB page, and a doc tree pays that
 # per page that draws anything. The files are identical across every
 # document, so they are fetched ONCE into the installed kit and shared —
 # which also stops a reader's browser re-fetching 3.3 MB per cold page
 # load. The CDN stays as the fallback for a file that travels alone.
+#
+# mermaid is pinned to one release and one hash. It was `@10`, a range: a
+# file vendored once kept whatever 10.x it got, and 10.x bundles a KaTeX
+# with GHSA-238p-pmpm-9mq7 (prototype pollution bypasses `trust`; katex
+# < 0.18.2). 12.4.1 bundles KaTeX 0.18.11. Diagram text comes from agents
+# and from any Markdown a board opens, so it is not always trusted. The
+# hash is the file's SRI digest (the same bytes on npm and jsDelivr): the
+# fetch refuses other bytes, a vendored file without it is replaced, and
+# chrome.js's CDN fallback carries it as `integrity` (test_vendor_pins).
 _PRISM_VERSION = "1.29.0"
-_MERMAID_VERSION = "10"
+_MERMAID_VERSION = "12.4.1"
+_MERMAID_SRI = "sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO"
 _PRISM_CDN = f"https://cdn.jsdelivr.net/npm/prismjs@{_PRISM_VERSION}/"
 _MERMAID_CDN = f"https://cdn.jsdelivr.net/npm/mermaid@{_MERMAID_VERSION}/dist/mermaid.min.js"
 # The five the loader preloads, plus the languages this kit's own pages
@@ -9837,9 +9847,27 @@ def vendor_dir() -> Path:
     return _kit_assets_dir() / "vendor"
 
 
+# Files whose bytes are pinned, not just their names: a vendored copy
+# whose digest differs is a different release and is never served.
+_VENDOR_SRI = {"mermaid.min.js": _MERMAID_SRI}
+
+
+def _sri(data: bytes) -> str:
+    return "sha384-" + base64.b64encode(hashlib.sha384(data).digest()).decode("ascii")
+
+
+def _vendored_ok(rel: str, path: Path) -> bool:
+    if rel not in _VENDOR_SRI:
+        return path.exists()
+    try:
+        return _sri(path.read_bytes()) == _VENDOR_SRI[rel]
+    except OSError:
+        return False
+
+
 def vendor_is_complete() -> bool:
     root = vendor_dir()
-    return all((root / rel).exists() for rel, _url in _vendor_files())
+    return all(_vendored_ok(rel, root / rel) for rel, _url in _vendor_files())
 
 
 def fetch_vendor(*, update: bool = False, quiet: bool = False) -> tuple[int, int]:
@@ -9854,9 +9882,15 @@ def fetch_vendor(*, update: bool = False, quiet: bool = False) -> tuple[int, int
     fetched = skipped = 0
     for rel, url in _vendor_files():
         dest = root / rel
-        if dest.exists() and not update:
+        if not update and _vendored_ok(rel, dest):
             skipped += 1
             continue
+        # A pinned file with other bytes (an older release vendored before
+        # the pin moved) goes before the fetch, not after it: if the fetch
+        # fails, the loader falls back to the pinned CDN copy instead of
+        # serving the release the pin moved away from.
+        if rel in _VENDOR_SRI and dest.exists():
+            dest.unlink()
         dest.parent.mkdir(parents=True, exist_ok=True)
         try:
             with urllib.request.urlopen(url, timeout=30) as r:  # noqa: S310 - pinned https CDN
@@ -9864,6 +9898,12 @@ def fetch_vendor(*, update: bool = False, quiet: bool = False) -> tuple[int, int
         except (urllib.error.URLError, OSError, ValueError) as e:
             if not quiet:
                 print(f"  ! {rel}: {e}", file=sys.stderr)
+            continue
+        if rel in _VENDOR_SRI and _sri(data) != _VENDOR_SRI[rel]:
+            if not quiet:
+                print(
+                    f"  ! {rel}: the bytes fetched are not the pinned release, not written", file=sys.stderr
+                )
             continue
         dest.write_bytes(data)
         fetched += 1

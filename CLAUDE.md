@@ -2489,6 +2489,20 @@ does it automatically the first time, and the build copies one shared
 back to the CDN, so a page that travels away from its vendor directory
 still works with a network.
 
+**mermaid is one release, named by its bytes.** `_MERMAID_VERSION` was
+`"10"`, a range, and the fetch skipped any file that existed, so a copy
+vendored once stayed for good: this checkout still served 10.9.8, whose
+bundled KaTeX has GHSA-238p-pmpm-9mq7, after the pin said 12. The pin is
+now a release plus its SRI digest (`_MERMAID_SRI`): other bytes are
+refused, a vendored copy with another digest is deleted and refetched,
+and chrome.js's CDN fallback names the same release with the digest as
+`integrity`. Moving the pin means moving both, which
+`test_vendor_pins.py` holds. The kit sets `securityLevel: 'strict'` and
+`suppressErrorRendering: true` itself (`browser/test_mermaid_security.py`),
+and `look: 'classic'` plus `layout: 'dagre'` for the graph types,
+because 12.x defaults them to ELK and the shaded 'neo' look, which
+ignore the kit's spacing and shade under its palette.
+
 **A page asks for the grammars it uses, and only for those.** The
 autoloader takes ONE base, so once Prism is served locally a component
 that is not in the vendor directory cannot fall back to the CDN — it
@@ -2560,7 +2574,7 @@ could tell) and `fence-unclosed` is an error, for the reason
 `island-unclosed` is one: the content after it is not mis-styled, it is
 gone. Held by `TestAFenceThatNeverCloses` in `test_check.py`.
 
-**They are deliberately NOT inlined.** mermaid is 3.3 MB against a 1.1 MB
+**They are deliberately NOT inlined.** mermaid is 5.8 MB against a 1.5 MB
 standalone page, and a tree would carry one copy per page that draws
 anything. Offline does not require a single file — it requires the bytes
 to be reachable, which one shared directory achieves at 1/38th the cost

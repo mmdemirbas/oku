@@ -45,6 +45,9 @@ carries the record, including what was measured before and after.
   | January 2026 with `todayMarker off` | `-8 0 1288 148` | 738x85 |
   | Tasks in March 2027 | `-16011 0 17291 148` | 738x6 |
 
+  Still 738x2 for the January 2026 source on Mermaid 12.4.1
+  (`tools/mermaid_type_probe.py`, 2026-12-09).
+
 - **Where it was localised.** The diagram render pass in `kit/chrome.js`
   replaces Mermaid's `viewBox` with one computed from `getBBox()` and
   pins `max-width` to its width.
@@ -56,24 +59,6 @@ carries the record, including what was measured before and after.
   range, where it is clipped and invisible; the kit's `getBBox()` then
   counts it. Which element carries the extent was not isolated.
 - **Workaround for an author.** `todayMarker off` in the gantt source.
-
-## `docs/diagrams.md` lists two Mermaid types as tested that the kit cannot draw
-
-- **Symptom.** The page says "Tested in this kit: … packet-beta,
-  architecture-beta". Both end in the kit's error card:
-  `No diagram type detected matching given configuration for text: …`.
-- **Minimal reproduction.** `uv run python tools/mermaid_type_probe.py`.
-  It draws one minimal diagram per listed type through `oku preview` and
-  exits 1 when one does not draw. Measured 2026-11-21: 16 of 19 draw; the
-  third failure is the gantt entry above.
-- **Expected vs actual.** The sentence is prose and nothing holds it, in
-  either language file. The vendored Mermaid is 10.9.8, the string
-  `architecture` occurs 0 times in `kit/vendor/mermaid.min.js`, and
-  upstream is at 12.3.0 (2026-11-03).
-- **Decision it waits on.** Whether Mermaid moves to 12.x. If it does,
-  both types draw and the sentence becomes true; if it does not, the two
-  names leave the sentence and the roadmap's "19 types catalogued". In
-  both cases the probe should become the test that holds the list.
 
 ## A dot-plot whose values are years labels its top tick `1.4k`
 

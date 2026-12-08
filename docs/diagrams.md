@@ -2,7 +2,7 @@
 title: Diagrams
 eyebrow: Reference · Mermaid
 order: 23
-summary: diagram primitive + the Mermaid v10 type catalog the kit ships with.
+summary: diagram primitive + the Mermaid 12 type catalog the kit ships with.
 parent: reference
 ---
 
@@ -10,7 +10,7 @@ parent: reference
 
 ### diagram {#diagram}
 
-Mermaid-rendered. Lazy-loads Mermaid 10 from the CDN on first `<diagram>` encountered on the page. `source` is any Mermaid syntax (flowchart, sequence, gantt, state, class). Re-renders on theme toggle so colors track light/dark.
+Mermaid-rendered. Lazy-loads Mermaid 12.4.1 on the first `<diagram>` encountered on the page: the vendored copy, or the pinned CDN copy where that is missing. `source` is any Mermaid syntax (flowchart, sequence, gantt, state, class). Re-renders on theme toggle so colors track light/dark.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"diagram\",\n  \"caption\": \"Optional caption below the diagram.\",\n  \"source\": \"flowchart LR\\n  A[JSON page] --> B(renderer)\\n  B --> C[DOM]\"\n}","lang":"json"},"output":{"k":"diagram","src":"flowchart LR\n    JSON[*.json pages] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + glossary] --> CJ[chrome.js]\n    CJ --> DOM","caption":"Build pipeline at a glance."}}
@@ -18,7 +18,7 @@ Mermaid-rendered. Lazy-loads Mermaid 10 from the CDN on first `<diagram>` encoun
 
 ### Supported Mermaid types {#mermaid-supported}
 
-The diagram primitive forwards source to Mermaid v10 with theme:'base'; no diagram type is gated. Tested in this kit: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Each one inherits the page's accent / surface / text tokens via the kit's themeVariables map, so light/dark mode tracks automatically.
+The diagram primitive forwards source to Mermaid 12 with theme:'base'; no diagram type is gated. Tested in this kit: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Each one inherits the page's accent / surface / text tokens via the kit's themeVariables map, so light/dark mode tracks automatically.
 
 ### sequence {#mermaid-sequence}
 
@@ -101,7 +101,7 @@ Flow / share between stages. Use for funnels, energy, traffic.
 ```
 
 > [!WARNING] Sankey labels have to be ASCII
-> Mermaid v10 reads the sankey body as CSV, and that grammar rejects a
+> Mermaid 12 reads the sankey body as CSV, and that grammar rejects a
 > non-ASCII character in a label whether it is quoted or not.
 > `Ziyaretçiler,Kayıtlar,40` fails with `Parse error on line 2`, and
 > `"Ziyaretçiler","Kayıtlar",40` fails the same way; the block renders as

@@ -2,7 +2,7 @@
 title: Şemalar
 eyebrow: Başvuru · Mermaid
 order: 23
-summary: diagram bileşeni + kitin birlikte geldiği Mermaid v10 tür kataloğu.
+summary: diagram bileşeni + kitin birlikte geldiği Mermaid 12 tür kataloğu.
 parent: reference
 ---
 
@@ -10,7 +10,7 @@ parent: reference
 
 ### diagram {#diagram}
 
-Mermaid ile çizilir. Sayfada karşılaşılan ilk `<diagram>` öğesinde Mermaid 10'u CDN'den geç yükler. `source` alanı herhangi bir Mermaid sözdizimi olabilir (flowchart, sequence, gantt, state, class). Tema değiştiğinde yeniden çizilir, böylece renkler açık/koyu temayı izler.
+Mermaid ile çizilir. Sayfada karşılaşılan ilk `<diagram>` öğesinde Mermaid 12.4.1'i geç yükler: vendor kopyasını, o yoksa sabitlenmiş CDN kopyasını. `source` alanı herhangi bir Mermaid sözdizimi olabilir (flowchart, sequence, gantt, state, class). Tema değiştiğinde yeniden çizilir, böylece renkler açık/koyu temayı izler.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"diagram\",\n  \"caption\": \"Optional caption below the diagram.\",\n  \"source\": \"flowchart LR\\n  A[JSON page] --> B(renderer)\\n  B --> C[DOM]\"\n}","lang":"json"},"output":{"k":"diagram","src":"flowchart LR\n    JSON[*.json sayfaları] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + sözlük] --> CJ[chrome.js]\n    CJ --> DOM","caption":"Derleme hattı tek bakışta."}}
@@ -18,7 +18,7 @@ Mermaid ile çizilir. Sayfada karşılaşılan ilk `<diagram>` öğesinde Mermai
 
 ### Desteklenen Mermaid türleri {#mermaid-supported}
 
-diagram bileşeni kaynağı Mermaid v10'a theme:'base' ile iletir; hiçbir şema türü kapalı değildir. Bu kitte denenmiş olanlar: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Her biri sayfanın vurgu / yüzey / metin değişkenlerini kitin themeVariables eşlemesi üzerinden devralır, dolayısıyla açık/koyu tema kendiliğinden izlenir.
+diagram bileşeni kaynağı Mermaid 12'ye theme:'base' ile iletir; hiçbir şema türü kapalı değildir. Bu kitte denenmiş olanlar: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Her biri sayfanın vurgu / yüzey / metin değişkenlerini kitin themeVariables eşlemesi üzerinden devralır, dolayısıyla açık/koyu tema kendiliğinden izlenir.
 
 ### sequence {#mermaid-sequence}
 
@@ -101,7 +101,7 @@ Aşamalar arasında akış / pay. Huniler, enerji, trafik için kullanın.
 ```
 
 > [!WARNING] Sankey etiketleri ASCII olmak zorunda
-> Mermaid v10 sankey gövdesini CSV olarak okur ve bu dilbilgisi, tırnak içinde olsun olmasın, etiketteki ASCII dışı karakteri reddeder.
+> Mermaid 12 sankey gövdesini CSV olarak okur ve bu dilbilgisi, tırnak içinde olsun olmasın, etiketteki ASCII dışı karakteri reddeder.
 > `Ziyaretçiler,Kayıtlar,40` `Parse error on line 2` ile başarısız olur; `"Ziyaretçiler","Kayıtlar",40` da aynı şekilde. Blok, kaynağı taşıyan hata kartı olarak görünür.
 > `Ziyaretciler,Kayitlar,40` ayrıştırılır. Etiket içindeki boşluk sorun değildir — `Visitor Count,Sign Ups,40` çalışır.
 > Kısıt Mermaid'e aittir, kite değil: aynı sayfadaki `flowchart` düğüm etiketleri Türkçe harfleri sorunsuz taşır.

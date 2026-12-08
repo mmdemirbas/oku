@@ -203,10 +203,10 @@ Write the kit a page loads at runtime, for a host to serve once to every package
 ```bash
 oku kit export --out ~/share/k
 
-# ✓ Exported kit 2026-10-18-r130: 4 layers, 321 file(s), 5.3 MB into /Users/you/share/k
+# ✓ Exported kit 2026-10-18-r130: 4 layers, 321 file(s), 7.8 MB into /Users/you/share/k
 #   core-4d4187a0638cdba1  16 file(s), 0.8 MB
 #   fonts-9a373fac28ff9efd  8 file(s), 0.6 MB
-#   mermaid-02511f5f0d243ec1  1 file(s), 3.3 MB
+#   mermaid-02511f5f0d243ec1  1 file(s), 5.8 MB
 #   prism-5dbf9d52ebfeaf7b  296 file(s), 0.6 MB
 ```
 
@@ -326,8 +326,8 @@ than a URL pointing at a file it did not carry. Both Latin subsets are
 fetched: `ş` and `ğ` live in latin-ext, so shipping only latin changes
 typeface in the middle of a Turkish word.
 
-They are **not** inlined into each page. mermaid is 3.3 MB against a
-1.1 MB standalone page, so a tree would carry one copy per page that
+They are **not** inlined into each page. mermaid is 5.8 MB against a
+1.5 MB standalone page, so a tree would carry one copy per page that
 draws anything. Offline does not require a single file — it requires the
 bytes to be reachable.
 

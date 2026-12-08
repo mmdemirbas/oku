@@ -704,7 +704,7 @@ class TestChromeKitMarkers:
             assert any(_has_heading(d, id_=hid) for d in docs), f"reference missing heading id {hid}"
 
     def test_mermaid_supported_types_documented(self, repo_root: Path) -> None:
-        """P5 — diagram subsection lists the Mermaid v10 types the kit
+        """P5 — diagram subsection lists the Mermaid 12 types the kit
         forwards unchanged. Cards must enumerate at least: sequence,
         state, ER, class, gantt, pie, journey, mindmap, timeline,
         sankey-beta."""
@@ -1936,7 +1936,7 @@ class TestMermaidSvgIntrinsicSize:
 
 class TestMermaidNeighborHighlight:
     """The mermaid flowchart neighbor-highlight wiring (data-id +
-    LS-/LE- class adjacency map) was added this session. Pin the
+    edge-end adjacency map). Pin the
     load-bearing pieces so a future refactor can't break the
     hover-emphasises-the-active-subgraph affordance."""
 
@@ -1953,19 +1953,17 @@ class TestMermaidNeighborHighlight:
             "_wireNeighborHighlight must be called in the post-render path"
         )
 
-    def test_neighbor_highlight_indexes_on_data_id_and_ls_le_classes(self, repo_root: Path) -> None:
+    def test_neighbor_highlight_indexes_on_data_id_and_edge_ends(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        # The wiring leans on Mermaid v10's own conventions: nodes carry
-        # data-id="<NodeId>"; edges carry LS-<source> + LE-<target>.
-        # Both must be present for the adjacency map to build.
-        assert ".node[data-id]" in js, (
-            "neighbor highlight must select nodes by `[data-id]` — the convention Mermaid v10 emits"
+        # Mermaid 12 names a node only in its element id
+        # (`<svg id>-flowchart-A-0`) and an edge in data-id (`L_A_B_0`);
+        # 10.x wrote data-id on nodes and LS-/LE- classes on edges. The
+        # kit writes the node's data-id back and splits the edge's.
+        assert ".node[data-id]" in js, "neighbor highlight must select nodes by `[data-id]`"
+        assert "-(?:flowchart|state|classId)-(.+)-" in js, (
+            "nodes must get data-id back from Mermaid 12's element ids"
         )
-        assert "LS-" in js and "LE-" in js, (
-            "neighbor highlight must parse LS-<source> + LE-<target> "
-            "classes from each edge; both substrings must remain in the "
-            "wiring source"
-        )
+        assert "/^L_(.+)_\\d+$/" in js, "edges must be resolved from Mermaid 12's `L_<from>_<to>_<n>` data-id"
 
 
 class TestPickerCardUniformity:

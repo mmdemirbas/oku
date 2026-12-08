@@ -320,8 +320,8 @@ yazmak yerine kuralı hiç yazmaz. İki Latin alt kümesi de indirilir: `ş`
 ve `ğ` latin-ext içinde durur, yalnızca latin taşımak Türkçe bir kelimenin
 ortasında yazı tipini değiştirir.
 
-Bağımlılıklar sayfaların içine **gömülmez**. mermaid tek başına 3,3 MB;
-buna karşılık tek dosyalık bir sayfa 1,1 MB. Gömülseydi, çizim içeren her
+Bağımlılıklar sayfaların içine **gömülmez**. mermaid tek başına 5,8 MB;
+buna karşılık tek dosyalık bir sayfa 1,5 MB. Gömülseydi, çizim içeren her
 sayfa kendi kopyasını taşırdı. Çevrimdışı çalışmak tek dosya olmayı
 gerektirmez; baytların ağ olmadan erişilebilir olmasını gerektirir.
 

@@ -6,7 +6,7 @@ and the syntax highlighting disappeared entirely. Line numbers survived,
 having been made independent of the CDN earlier.
 
 Inlining them per page is the obvious repair and the wrong one — mermaid
-alone is 3.3 MB against a 1.1 MB page, and a tree pays that for every
+alone is 5.8 MB against a 1.5 MB page, and a tree pays that for every
 page that draws anything. The bytes are identical across documents, so
 they are fetched once and shared from `_oku/vendor/`. Offline does not
 require a single file; it requires the bytes to be reachable.
@@ -141,7 +141,7 @@ def test_nothing_reaches_for_a_cdn(offline_state) -> None:
 
 
 def test_the_dependencies_are_shared_not_inlined(vendored_page) -> None:
-    """The point of vendoring rather than inlining. mermaid is 3.3 MB;
+    """The point of vendoring rather than inlining. mermaid is 5.8 MB;
     a page that swallowed it would be unopenable as mail and the tree
     would carry one copy per page."""
     tree = vendored_page.parent

@@ -30,8 +30,8 @@ IGNORED = {".DS_Store"}
 # spelled out rather than added to IGNORED.
 #
 # `kit/vendor/` holds mermaid and Prism, fetched once per installation by
-# `oku vendor`. Shipping them would put 3.3 MB into the wheel and the
-# same 3.3 MB into git history on every upstream release, to deliver
+# `oku vendor`. Shipping them would put 5.8 MB into the wheel and the
+# same 5.8 MB into git history on every upstream release, to deliver
 # bytes that a single fetch already delivers once per machine. A missing
 # vendor directory degrades to the CDN, which is what happens today.
 UNPACKED = {"kit/vendor"}

@@ -16928,17 +16928,6 @@ var __prismLoader = (function () {
 /* ============ <oku-diagram> — Mermaid (lazy-loaded) ============ */
 var __mermaidLoader = (function () {
   var loadPromise = null;
-  // SUPPLY-CHAIN NOTE: this loads Mermaid from a CDN at runtime. The
-  // @10 pin allows any 10.x update from jsDelivr — acceptable for a
-  // personal tool, exposed for any hosted deployment. For strict
-  // integrity, pin to a fully-qualified version and add an integrity
-  // attribute. Procedure:
-  //   1. Pick a version, e.g. mermaid@10.9.4
-  //   2. Visit https://www.srihash.org/ — paste the jsDelivr URL,
-  //      copy the sha384 hash
-  //   3. Replace script.src below with the pinned URL
-  //   4. Set script.integrity = 'sha384-...' (from step 2)
-  //   5. Set script.crossOrigin = 'anonymous'  (required for SRI to work)
 
   /* Build the Mermaid initialize() payload from the page's resolved CSS
      tokens. Using `theme: 'base'` gives us full control over node /
@@ -16971,7 +16960,22 @@ var __mermaidLoader = (function () {
     var series7      = token('--series-7',       '#0369a1');
     return {
       startOnLoad: false,
+      // Diagram text is not always trusted (agents write it, a board
+      // opens any Markdown), so this is said, not left to a default;
+      // Mermaid's `secure` list keeps both out of a %%{init}%%. With
+      // suppressErrorRendering a failed render throws and leaves
+      // nothing on <body>. Held by browser/test_mermaid_security.py.
+      securityLevel: 'strict',
+      suppressErrorRendering: true,
       theme: 'base',
+      // 12.x defaults the graph types to the ELK layout and to the
+      // 'neo' look, which ignore the spacing below and shade nodes
+      // under the kit's palette. Other types keep their own layouts.
+      look: 'classic',
+      state: { layout: 'dagre' },
+      class: { layout: 'dagre' },
+      er: { layout: 'dagre' },
+      requirement: { layout: 'dagre' },
       fontFamily: 'Inter, -apple-system, sans-serif',
       // Cap default font size so state / mindmap diagrams that have
       // few labels don't blow them up to 24-30px — Mermaid's default
@@ -16981,7 +16985,7 @@ var __mermaidLoader = (function () {
       fontSize: 13,
       // Flowchart geometry: curved edges + generous spacing read far
       // less "boring boxes-and-lines" than the sharp default.
-      flowchart: { curve: 'basis', useMaxWidth: true, padding: 14, nodeSpacing: 46, rankSpacing: 54, diagramPadding: 8 },
+      flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, padding: 14, nodeSpacing: 46, rankSpacing: 54, diagramPadding: 8 },
       themeVariables: {
         /* Mermaid derives the colours it is not given by lightening or
            darkening the ones it is, and `darkMode` is the flag that
@@ -17095,9 +17099,8 @@ var __mermaidLoader = (function () {
       // page, so re-fetching it per document is the waste this avoids.
       script.src = __okuVendorPath('mermaid') + 'mermaid.min.js';
       script.async = true;
-      script.dataset.okuFallback = 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js';
-      // To enable SRI: set script.integrity = 'sha384-...';
-      //                set script.crossOrigin = 'anonymous';
+      // The release cli.py vendors, and its digest (test_vendor_pins).
+      script.dataset.okuFallback = 'https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js';
       script.onload = function () {
         try {
           window.mermaid.initialize(buildConfig());
@@ -17113,6 +17116,8 @@ var __mermaidLoader = (function () {
         if (!fallback) { reject(new Error('Mermaid failed to load')); return; }
         var retry = document.createElement('script');
         retry.src = fallback;
+        retry.integrity = 'sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO';
+        retry.crossOrigin = 'anonymous';
         retry.async = true;
         retry.onload = function () {
           try {
@@ -17229,8 +17234,12 @@ function __okuNamespaceSvgIds(svg, uid) {
   var taken = {};
   Array.prototype.forEach.call(owned, function (el) {
     var id = el.getAttribute('id');
-    if (!id || (svg.id && id.indexOf(svg.id) === 0)) return;
-    var to = uid + '-' + id;
+    if (!id) return;
+    // Mermaid 12 prefixes its own ids with the svg's: those keep their
+    // name but are deduplicated too (a mindmap node's <g> and its
+    // background <path> share one).
+    var mine = svg.id && id.indexOf(svg.id) === 0;
+    var to = mine ? id : uid + '-' + id;
     if (taken[to]) {
       // Mermaid can repeat an id WITHIN one diagram too: the timeline
       // renderer names 13 node backgrounds `node-undefined`, having
@@ -17243,6 +17252,7 @@ function __okuNamespaceSvgIds(svg, uid) {
       return;
     }
     taken[to] = 1;
+    if (mine) return;
     renames.push([id, to]);
     el.setAttribute('id', to);
   });
@@ -17558,12 +17568,8 @@ class OkuDiagram extends HTMLElement {
       .then(function () { return __mermaidLoader.load(); })
       .then(function (mermaid) {
         var id = 'okd-' + Math.random().toString(36).slice(2, 9);
-        // mermaid.parse() in v10 returns a promise that rejects on
-        // syntax error. mermaid.render() does NOT — it resolves with
-        // an error-bomb SVG, which is the regression the user
-        // reported. Parse first so the catch handler downstream owns
-        // the error path; render() only runs when we know the source
-        // is valid.
+        // Parse first, so a syntax error reaches the catch below as
+        // the parser's message and render() only sees valid source.
         var parseOk = typeof mermaid.parse === 'function'
           ? mermaid.parse(__okuResolveCssVars(cleanSrc), { suppressErrors: false })
           : Promise.resolve();
@@ -17676,21 +17682,6 @@ class OkuDiagram extends HTMLElement {
             target: '#' + self.id
           }]
         }));
-        // Mermaid v10 leaves an orphan error-svg attached to <body>
-        // when render() throws. The id is "id" we passed in or the
-        // mermaid-generated equivalent — remove any svg whose id
-        // starts with the prefix we used, plus generic mermaid-error
-        // classes that the framework stamps. Polled briefly because
-        // the error svg may be appended after our catch handler runs.
-        function purgeOrphanMermaidErrors() {
-          document.querySelectorAll('body > svg[id^="okd-"], body > .mermaid-error, body > svg[id^="d"][aria-roledescription="error"]').forEach(function (n) {
-            // Only nuke svgs that aren't INSIDE our diagram host.
-            if (!n.closest('oku-diagram')) n.remove();
-          });
-        }
-        purgeOrphanMermaidErrors();
-        setTimeout(purgeOrphanMermaidErrors, 50);
-        setTimeout(purgeOrphanMermaidErrors, 250);
       });
   }
   /* Give the rendered diagram a name, and stop it handing out anonymous
@@ -17898,15 +17889,22 @@ class OkuDiagram extends HTMLElement {
     if (repaired) svg.setAttribute('data-okd-snapped', String(repaired));
   }
   _wireNeighborHighlight(svg) {
-    // Mermaid flowcharts encode adjacency in two predictable shapes:
-    //   - Nodes carry data-id="<NodeId>" (the user's source id).
-    //   - Edges carry classes "LS-<source>" + "LE-<target>".
+    // Mermaid names a node in its id only (`<svg id>-flowchart-A-0`;
+    // `state-`, `classId-` likewise) and a flowchart edge in data-id
+    // (`L_<from>_<to>_<n>`). The node gets data-id="<NodeId>" back,
+    // as 10.x wrote it, and an edge's ends are the split of its
+    // data-id whose two halves are both nodes (ids may hold `_`).
     // Build an adjacency map once per render, then on node hover/focus
     // mark the node, its incident edges, and its neighbor nodes with
     // data-okd-active="1". CSS dims the rest. Free fallback for
     // diagram types without that shape (sequence, gantt, journey):
     // nodes still get the single-node hover lift via the existing CSS,
     // since this code only runs when nodes have data-id.
+    var named = new RegExp('^' + svg.id + '-(?:flowchart|state|classId)-(.+)-\\d+$');
+    svg.querySelectorAll('g.node:not([data-id])').forEach(function (n) {
+      var m = named.exec(n.id);
+      if (m) n.setAttribute('data-id', m[1]);
+    });
     var nodes = Array.from(svg.querySelectorAll('.node[data-id], g.node[data-id]'));
     if (!nodes.length) return;
     var edgesByEndpoint = {}; // 'NodeId' → [edgeEl, neighborNodeId][]
@@ -17927,11 +17925,14 @@ class OkuDiagram extends HTMLElement {
     }
     var edges = svg.querySelectorAll('.flowchart-link, path.edge-thickness-normal');
     edges.forEach(function (e) {
-      var cls = e.getAttribute('class') || '';
-      var sm = cls.match(/\bLS-([^\s]+)/);
-      var tm = cls.match(/\bLE-([^\s]+)/);
-      if (!sm || !tm) return;
-      var src = sm[1], tgt = tm[1];
+      var ends = (/^L_(.+)_\d+$/.exec(e.getAttribute('data-id') || '') || [])[1] || '';
+      var src = '', tgt = '';
+      for (var i = ends.indexOf('_'); i > 0 && !src; i = ends.indexOf('_', i + 1)) {
+        if (nodeById[ends.slice(0, i)] && nodeById[ends.slice(i + 1)]) {
+          src = ends.slice(0, i); tgt = ends.slice(i + 1);
+        }
+      }
+      if (!src) return;
       (edgesByEndpoint[src] = edgesByEndpoint[src] || []).push([e, tgt]);
       (edgesByEndpoint[tgt] = edgesByEndpoint[tgt] || []).push([e, src]);
       // Also mark the edge's start/end labels (mermaid renders these as
@@ -17964,7 +17965,7 @@ class OkuDiagram extends HTMLElement {
       if (!n.hasAttribute('tabindex')) n.setAttribute('tabindex', '0');
     });
   }
-  /* Author-defined tooltips for mermaid nodes. mermaid v10's `click`
+  /* Author-defined tooltips for mermaid nodes. Mermaid's `click`
      syntax accepts an optional trailing string:
        click NodeId href "/url" "tooltip text"
        click NodeId callback "tooltip text"
