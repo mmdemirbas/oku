@@ -1722,9 +1722,10 @@ class TestChromeKitMarkers:
         assert "position: relative" in host_rule.group(1), (
             ".okt-pre-host must be position: relative — it's the buttons' anchor"
         )
-        # Buttons are appended to the host, not pre.
-        assert "host.appendChild(btn)" in js, (
-            "copy / wrap buttons must be appended to the .okt-pre-host, not the scrolling <pre>"
+        # Buttons go into the host's row above the pre, not into the pre
+        # (and not over its corner: test_code_controls_cover_no_code.py).
+        assert "bar.className = 'okt-code-bar'" in js and "bar.appendChild(btn)" in js, (
+            "copy / wrap buttons must go into the .okt-pre-host's .okt-code-bar, not the scrolling <pre>"
         )
         # Hover-reveal selectors target the host.
         assert ".okt-pre-host:hover .copy-btn" in css, "hover-reveal must trigger from the host, not from pre"

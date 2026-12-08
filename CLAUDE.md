@@ -2361,24 +2361,48 @@ above it to sit on. Held by
 **Code blocks: line numbers + language pill + brace folds.** Every
 `<pre><code>` gets a gray gutter with line numbers (`.okt-code-gutter`,
 `user-select: none` so copy excludes them). When a language class is
-present, a small label appears at the block's top-left corner. JS / TS /
+present, a small label opens the row above the block. JS / TS /
 JSON / CSS code blocks gain a fold marker on every line ending with
 `{`, `(`, or `[`; click hides lines until the matching closer at
 the same indent. The fold pass is hooked into Prism's `complete`
 event because the autoloader replaces innerHTML asynchronously per
 block — a `.then()` chain after `highlightAll()` races and loses.
 
-**The language label lives on the host, not in the block.** It was an
-absolute child of the `<pre>`, which is a scroll container, so an
-unwrapped block (`okt-nowrap`) scrolled sideways took it off the left
-edge with the code, and its word was part of the block's text. It sits
-on `.okt-pre-host` beside the copy and wrap buttons now, inside the
-pre's 1px border (on the edge in the viewer's code view, which draws
-none); a pre with no host keeps it. The single-language dimming sweeps
-when a label is stamped rather than at 0/200/600 ms after render:
-labels arrive after Prism's `complete` or its fallback timer, measured
-at 5.5 s with Prism from the CDN and 6.3 s with no network, so every
-timed sweep ran before the first label and no page ever dimmed. Held by
+**A code block's controls take a row of their own, above the block.**
+> "Mobilde code block köşelerindeki butonlar altındaki yazıyı kapatıyor
+> okunmuyor." (the owner, 2026-12-08)
+
+The copy and wrap buttons sat over the block's top-right corner, 30px
+tall from 8px down, and the pre's 30px top padding meant to hold them
+did not: the first line of code started inside their box. Measured at
+1440 hovered: buttons at y 352-382 over a first line at y 377-394; in
+the file viewer, whose pre pads 12px, the first line was under them
+whole; at 390 they are always drawn, so that line could not be read.
+Now `_hdtEnsurePreHost` gives every `.okt-pre-host` a first child,
+`.okt-code-bar`: the language label at its start, wrap then copy at its
+end, then the pre, which pads 16px on top like its bottom. The row is
+there whether the buttons are drawn or not, so the pointer bringing them
+moves nothing; it takes the host's top margin's place. Buttons are 30px
+at the desk and 44px under `(pointer: coarse)`.
+
+Outside the pre too, because the pre is a scroll container: an absolute
+child of it scrolled sideways with an unwrapped line and took the label
+off the left edge with the first column. A pre with no host (a chart's,
+a snippet's) keeps its label in its corner, inside the 30px band.
+
+**The label's word is drawn, not written.** It is an empty span with
+`data-language`, drawn by `.okt-code-lang::before { content:
+attr(data-language) }`: generated content is in no `textContent` and no
+selection, so a hand selection of the block, find in page and a copy of
+the page read the code and nothing in front of it. The single-language
+dimming reads the attribute, and sweeps when a label is stamped rather
+than at 0/200/600 ms after render: labels arrive after Prism's
+`complete` or its fallback timer, measured at 5.5 s with Prism from the
+CDN and 6.3 s with no network, so every timed sweep ran before the first
+label and no page ever dimmed. Held by
+`browser/test_code_controls_cover_no_code.py` (every control's box
+against every line box of the code, at 390 touch and 1440 desk, light
+and dark, wrapped and not, in the file viewer, keyboard included) and
 `browser/test_code_label_stays_in_its_corner.py`.
 
 **Add a regression test with every fix.** The user has explicitly

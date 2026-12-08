@@ -1,4 +1,4 @@
-"""A code block's language label stays in the block's corner.
+"""A code block's language label stays at the start of the block's row.
 
 The label was an absolutely positioned child of the `<pre>`, and the
 `<pre>` is a scroll container: an absolute child of a scroller scrolls
@@ -9,9 +9,11 @@ edge with the first column. The copy and wrap buttons had the same
 defect once and live on `.okt-pre-host` for exactly this reason; the
 label now lives there with them.
 
-The host has no border and the `<pre>` has one, so the label is placed
-inside the border — the corner it always sat in — and a code file in
-the viewer, whose `<pre>` draws no border, puts it on the edge.
+Since 2026-12-08 the label and the buttons are a row of their own above
+the `<pre>` (`.okt-code-bar`), because the buttons over the corner covered
+the first line of code (`test_code_controls_cover_no_code.py`): the label
+opens that row, level with the block's left edge and above its top, and
+its word is drawn from `data-language`, so it is no part of the text.
 
 A page in one language dims its labels. That sweep ran at 0, 200 and
 600 ms after render, and labels are stamped after Prism finishes or its
@@ -90,29 +92,32 @@ def page(request, built, browser):
     context.close()
 
 
-# Where the label sits against its block's padding box, and how far the
-# block has scrolled. `pre` is the block the label belongs to.
+# Where the label sits against its block's border box, and how far the
+# block has scrolled. `pre` is the block the label belongs to; `above` is
+# the gap from the label's bottom to the block's top.
 CORNER = """(pre) => {
-  const host = pre.parentElement;
-  const pill = host.querySelector(':scope > .okt-code-lang') || pre.querySelector(':scope > .okt-code-lang');
+  const host = pre.closest('.okt-pre-host');
+  const pill = host && host.querySelector(':scope > .okt-code-bar > .okt-code-lang');
   if (!pill) return null;
   const p = pre.getBoundingClientRect(), l = pill.getBoundingClientRect();
-  return { dx: l.left - (p.left + pre.clientLeft), dy: l.top - (p.top + pre.clientTop),
+  return { dx: l.left - p.left, above: p.top - l.bottom,
            inside: l.right <= p.right + 0.5 && l.left >= p.left - 0.5,
-           scrolled: pre.scrollLeft, room: pre.scrollWidth - pre.clientWidth, text: pill.textContent };
+           scrolled: pre.scrollLeft, room: pre.scrollWidth - pre.clientWidth,
+           text: pill.getAttribute('data-language') };
 }"""
+
+# The row's own inset: the label starts this far in from the block's edge.
+INSET = 12
 
 
 def _block(anchor: str) -> str:
     return f"document.getElementById({anchor!r}).closest('section').querySelector('pre')"
 
 
-def test_the_label_sits_in_the_corner_of_a_wrapped_block(page):
+def test_the_label_opens_the_row_above_a_wrapped_block(page):
     got = measured(page, f"() => ({CORNER})({_block('fenced')})")
     assert got and got["text"] == "python", got
-    assert abs(got["dx"]) <= 0.5 and abs(got["dy"]) <= 0.5, (
-        f"label {got['dx']:.1f},{got['dy']:.1f} off the corner"
-    )
+    assert 0 <= got["dx"] <= INSET and got["above"] >= 0, f"label {got} not at the start of the row above"
 
 
 def test_the_label_stays_when_an_unwrapped_block_is_scrolled_sideways(page):
@@ -124,9 +129,7 @@ def test_the_label_stays_when_an_unwrapped_block_is_scrolled_sideways(page):
     assert got and got["text"] == "python", got
     # Without room to scroll the case asserts nothing.
     assert got["room"] > 400 and got["scrolled"] == 400, f"the block did not scroll: {got}"
-    assert abs(got["dx"]) <= 0.5 and abs(got["dy"]) <= 0.5, (
-        f"scrolled 400px, the label moved {got['dx']:.1f}px off the corner"
-    )
+    assert 0 <= got["dx"] <= INSET and got["above"] >= 0, f"scrolled 400px, the label moved: {got}"
     assert got["inside"], "the label left its block"
 
 
@@ -152,13 +155,11 @@ def test_a_single_language_page_dims_the_label_and_hover_shows_it(page):
     until(page, f"() => ({opacity})() > 0.99", what="the label shown on hover")
 
 
-def test_a_code_file_in_the_viewer_has_its_label_on_the_edge(page):
-    """The viewer's code view draws its block without a border, so the
-    label's corner is the edge itself."""
+def test_a_code_file_in_the_viewer_has_its_label_at_the_row_start(page):
+    """The viewer's code view draws its block edge to edge; the row keeps
+    its label off the frame's edge."""
     page.locator("main .okt-fp .okt-fp-label", has_text="long.py").first.click()
     until(page, "() => !!document.querySelector('.okt-mdview pre .okt-code-line')", what="the file opened")
     got = measured(page, f"() => ({CORNER})(document.querySelector('.okt-mdview pre'))")
     assert got and got["text"] == "python", got
-    assert abs(got["dx"]) <= 0.5 and abs(got["dy"]) <= 0.5, (
-        f"label {got['dx']:.1f},{got['dy']:.1f} off the corner"
-    )
+    assert 0 <= got["dx"] <= INSET and got["above"] >= 0, f"label {got} not at the start of the row above"

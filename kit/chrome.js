@@ -5139,7 +5139,7 @@ function __okuCopyRender(src) {
 function __okuCopyHtml(host) {
   var clone = host.cloneNode(true);
   Array.prototype.forEach.call(
-    clone.querySelectorAll('script, style, .copy-btn, .okt-code-gutter, .okt-sr-only'),
+    clone.querySelectorAll('script, style, .okt-code-bar, .copy-btn, .okt-code-gutter, .okt-sr-only'),
     function (n) { n.parentNode.removeChild(n); }
   );
   var all = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
@@ -5605,11 +5605,11 @@ function initReadingAids() {
     });
   }
 
-  /* Wrap every <pre> in an .okt-pre-host. The host is the non-scrolling
-     containing block for the copy / wrap buttons; without it the
-     buttons live INSIDE the scrolling pre, so a horizontal scroll
-     pushes them off-screen with the content. Run before either button
-     is injected so both attach to the host, not the pre. */
+  /* Wrap every <pre> in an .okt-pre-host: first the block's row
+     (`.okt-code-bar`: language label, then wrap and copy), then the pre.
+     Over the pre's corner the buttons covered the first line of code
+     (the owner, 2026-12-08); inside the pre they scrolled away with it.
+     CLAUDE.md, test_code_controls_cover_no_code.py. */
   function _hdtEnsurePreHost(pre) {
     if (!pre || !pre.parentNode) return pre.parentNode;
     var parent = pre.parentNode;
@@ -5619,12 +5619,14 @@ function initReadingAids() {
     if (pre.closest('oku-chart, oku-diagram, oku-snippet, .oku-tooltip')) return parent;
     var host = document.createElement('div');
     host.className = 'okt-pre-host';
+    var bar = document.createElement('div');
+    bar.className = 'okt-code-bar';
     parent.insertBefore(host, pre);
+    host.appendChild(bar);
     host.appendChild(pre);
-    // A language label stamped before the host existed moves out with
-    // the buttons: inside the pre it scrolls away with the code.
+    // A label stamped before the host existed moves into the row.
     var pill = pre.querySelector(':scope > .okt-code-lang');
-    if (pill) host.appendChild(pill);
+    if (pill) bar.insertBefore(pill, bar.firstChild);
     return host;
   }
 
@@ -5642,14 +5644,15 @@ function initReadingAids() {
       if (pre.closest('oku-chart, oku-diagram, oku-snippet, .oku-tooltip')) return;
       var host = _hdtEnsurePreHost(pre);
       if (!host) return;
-      if (host.querySelector(':scope > .copy-btn')) return;
+      var bar = host.querySelector(':scope > .okt-code-bar');
+      if (!bar || bar.querySelector(':scope > .copy-btn')) return;
       var btn = document.createElement('button');
       btn.className = 'copy-btn';
       btn.type = 'button';
       btn.innerHTML = ICON_CLIPBOARD;
       btn.title = 'Copy code to clipboard';
       btn.setAttribute('aria-label', 'Copy code to clipboard');
-      host.appendChild(btn);
+      bar.appendChild(btn);
       btn.addEventListener('click', function () {
         var code = pre.querySelector('code');
         // What the reader wants is the PROGRAM, and by click time the
@@ -5717,7 +5720,7 @@ function initReadingAids() {
   })();
 
   /* Wrap toggle on every <pre> — same shape as copy button, sits to its
-     left. Toggles a per-block .okt-wrap class on the <pre>; CSS flips
+     left in the block's row. Toggles a per-block .okt-wrap class on the <pre>; CSS flips
      white-space: pre → pre-wrap and the horizontal scrollbar away.
      State is per-block on purpose: wrapping a 200-character SQL query
      to read it shouldn't also wrap a tight CSS sample on the same page. */
@@ -5728,7 +5731,8 @@ function initReadingAids() {
       if (pre.closest('oku-chart, oku-diagram, oku-snippet, .oku-tooltip')) return;
       var host = _hdtEnsurePreHost(pre);
       if (!host) return;
-      if (host.querySelector(':scope > .okt-wrap-btn')) return;
+      var bar = host.querySelector(':scope > .okt-code-bar');
+      if (!bar || bar.querySelector(':scope > .okt-wrap-btn')) return;
       var btn = document.createElement('button');
       btn.className = 'okt-wrap-btn';
       btn.type = 'button';
@@ -5736,7 +5740,8 @@ function initReadingAids() {
       btn.title = 'Toggle line wrapping';
       btn.setAttribute('aria-label', 'Toggle line wrapping');
       btn.setAttribute('aria-pressed', 'false');
-      host.appendChild(btn);
+      // Left of copy, which is injected first.
+      bar.insertBefore(btn, bar.querySelector(':scope > .copy-btn'));
       btn.addEventListener('click', function () {
         var wrapped = pre.classList.toggle('okt-wrap');
         btn.classList.toggle('active', wrapped);
@@ -7477,23 +7482,23 @@ function _hdtAfterPrismHighlight(env) {
     marker.setAttribute('aria-hidden', 'true');
   });
   var lang = (code.className.match(/language-([\w-]+)/) || [0, ''])[1].toLowerCase();
-  // Stamp a small language pill so the reader sees what dialect they're
-  // looking at. Idempotent — re-runs replace the text rather than
-  // appending duplicates. It goes on the .okt-pre-host beside the copy
-  // and wrap buttons, for their reason: the pre is a scroll container,
-  // so a label inside it scrolls away with an unwrapped line, and its
-  // word becomes part of the block's text. A pre with no host (a chart,
-  // a snippet, a card) keeps it.
+  // Stamp the language label (idempotent): first in the block's row, or
+  // in the corner of a pre with no host (a chart's, a snippet's). Its word
+  // is `data-language`, drawn by ::before, so it is in no textContent and
+  // no selection.
   if (lang && lang !== 'plaintext' && lang !== 'text' && lang !== 'none') {
-    var pillHost = pre.parentElement && pre.parentElement.classList.contains('okt-pre-host') ? pre.parentElement : pre;
+    var pillHost = pre.parentElement && pre.parentElement.classList.contains('okt-pre-host')
+      ? pre.parentElement.querySelector(':scope > .okt-code-bar') || pre
+      : pre;
     var pill = pillHost.querySelector(':scope > .okt-code-lang') || pre.querySelector(':scope > .okt-code-lang');
     if (!pill) {
       pill = document.createElement('span');
       pill.className = 'okt-code-lang';
       pill.setAttribute('aria-hidden', 'true');
     }
-    if (pill.parentNode !== pillHost) pillHost.appendChild(pill);
-    pill.textContent = lang;
+    if (pill.parentNode !== pillHost) pillHost.insertBefore(pill, pillHost.firstChild);
+    pill.textContent = '';
+    pill.setAttribute('data-language', lang);
     __okuQueueLanguagePillSweep();
   }
   if (/^(js|javascript|ts|typescript|jsx|tsx|json|json5|css|scss|less)$/.test(lang)) {
@@ -20022,7 +20027,7 @@ function __okuPostRenderLanguagePillSmartHide() {
   var pills = document.querySelectorAll('.okt-code-lang');
   var langs = new Set();
   pills.forEach(function (p) {
-    var t = (p.textContent || '').trim().toLowerCase();
+    var t = (p.getAttribute('data-language') || '').trim().toLowerCase();
     if (t) langs.add(t);
   });
   document.documentElement.toggleAttribute('data-okt-single-lang', pills.length >= 2 && langs.size === 1);

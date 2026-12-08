@@ -1243,11 +1243,8 @@ pre {
   background: var(--code-bg);
   border: 1px solid var(--border);
   border-radius: 8px;
-  /* padding-top is generous (30px) to reserve space for the language
-     pill that sits at top-left and the chrome bar (copy / wrap) that
-     sits at top-right. Both are absolutely positioned INSIDE this
-     reserved band so they never overlap the first code line.
-     padding-bottom stays smaller — nothing floats at the bottom. */
+  /* 30px top band for a hostless pre's label; a pre in an
+     .okt-pre-host pads 16px (its row holds label and buttons). */
   padding: 30px 18px 16px;
   /* Word-wrap by default — long lines fold instead of horizontal-
      scrolling out of the column. Authors who need single-line code
@@ -1347,16 +1344,11 @@ pre .okt-fold-marker.okt-foldable:focus-visible {
 pre .okt-fold-marker.okt-foldable::before { content: '\25BC'; }  /* ▼ */
 pre .okt-fold-marker.okt-foldable.okt-folded::before { content: '\25B6'; }  /* ▶ */
 
-/* Language pill — a static label, NOT a button. No hover state, no
-   accent transitions. Pinned to the top-left corner of the pre with
-   only the bottom-right corner rounded so it reads as a flag/tab on
-   the block edge rather than a floating chip. Inside the pre's
-   reserved padding-top band so it never overlaps the gutter (which
-   starts at top: 30px) or the first code line. It lives on the
-   .okt-pre-host where there is one, because the pre scrolls and a
-   label inside it went with an unwrapped line; the host has no border,
-   so there it is placed inside the pre's. */
-.okt-pre-host > .okt-code-lang,
+/* Language label — static, NOT a button: no hover state. Its word is
+   `data-language`, drawn by ::before (no part of the text). It opens the
+   block's row (`.okt-code-bar`); in a pre with no host it is a flag in
+   the top-left corner, inside the pre's 30px top band. */
+.okt-code-lang::before { content: attr(data-language); }
 pre > .okt-code-lang {
   position: absolute;
   top: 0;
@@ -1375,7 +1367,6 @@ pre > .okt-code-lang {
   z-index: 2;
   transition: opacity 0.18s ease;
 }
-.okt-pre-host > .okt-code-lang { top: 1px; left: 1px; border-top-left-radius: 7px; }
 
 /* Smart-hide round 2: when the page contains code blocks in only
    ONE language, the pills are redundant chrome — the reader already
@@ -1383,13 +1374,13 @@ pre > .okt-code-lang {
    stays discoverable. Multi-language pages keep pills visible at
    rest. */
 html[data-okt-single-lang] pre > .okt-code-lang,
-html[data-okt-single-lang] .okt-pre-host > .okt-code-lang {
+html[data-okt-single-lang] .okt-code-bar > .okt-code-lang {
   opacity: 0.18;
 }
 html[data-okt-single-lang] pre:hover > .okt-code-lang,
 html[data-okt-single-lang] pre:focus-within > .okt-code-lang,
-html[data-okt-single-lang] .okt-pre-host:hover > .okt-code-lang,
-html[data-okt-single-lang] .okt-pre-host:focus-within > .okt-code-lang {
+html[data-okt-single-lang] .okt-pre-host:hover .okt-code-bar > .okt-code-lang,
+html[data-okt-single-lang] .okt-pre-host:focus-within .okt-code-bar > .okt-code-lang {
   opacity: 1;
 }
 
@@ -1401,22 +1392,47 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   color: var(--accent);
   opacity: 0.8;
 }
-/* Pre-host: a non-scrolling containing block wrapping every <pre>.
-   The copy / wrap icon buttons live on the host, NOT inside the
-   scrolling pre — without this they'd ride the pre's horizontal scroll
-   and disappear off-screen when the reader scrolls a long line. The
-   host carries pre's outer margin so the visible spacing is unchanged. */
+/* Pre-host: the block's row (`.okt-code-bar`), then the pre. Label and
+   buttons live in the row, not over the pre's corner (they covered the
+   first line) nor inside the scrolling pre (chrome.js). The row takes
+   the host's top margin; the pre reserves no band for them. */
 .okt-pre-host {
   position: relative;
-  margin: 16px 0;
+  margin: 4px 0 16px;
 }
-.okt-pre-host > pre { margin: 0; }
+.okt-pre-host > pre { margin: 0; padding-top: 16px; }
+/* Always there, so the pointer bringing the buttons moves nothing.
+   44px buttons for a finger. */
+.okt-code-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-height: 30px;
+  margin-bottom: 4px;
+}
+.okt-code-bar > .okt-code-lang {
+  margin-right: auto;
+  padding-left: 2px;
+  font: 500 11px 'JetBrains Mono', ui-monospace, monospace;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: var(--text-faint);
+  user-select: none;
+  -webkit-user-select: none;
+  pointer-events: none;
+  transition: opacity 0.18s ease;
+}
+@media (pointer: coarse) {
+  .okt-code-bar { min-height: 44px; }
+  .okt-code-bar > .copy-btn, .okt-code-bar > .okt-wrap-btn { width: 44px; height: 44px; }
+  .okt-code-bar > .copy-btn svg, .okt-code-bar > .okt-wrap-btn svg { width: 18px; height: 18px; }
+}
 /* Icon-only Copy on every <pre>. Same shape as the shared toolbar
    used on diagrams and charts (see .okt-bar below) so the affordance
-   is identical wherever copy/screenshot live. Anchored to the host
-   so horizontal scroll of the pre doesn't push the button away. */
+   is identical wherever copy/screenshot live. In the block's row. */
 .copy-btn {
-  position: absolute; top: 8px; right: 8px;
+  flex: none;
   width: 30px; height: 30px;
   background: var(--surface); color: var(--text-soft);
   border: 1px solid var(--border); border-radius: 6px;
@@ -1434,7 +1450,7 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
    its left. Active state (line wrapping on) tints the button so the
    reader can see at a glance whether the current block is in wrap mode. */
 .okt-wrap-btn {
-  position: absolute; top: 8px; right: 46px;  /* 8 + 30 (copy) + 8 gap */
+  flex: none;
   width: 30px; height: 30px;
   background: var(--surface); color: var(--text-soft);
   border: 1px solid var(--border); border-radius: 6px;
@@ -1978,7 +1994,13 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
 .okt-mdview[data-kind="text"] .okt-mdview-body { --okt-mdview-pad-top: 0px; padding: 0; }
 .okt-mdview[data-kind="text"] .okt-pre-host { margin: 0; }
 .okt-mdview[data-kind="text"] .okt-pre-host pre { border: 0; border-radius: 0; margin: 0; }
-.okt-mdview[data-kind="text"] .okt-pre-host > .okt-code-lang { top: 0; left: 0; border-top-left-radius: 0; }
+/* Edge to edge too, so the row keeps its words and buttons off the
+   frame's edges, and a rule parts it from the code. */
+.okt-mdview[data-kind="text"] .okt-code-bar {
+  margin: 0;
+  padding: 2px 8px 2px 10px;
+  border-bottom: 1px solid var(--border-soft);
+}
 .okt-mdview[data-kind="media"] .okt-viewer-file {
   display: flex;
   justify-content: center;
@@ -5267,7 +5289,7 @@ footer {
      language pills, 25 fold markers, 10 column-resize bars and a full
      table toolbar — filter box, stats counter, both copy buttons —
      printed onto paper, where none of them can be operated. */
-  .okt-code-lang, .okt-fold-marker, .okt-col-resize,
+  .okt-code-lang, .okt-code-bar, .okt-fold-marker, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
   .okt-sortable::after { content: none !important; }
