@@ -31,6 +31,7 @@ import pytest
 from oku import cli
 
 from ._wait import until
+from .test_verify_command import _verify
 
 pytestmark = pytest.mark.browser
 
@@ -47,6 +48,12 @@ SHAPE = """flowchart LR
   L --> O[Observer<br/>events · errors · rates]
   O --> Q[Status page]
   O --> R[Daily report<br/>outage · feedback · anomaly]"""
+
+# Nine boxes in one row: at 1440 the column fits it only by drawing its
+# text at about 5 px, which is the other way a diagram is unreadable.
+CHAIN = "flowchart LR\n" + "\n".join(
+    f"  N{i}[Step {i} of the<br/>long chain] --> N{i + 1}" for i in range(1, 9)
+)
 
 DRAWN = "() => [...document.querySelectorAll('oku-diagram')].every((d) => d._rendered || d.querySelector('.okd-error'))"
 
@@ -111,3 +118,41 @@ def test_a_frame_hidden_while_mermaid_loads_still_gets_a_measured_diagram(built,
     assert got and all(d["labels"] >= 8 for d in got), got
     assert all(d["viewBox"] != "-8 -8 16 16" for d in got), got
     assert frame.evaluate(cli._VERIFY_PROBE) == []
+
+
+def test_verify_names_a_diagram_drawn_blind_or_into_a_corner(built, page):
+    page.set_viewport_size({"width": 1440, "height": 900})
+    page.goto((built / "dist" / "standalone" / "index.html").as_uri())
+    until(page, DRAWN, timeout=30000, what="the diagram drew")
+    assert page.evaluate(cli._VERIFY_PROBE) == [], "a healthy diagram must verify clean"
+
+    # The two forms the defect took, rebuilt on the healthy drawing. The
+    # blind one is what Mermaid returned when measured without a layout.
+    page.evaluate(
+        """() => { const svg = document.querySelector('oku-diagram .okd-render svg');
+          svg.setAttribute('viewBox', '-8 -8 16 16'); svg.style.maxWidth = '16px';
+          svg.querySelectorAll('foreignObject').forEach((f) => { f.setAttribute('width', 0); f.setAttribute('height', 0); }); }"""
+    )
+    blind = page.evaluate(cli._VERIFY_PROBE)
+    assert any("measured without a layout" in p for p in blind), blind
+    assert any("is drawn 16x16 px" in p for p in blind), blind
+
+    page.reload()
+    until(page, DRAWN, timeout=30000, what="the diagram drew again")
+    page.evaluate(
+        """() => { const svg = document.querySelector('oku-diagram .okd-render svg');
+          const b = svg.getBBox(); svg.style.maxWidth = 'none';
+          svg.setAttribute('viewBox', [b.x, b.y, b.width * 3, b.height * 3].join(' ')); }"""
+    )
+    corner = page.evaluate(cli._VERIFY_PROBE)
+    assert any("fills" in p for p in corner), corner
+
+
+def test_verify_fails_a_diagram_whose_text_is_too_small_at_desk_width(tmp_path):
+    docs = _build(tmp_path / "proj", {"index": CHAIN})
+    run = _verify(docs)
+    err = run.stderr
+    assert run.returncode == 1, run.stdout + err
+    assert "draws its text at" in err, err
+    # Judged at desk width only: the 360px pass fits it to the column by design.
+    assert "@360px: diagram 1 draws its text" not in err, err

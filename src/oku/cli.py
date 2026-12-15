@@ -10201,9 +10201,67 @@ def cmd_spec(args: argparse.Namespace) -> int:
 # with an error card, a disclosure that opens onto nothing.
 _VERIFY_PROBE = """() => {
   const bad = [];
+  // A diagram that drew is not yet a diagram the reader can read. Mermaid
+  // measured blind (in a frame that had no layout at that moment) returns
+  // an svg all the same: 0 x 0 label boxes and a viewBox of padding
+  // alone, shown as a 16px speck or as a graph collapsed into one corner
+  // of a tall card. Every check above passed that page. Judged from the
+  // drawing, not from the kit's own helpers, so a page an older kit
+  // built is held to the same bar.
+  const LEGIBLE_PX = 7;
+  function diagramLegibility(d, name) {
+    const out = [];
+    if (d.closest('.okt-compare-preview') || !d.getClientRects().length) return out;
+    const svg = d.querySelector('.okd-render svg');
+    let sized = 0, blind = false;
+    svg.querySelectorAll('foreignObject').forEach((fo) => {
+      const w = parseFloat(fo.getAttribute('width')) || 0, h = parseFloat(fo.getAttribute('height')) || 0;
+      if (w > 0 && h > 0) sized++;
+      else if (fo.textContent.trim()) blind = true;
+    });
+    if (blind || (svg.querySelector('foreignObject') && !sized)) out.push(name + ' was measured without a layout (its label boxes are 0 x 0)');
+    const box = svg.getBoundingClientRect();
+    // What is drawn: the union of the svg's top-level parts. Mermaid
+    // puts a flowchart in one <g> and a sequence diagram in dozens.
+    let ink = null;
+    [...svg.children].forEach((c) => {
+      if (/^(style|defs|title|desc|marker)$/i.test(c.tagName)) return;
+      const r = c.getBoundingClientRect();
+      if (!r.width && !r.height) return;
+      ink = ink ? { left: Math.min(ink.left, r.left), top: Math.min(ink.top, r.top),
+                    right: Math.max(ink.right, r.right), bottom: Math.max(ink.bottom, r.bottom) } : r;
+    });
+    ink = ink ? { width: ink.right - ink.left, height: ink.bottom - ink.top } : box;
+    const px = (r) => Math.round(r.width) + 'x' + Math.round(r.height);
+    // A speck, not a strip: a wide diagram at phone width is a short
+    // strip by design and is read in the fullscreen view.
+    if (box.width < 40 && box.height < 40) out.push(name + ' is drawn ' + px(box) + ' px');
+    else if (ink.width < box.width / 2 && ink.height < box.height / 2)
+      out.push(name + ' fills ' + px(ink) + ' of its ' + px(box) + ' box');
+    else if (ink.width > box.width * 1.1 + 2 || ink.height > box.height * 1.1 + 2)
+      out.push(name + ' is ' + px(ink) + ', clipped to a ' + px(box) + ' box');
+    // Text size is judged on a desk-width pass only. At phone width a
+    // wide diagram is fitted to the column and read in the fullscreen
+    // view, by design; at 1440 the column has room, and text under
+    // LEGIBLE_PX there is a diagram drawn too wide for any page.
+    if (window.innerWidth >= 1024 && !out.length) {
+      const sizes = [];
+      svg.querySelectorAll('foreignObject *, text, tspan').forEach((el) => {
+        const own = [...el.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim());
+        const ctm = own && el.closest('svg') === svg ? (el.getScreenCTM ? el : el.closest('foreignObject')).getScreenCTM() : null;
+        if (ctm) sizes.push(parseFloat(getComputedStyle(el).fontSize) * Math.hypot(ctm.a, ctm.b));
+      });
+      sizes.sort((a, b) => a - b);
+      const median = sizes.length ? sizes[sizes.length >> 1] : null;
+      if (median !== null && median < LEGIBLE_PX)
+        out.push(name + ' draws its text at ' + median.toFixed(1) + ' px (under ' + LEGIBLE_PX + ')');
+    }
+    return out;
+  }
   document.querySelectorAll('oku-diagram').forEach((d, i) => {
     if (/Parse error|Syntax error/i.test(d.textContent)) bad.push('diagram ' + (i + 1) + ' failed to parse');
     else if (!d.querySelector('svg')) bad.push('diagram ' + (i + 1) + ' drew no svg');
+    else bad.push(...diagramLegibility(d, 'diagram ' + (i + 1)));
   });
   const PAINT = 'svg rect, svg path, svg circle, svg line, svg polygon, canvas, img,'
     + ' .bar-track, .kpi, .step-card, .compare-card, .okt-tl-item, aside.insight,'
@@ -10274,8 +10332,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
     """`oku verify` — open the built pages and report what a linter cannot see.
 
     Four of the skill's manual browser steps, run for real: console
-    errors, diagrams that failed to draw, figures that render an empty
-    box, and sideways scroll. Each was prose asking an author to look,
+    errors, diagrams that failed to draw or drew too small to read,
+    figures that render an empty box, and sideways scroll. Each was prose asking an author to look,
     and a step you have to remember is a step that gets skipped —
     especially the one that catches the wrong-but-valid payload, which
     is the failure no source-level check can reach.

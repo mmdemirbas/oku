@@ -865,7 +865,10 @@ DOMContentLoaded was measured blind, and Mermaid 12 does not throw on
 that — it returns 0 x 0 label boxes and a `-8 -8 16 16` viewBox, which
 drew as a speck or as a graph collapsed into one corner of a tall card
 (reported 2026-12-15 from the same board). `__okuDrewBlind` checks the
-drawing and `_draw` draws a blind one again, up to three tries. Held by
+drawing and `_draw` draws a blind one again, up to three tries.
+`oku verify` names a diagram that is blind, drawn under 40x40 px, filling
+under half its box both ways, or clipped, and — at desk width only —
+one whose median label is under 7 px. Held by
 `browser/test_diagram_legibility.py`.
 Waiting is not a closed `<details>`: the scratch element is on `<body>`,
 so a diagram inside one still draws. Held by
