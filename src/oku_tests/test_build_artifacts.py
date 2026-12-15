@@ -747,7 +747,11 @@ class TestPayloadBudget:
     # for it, a served URL only inside the served tree): 1,498,780.
     # Then by a diagram waiting for its document to have a layout
     # (`__okuLaidOut`, on both hand-offs to Mermaid): 1,499,699.
-    KIT_BUDGET_BYTES = 1_500_400
+    KIT_BUDGET_BYTES = 1_501_200
+    # Raised from 1,500,400 by drawing a diagram only from a measurement
+    # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
+    # measured against 184af78, most of it code; the reasoning is in
+    # CLAUDE.md.
     # A standalone page is the kit plus its own content; this page's
     # content is 45 KB of it. The ceiling is what the kit costs plus a
     # generous page.

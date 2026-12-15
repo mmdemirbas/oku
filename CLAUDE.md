@@ -858,7 +858,15 @@ that shows built pages in an iframe: ten of a page's fourteen diagrams,
 gone on a reload because the frame was on screen by then, with nothing
 wrong in the source. `__okuLaidOut` resolves when `<body>` has a box —
 at once on an ordinary page — and both hand-offs to Mermaid (the first
-render and the theme re-render) wait on it, config and tokens included.
+render and the theme re-render) go through `_draw`, which waits on it
+AFTER Mermaid's script has loaded, right before the render. Waiting
+before the load left the load's await open: a frame hidden 0-90 ms after
+DOMContentLoaded was measured blind, and Mermaid 12 does not throw on
+that — it returns 0 x 0 label boxes and a `-8 -8 16 16` viewBox, which
+drew as a speck or as a graph collapsed into one corner of a tall card
+(reported 2026-12-15 from the same board). `__okuDrewBlind` checks the
+drawing and `_draw` draws a blind one again, up to three tries. Held by
+`browser/test_diagram_legibility.py`.
 Waiting is not a closed `<details>`: the scratch element is on `<body>`,
 so a diagram inside one still draws. Held by
 `browser/test_diagram_waits_for_a_layout.py`, which asserts its own

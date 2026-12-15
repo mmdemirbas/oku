@@ -17166,6 +17166,23 @@ var __okuLaidOut = (function () {
   };
 })();
 
+/* Mermaid measured this drawing without a layout: a label with text
+ * in a 0 x 0 box, no sized label box at all, or (diagrams drawn in
+ * <text>) a viewBox that is its padding around nothing. */
+function __okuDrewBlind(svg) {
+  var boxes = svg.querySelectorAll('foreignObject');
+  var sized = 0;
+  for (var i = 0; i < boxes.length; i++) {
+    var w = parseFloat(boxes[i].getAttribute('width')) || 0;
+    var h = parseFloat(boxes[i].getAttribute('height')) || 0;
+    if (w > 0 && h > 0) sized++;
+    else if (boxes[i].textContent.trim()) return true;
+  }
+  if (boxes.length && !sized) return true;
+  var vb = svg.viewBox && svg.viewBox.baseVal;
+  return !!vb && vb.width > 0 && vb.width <= 24 && vb.height <= 24;
+}
+
 /* Resolve `var(--token)` in a Mermaid source before Mermaid sees it.
  *
  * Mermaid's classDef/style grammar takes CSS *values*, not CSS
@@ -17564,89 +17581,12 @@ class OkuDiagram extends HTMLElement {
       .replace(/&amp;/g,  '&')   // &amp; last — otherwise we'd double-decode
       .replace(/ /g,         ' ');  // non-breaking space → regular space
     self._src = cleanSrc;
-    __okuLaidOut()
-      .then(function () { return __mermaidLoader.load(); })
-      .then(function (mermaid) {
-        var id = 'okd-' + Math.random().toString(36).slice(2, 9);
-        // Parse first, so a syntax error reaches the catch below as
-        // the parser's message and render() only sees valid source.
-        var parseOk = typeof mermaid.parse === 'function'
-          ? mermaid.parse(__okuResolveCssVars(cleanSrc), { suppressErrors: false })
-          : Promise.resolve();
-        return parseOk.then(function () {
-          return mermaid.render(id, __okuResolveCssVars(cleanSrc));
-        }).then(function (out) {
-          renderHost.innerHTML = out.svg;
-          __okuNamespaceSvgIds(renderHost.querySelector('svg'), id);
-          // Strip Mermaid's intrinsic width/height + inline style so
-          // CSS width:100% / height:auto can fit the SVG to the
-          // container instead of clipping when the column is narrower
-          // than Mermaid's natural render size.
-          var svg = renderHost.querySelector('svg');
-          if (svg) {
-            // Pin width/height to the viewBox dimensions instead of
-            // letting CSS auto-size the SVG. Auto-size lets the SVG
-            // scale UP to fill its container, which enlarges every
-            // foreignObject-rendered text label proportionally — a
-            // 13px label inside a tall mermaid state diagram could
-            // become ~26px once the SVG was stretched 2× to fit the
-            // column. CSS max-width:100% still scales DOWN large
-            // diagrams; tall narrow ones now render at their authored
-            // size so labels stay readable instead of cartoonish.
-            var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(parseFloat);
-            // Responsive fit: the diagram ALWAYS fits the column width —
-            // never clipped, never horizontally scrolled. It renders at
-            // most at its authored size (no cartoonish up-scaling) and
-            // scales DOWN to the column when the column is narrower.
-            // Reading detail on a wide diagram is the lightbox's job
-            // (fullscreen zoom/pan), not an inline horizontal scrollbar.
-            // The previous 90%-min-width "legibility floor" is what made
-            // wide flowcharts overflow and read as clipped/trimmed.
-            svg.removeAttribute('width');
-            svg.removeAttribute('height');
-            svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-            svg.style.removeProperty('min-width');
-            svg.style.width = '100%';
-            svg.style.height = 'auto';
-            if (vb.length === 4 && vb[2] > 0) {
-              svg.style.maxWidth = Math.round(vb[2]) + 'px';
-            }
-            // Mermaid sometimes lays content OUTSIDE the viewBox it
-            // computes (edge labels, wide nodes, the last rank of a
-            // tall flowchart). The container clips that overspill, so
-            // the diagram reads as trimmed — the symptom the
-            // `overflow: hidden` comment in chrome.css describes.
-            // Refit the viewBox to the union of mermaid's box and the
-            // real content bbox so nothing can fall outside it; the
-            // SVG then scales to fit instead of being cut.
-            try {
-              var contentBox = svg.getBBox();
-              if (contentBox && isFinite(contentBox.width) && contentBox.width > 0 &&
-                  isFinite(contentBox.height) && contentBox.height > 0) {
-                var pad = 8;
-                var x0 = contentBox.x - pad, y0 = contentBox.y - pad;
-                var x1 = contentBox.x + contentBox.width + pad;
-                var y1 = contentBox.y + contentBox.height + pad;
-                if (vb.length === 4 && isFinite(vb[0]) && isFinite(vb[1]) &&
-                    vb[2] > 0 && vb[3] > 0) {
-                  x0 = Math.min(x0, vb[0]); y0 = Math.min(y0, vb[1]);
-                  x1 = Math.max(x1, vb[0] + vb[2]); y1 = Math.max(y1, vb[1] + vb[3]);
-                }
-                svg.setAttribute('viewBox', x0 + ' ' + y0 + ' ' + (x1 - x0) + ' ' + (y1 - y0));
-                svg.style.maxWidth = Math.round(x1 - x0) + 'px';
-              }
-            } catch (err) {
-              /* getBBox throws when the host is display:none — keep
-                 mermaid's own viewBox in that case. */
-            }
-            self._snapEdgeEndpoints(svg);
-            self._wireNeighborHighlight(svg);
-            self._wireNodeTooltips(svg);
-            self._nameForAssistiveTech(svg);
-          }
-          self._rendered = true;
-          self._attachToolbar();
-        });
+    // Parse first, so a syntax error reaches the catch below as the
+    // parser's message and render() only sees valid source.
+    self._draw(renderHost, { parse: true })
+      .then(function () {
+        self._rendered = true;
+        self._attachToolbar();
       })
       .catch(function (err) {
         // Stable id so the warning panel can jump-link back here.
@@ -17683,6 +17623,107 @@ class OkuDiagram extends HTMLElement {
           }]
         }));
       });
+  }
+  /* The one hand-off to Mermaid, first render and theme re-render.
+     The layout wait sits after the script load, right before the
+     render: a frame hidden during the load was measured blind, and
+     Mermaid 12 returns that drawing without throwing. A blind one is
+     drawn again, three tries at most. CLAUDE.md, "A diagram is drawn
+     in a document that has a layout". */
+  _draw(renderHost, opts) {
+    var self = this;
+    function attempt(n) {
+      return __mermaidLoader.load()
+        .then(function (mermaid) { return __okuLaidOut().then(function () { return mermaid; }); })
+        .then(function (mermaid) {
+          if (opts.reset) __mermaidLoader.reset();
+          var id = 'okd-' + Math.random().toString(36).slice(2, 9);
+          var text = __okuResolveCssVars(self._src);
+          var parsed = opts.parse && typeof mermaid.parse === 'function'
+            ? mermaid.parse(text, { suppressErrors: false })
+            : Promise.resolve();
+          return parsed
+            .then(function () { return mermaid.render(id, text); })
+            .then(function (out) {
+              var svg = self._place(renderHost, out.svg, id);
+              if (svg && n < 3 && __okuDrewBlind(svg)) return attempt(n + 1);
+              return svg;
+            });
+        });
+    }
+    return attempt(1);
+  }
+  _place(renderHost, markup, id) {
+    var self = this;
+    renderHost.innerHTML = markup;
+    __okuNamespaceSvgIds(renderHost.querySelector('svg'), id);
+    // Strip Mermaid's intrinsic width/height + inline style so
+    // CSS width:100% / height:auto can fit the SVG to the
+    // container instead of clipping when the column is narrower
+    // than Mermaid's natural render size.
+    var svg = renderHost.querySelector('svg');
+    if (svg) {
+      // Pin width/height to the viewBox dimensions instead of
+      // letting CSS auto-size the SVG. Auto-size lets the SVG
+      // scale UP to fill its container, which enlarges every
+      // foreignObject-rendered text label proportionally — a
+      // 13px label inside a tall mermaid state diagram could
+      // become ~26px once the SVG was stretched 2× to fit the
+      // column. CSS max-width:100% still scales DOWN large
+      // diagrams; tall narrow ones now render at their authored
+      // size so labels stay readable instead of cartoonish.
+      var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(parseFloat);
+      // Responsive fit: the diagram ALWAYS fits the column width —
+      // never clipped, never horizontally scrolled. It renders at
+      // most at its authored size (no cartoonish up-scaling) and
+      // scales DOWN to the column when the column is narrower.
+      // Reading detail on a wide diagram is the lightbox's job
+      // (fullscreen zoom/pan), not an inline horizontal scrollbar.
+      // The previous 90%-min-width "legibility floor" is what made
+      // wide flowcharts overflow and read as clipped/trimmed.
+      svg.removeAttribute('width');
+      svg.removeAttribute('height');
+      svg.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+      svg.style.removeProperty('min-width');
+      svg.style.width = '100%';
+      svg.style.height = 'auto';
+      if (vb.length === 4 && vb[2] > 0) {
+        svg.style.maxWidth = Math.round(vb[2]) + 'px';
+      }
+      // Mermaid sometimes lays content OUTSIDE the viewBox it
+      // computes (edge labels, wide nodes, the last rank of a
+      // tall flowchart). The container clips that overspill, so
+      // the diagram reads as trimmed — the symptom the
+      // `overflow: hidden` comment in chrome.css describes.
+      // Refit the viewBox to the union of mermaid's box and the
+      // real content bbox so nothing can fall outside it; the
+      // SVG then scales to fit instead of being cut.
+      try {
+        var contentBox = svg.getBBox();
+        if (contentBox && isFinite(contentBox.width) && contentBox.width > 0 &&
+            isFinite(contentBox.height) && contentBox.height > 0) {
+          var pad = 8;
+          var x0 = contentBox.x - pad, y0 = contentBox.y - pad;
+          var x1 = contentBox.x + contentBox.width + pad;
+          var y1 = contentBox.y + contentBox.height + pad;
+          if (vb.length === 4 && isFinite(vb[0]) && isFinite(vb[1]) &&
+              vb[2] > 0 && vb[3] > 0) {
+            x0 = Math.min(x0, vb[0]); y0 = Math.min(y0, vb[1]);
+            x1 = Math.max(x1, vb[0] + vb[2]); y1 = Math.max(y1, vb[1] + vb[3]);
+          }
+          svg.setAttribute('viewBox', x0 + ' ' + y0 + ' ' + (x1 - x0) + ' ' + (y1 - y0));
+          svg.style.maxWidth = Math.round(x1 - x0) + 'px';
+        }
+      } catch (err) {
+        /* getBBox throws when the host is display:none — keep
+           mermaid's own viewBox in that case. */
+      }
+      self._snapEdgeEndpoints(svg);
+      self._wireNeighborHighlight(svg);
+      self._wireNodeTooltips(svg);
+      self._nameForAssistiveTech(svg);
+    }
+    return svg;
   }
   /* Give the rendered diagram a name, and stop it handing out anonymous
      tab stops.
@@ -18039,22 +18080,9 @@ class OkuDiagram extends HTMLElement {
     if (!this._src) return;
     var renderHost = this.querySelector('.okd-render');
     var self = this;
-    __okuLaidOut().then(function () {
-      __mermaidLoader.reset();
-      return __mermaidLoader.load();
-    }).then(function (mermaid) {
-      var id = 'okd-' + Math.random().toString(36).slice(2, 9);
-      return mermaid.render(id, __okuResolveCssVars(self._src)).then(function (out) {
-        renderHost.innerHTML = out.svg;
-        var svg = renderHost.querySelector('svg');
-        __okuNamespaceSvgIds(svg, id);
-        if (svg) {
-          self._snapEdgeEndpoints(svg);
-          self._wireNeighborHighlight(svg);
-          self._wireNodeTooltips(svg);
-        }
-        self._attachToolbar();
-      });
+    // The first render's path: placing raw output lost the fit and name.
+    this._draw(renderHost, { reset: true }).then(function () {
+      self._attachToolbar();
     }).catch(function (e) {
       /* A diagram that fails to re-render keeps the OUTGOING theme's
          palette while every other figure has switched, and says nothing
