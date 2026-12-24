@@ -3264,6 +3264,8 @@ function __okuFetchAndRender(pagePath, anchor) {
   // the fallback after it was a full reload. The renderer draws it from
   // the manifest instead, the way the door's own shell does.
   window.__okuCurrentPage = pagePath;
+  // Another page is coming: what was wrong with this one goes with it.
+  if (typeof __okuWarnings !== 'undefined') __okuWarnings.clear();
   if (window.OkuRenderer && OkuRenderer.renderFrontDoor && OkuRenderer.renderFrontDoor(pagePath.replace(/\.html$/, '.json'))) {
     ++__okuNavSeq;
     __okuRefreshActiveLink(pagePath);
@@ -19649,8 +19651,8 @@ var __okuWarnings = (function () {
   }
 
   function clear() {
-    // Reset the page-scoped store. Used on hash navigation so a stale
-    // warning from the previous page (e.g. a mermaid parse error in
+    // Reset the page-scoped store. Used when another page is rendered
+    // in place, so a stale warning from the previous page (e.g. a mermaid parse error in
     // build-architecture) doesn't follow the reader to an unrelated
     // page. Per-session dismiss is also reset — the next page gets a
     // fresh chance to surface its own issues.
@@ -19721,12 +19723,11 @@ window.addEventListener('oku:warnings', function (e) {
   if (e && e.detail) __okuWarnings.push(e.detail);
 });
 
-// Scope warnings to the active page: clear the store on every hash
-// navigation so stale entries from the previous page (e.g. a mermaid
-// parse error) don't carry over. New renders push fresh entries.
-window.addEventListener('hashchange', function () {
-  __okuWarnings.clear();
-});
+// Warnings belong to the page, and the page changes in
+// __okuFetchAndRender, which clears them. Not on `hashchange`: under path
+// routing that fires for every contents row and every #anchor link,
+// which emptied the list of a page that still had the defect, while a
+// move to another page (pushState, no hashchange) kept the old page's.
 
 /* ============ Pagefind search ============ *
  * Search button in the top-right system cluster opens a modal with
