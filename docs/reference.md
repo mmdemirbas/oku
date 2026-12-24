@@ -480,6 +480,10 @@ Behaviors that don't introduce a new block kind but change how an existing one r
 
 An `oku-table` or `oku-chart` payload can name a `.csv`, `.tsv` or `.json` file beside the page instead of carrying its rows: `{"src":"data/orders.csv"}`. A 300-row table is then a file an editor and a diff can read, not one JSON line. The build reads the file and puts the rows into the page, so a delivered page fetches nothing. A table takes the file's first row as headers; a chart's records fill `src_field`. The worked examples are next to each primitive: [rows from a file](tables.md#tables-src) and [records from a file](charts.md#chart-src). `oku spec data` prints both forms, and `oku check` reports a file that is missing or outside the project as an error.
 
+### Continue where you left off {#resume}
+
+A reader who leaves a long page partway through and opens it again later sees a link under the title: *Continue reading: Part 7*. A tap goes to that section; nothing moves until the reader taps, because a page opened from a URL is the page at that URL. The close button forgets the place. The place is kept per page in the browser's own storage, keyed by the page's path, so pages opened from files in one tree do not mix. It is offered only when the reader was more than a tenth of the way in, the page is several screens long, and no link or restored scroll has placed the reader already. When the section has been removed, the link offers the same fraction of the page instead, but only if the page is otherwise unchanged. Nothing to write: every page has it.
+
 ### Citation cards via ext-ref {#ext-ref-cards}
 
 Existing `ext-ref` entries auto-promote to type-themed citation cards (paper / rfc / release / blog / other). Type is read from the extref entry or inferred from the link domain. Inline cite text inherits the type's color on its dotted underline; the hover card carries a type-tinted icon, a mono domain pill, optional author + date row, and a summary.

@@ -8874,3 +8874,65 @@ oku-chart .okc-pareto .okc-pareto-80-label {
   oku-snippet .okt-snippet-editor-shadow { font-size: 16px; }
   oku-snippet .okt-snippet-editor-shadow code { font-size: inherit; }
 }
+
+/* ============ Resume reading ============
+   The offer to continue where the reader left off. In flow at the foot
+   of the cover, so it covers no text at any width and starts below the
+   opaque band behind the corner row (main's top padding clears it); a
+   link and a close button, each a 44px target. Drawn in the UI voice
+   and quiet: a hairline capsule, a neutral fill on hover, the accent
+   only as the mark that says where it goes. */
+.okt-resume {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 18px;
+  max-width: 100%;
+  font-family: var(--font-ui);
+}
+.okt-resume-go {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  min-width: 0;
+  padding: 6px 16px;
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-sm);
+  line-height: 1.35;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  transition: background-color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
+}
+.okt-resume-go::before {
+  content: "";
+  flex: none;
+  width: 0;
+  height: 0;
+  margin-right: 10px;
+  border-style: solid;
+  border-width: 5px 0 5px 8px;
+  border-color: transparent transparent transparent var(--accent);
+}
+.okt-resume-go:hover,
+.okt-resume-go:focus-visible { background: var(--fill-hover); border-color: var(--border); }
+.okt-resume-x {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-full);
+  background: transparent;
+  color: var(--text-soft);
+  cursor: pointer;
+  transition: background-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+.okt-resume-x:hover,
+.okt-resume-x:focus-visible { color: var(--text); background: var(--fill-hover); }
+@media print { .okt-resume { display: none; } }

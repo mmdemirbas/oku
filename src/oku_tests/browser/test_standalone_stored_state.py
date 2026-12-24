@@ -71,6 +71,9 @@ SEED = {
     "oku-text-scale": "1.5",
     # A choice that cannot open on this platform must read as no choice.
     "oku-editor": "idea",
+    # A kept reading place for this very page, pointing at a section the
+    # page does not have: the offer must decline it, not throw.
+    "oku-resume": '{"/x/page.html":{"id":"gone","frac":0.5,"sig":"0:0","at":1}}',
 }
 
 CHROME = """() => ({

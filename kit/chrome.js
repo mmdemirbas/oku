@@ -737,6 +737,155 @@ window.addEventListener('oku:rendered', function () {
   __okuI18n.load().then(function () { __okuI18n.localize(document); });
 });
 
+/* ============ Resume reading ============ *
+ * A reader on a phone works through a long page over several sittings,
+ * and iOS Safari discards background tabs: a link without a hash opens
+ * at the top. So the place is kept per page, and on the next open the
+ * cover offers it — a link to the section, never a jump. CLAUDE.md:
+ * no auto-redirect on load; a reader who opens a URL gets the page at
+ * that URL.
+ *
+ * One localStorage key holds a map keyed by `location.pathname`: over
+ * file:// one storage serves the whole tree, so the path is what tells
+ * two pages apart. Offered only when the reader was meaningfully far in
+ * (a tenth of the page and more than a screen and a half), the page is
+ * long, nothing else has placed the reader (a hash, a restored scroll),
+ * and the section still exists — or, when it was renamed or removed, the
+ * page is otherwise unchanged and the fraction still means something.
+ * In flow inside the cover, so it covers no text at any width. */
+var RESUME_KEY = 'oku-resume';
+var __okuResume = (function () {
+  var MAX_ENTRIES = 40;
+  var MAX_AGE_MS = 90 * 24 * 3600 * 1000;
+  var decidedFor = null;
+  var saveTimer = null;
+
+  function readAll() {
+    try {
+      var all = JSON.parse(localStorage.getItem(RESUME_KEY) || '{}');
+      return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    } catch (e) { return {}; }
+  }
+  function writeAll(all) {
+    var paths = Object.keys(all).sort(function (a, b) { return (all[b].at || 0) - (all[a].at || 0); });
+    var kept = {};
+    paths.slice(0, MAX_ENTRIES).forEach(function (p) { kept[p] = all[p]; });
+    try { localStorage.setItem(RESUME_KEY, JSON.stringify(kept)); } catch (e) { /* private mode */ }
+  }
+  function main() { return document.getElementById('main-content') || document.querySelector('main'); }
+  /* What "the page is unchanged" can mean without a build stamp: the
+     same number of sections and about the same amount of text. */
+  function signature(m) {
+    return m.querySelectorAll('section[id]').length + ':' + Math.round((m.textContent || '').length / 400);
+  }
+  function headings(m) {
+    return Array.prototype.slice.call(m.querySelectorAll('section[id], section h3[id]'));
+  }
+  function label(el) {
+    var h = el.tagName === 'SECTION' ? el.querySelector('h2') : el;
+    var link = document.querySelector('page-toc a[href="#' + CSS.escape(el.id) + '"]');
+    var text = ((link || h || el).textContent || '').replace(/\s+/g, ' ').trim();
+    return text.replace(/^#\s*/, '').replace(/\s*#$/, '');
+  }
+  function scrollable() { return Math.max(0, document.documentElement.scrollHeight - window.innerHeight); }
+
+  function save() {
+    var m = main();
+    if (!m || decidedFor !== location.pathname) return;
+    var max = scrollable();
+    if (max <= 0) return;
+    var frac = window.scrollY / max;
+    var all = readAll();
+    /* Read to the end: there is nothing to come back to. */
+    if (frac > 0.97) {
+      if (all[location.pathname]) { delete all[location.pathname]; writeAll(all); }
+      return;
+    }
+    /* Near the top says nothing new, and must not overwrite a place
+       kept from an earlier visit before the reader has chosen. */
+    if (frac < 0.1 || window.scrollY < window.innerHeight * 1.5) return;
+    var current = null;
+    headings(m).forEach(function (el) { if (el.getBoundingClientRect().top <= 150) current = el; });
+    all[location.pathname] = {
+      id: current ? current.id : '',
+      frac: Math.round(frac * 1000) / 1000,
+      sig: signature(m),
+      at: Date.now(),
+    };
+    writeAll(all);
+  }
+  function queueSave() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 400);
+  }
+
+  function forget() {
+    var all = readAll();
+    delete all[location.pathname];
+    writeAll(all);
+  }
+
+  function offer() {
+    var m = main();
+    var path = location.pathname;
+    if (!m || decidedFor === path) return;
+    decidedFor = path;
+    var old = document.querySelector('.okt-resume');
+    if (old) old.remove();
+    var entry = readAll()[path];
+    if (!entry || typeof entry !== 'object') return;
+    if (location.hash || window.scrollY > 100) return;
+    if (Date.now() - (entry.at || 0) > MAX_AGE_MS) return;
+    if (document.documentElement.scrollHeight < window.innerHeight * 3) return;
+    var target = entry.id ? document.getElementById(entry.id) : null;
+    if (target && !m.contains(target)) target = null;
+    var sameText = entry.sig === signature(m);
+    if (!target && !sameText) { forget(); return; }
+    var frac = Math.min(1, Math.max(0, Number(entry.frac) || 0));
+    var where = target ? label(target) : Math.round(frac * 100) + '%';
+    if (!where) return;
+
+    var box = document.createElement('div');
+    box.className = 'okt-resume';
+    var go = document.createElement('a');
+    go.className = 'okt-resume-go';
+    go.href = target ? '#' + entry.id : '#';
+    go.setAttribute('data-oku-t', 'Continue reading: {0}');
+    go.setAttribute('data-oku-t0', where);
+    go.textContent = okuT('Continue reading: {0}', where);
+    go.addEventListener('click', function (e) {
+      if (!target) {
+        e.preventDefault();
+        window.scrollTo({ top: frac * scrollable() });
+      }
+      box.remove();
+    });
+    var x = document.createElement('button');
+    x.type = 'button';
+    x.className = 'okt-resume-x';
+    x.setAttribute('aria-label', okuT('Close'));
+    x.title = okuT('Close');
+    // Constant markup with no input in it: an icon, not content.
+    x.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' +
+      '<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+    x.addEventListener('click', function () { forget(); box.remove(); });
+    box.appendChild(go);
+    box.appendChild(x);
+    var cover = m.querySelector(':scope > .cover');
+    if (cover) cover.appendChild(box); else m.insertBefore(box, m.firstChild);
+  }
+
+  window.addEventListener('scroll', queueSave, { passive: true });
+  window.addEventListener('pagehide', save);
+  window.addEventListener('oku:rendered', function () {
+    /* After the string table, so the offer is drawn once, in the
+       page's language; on a served page the table arrives after the
+       first render. */
+    __okuI18n.load().then(offer, offer);
+  });
+  return { offer: offer, save: save, key: RESUME_KEY };
+})();
+
 /* ============ Language switch ============ *
  * A page and its translation are the same page in two languages, so the
  * switch is a property of the PAGE, not of the site: it appears only
