@@ -17,6 +17,14 @@ Single primitive, many render modes via the `type` field. The Cartesian family (
 > [!INFO] Library underneath
 > All modes are kit-native — no third-party chart library. Cartesian + donut modes render as inline SVG drawn by the oku-chart Custom Element. The bar family renders as plain HTML + CSS, no JavaScript after first paint.
 
+### Records from a file {#chart-src}
+
+`src` names a `.csv`, `.tsv` or `.json` file beside the page whose records fill one array field of the payload: `src_field`, by default `data` when the payload uses `marks` / `encoding` and `rows` otherwise. A column whose every value is a number becomes numbers, except a field the chart reads as text — the bar's `label` of years below stays a label. The build inlines the records, and `oku check` reports a file that is missing, outside the project, unreadable or over 2 MB.
+
+```oku-example
+{"code":{"k":"code","src":"```oku-chart\n{\"type\":\"bar\",\"title\":\"Build minutes\",\"src\":\"data/build-minutes.csv\"}\n```","lang":"markdown"},"output":{"k":"chart","type":"bar","title":"Build minutes","src":"data/build-minutes.csv"}}
+```
+
 ### Pick by function {#chart-families}
 
 43 of the types, grouped by what you're trying to say. Click any card to jump to the variant's full example — the live tiny render previews the shape. The families further down carry all 50.

@@ -18,6 +18,14 @@ Birinci sınıf JSON tablosu. İki biçimi vardır: düz `rows` ya da gruplanmı
 {"code":{"k":"code","src":"{\n  \"kind\": \"table\",\n  \"headers\": [\n    \"Aşama\",\n    { \"label\": \"Durum\",\n      \"status\": { \"done\": \"good\", \"in-progress\": \"warn\", \"queued\": \"neutral\" } },\n    \"Süre\"\n  ],\n  \"rows\": [\n    [\"Planlama\",   \"done\",         \"1 gün\"],\n    [\"Geliştirme\", \"done\",         \"3 gün\"],\n    [\"Test\",       \"in-progress\",  \"2 gün\"],\n    [\"Yayın\",      \"queued\",       \"—\"]\n  ]\n}","lang":"json"},"output":{"k":"table","headers":["Aşama",{"label":"Durum","status":{"done":"good","in-progress":"warn","queued":"neutral"}},"Süre"],"rows":[["Planlama","done","1 gün"],["Geliştirme","done","3 gün"],["Test","in-progress","2 gün"],["Yayın","queued","—"]]}}
 ```
 
+### Satırlar bir dosyadan {#tables-src}
+
+Uzun bir tablo tek satırlık JSON değil, bir dosyadır. `src` sayfanın yanındaki bir `.csv`, `.tsv` ya da `.json` dosyasını adlandırır: ilk satır başlıklar, geri kalan her satır bir satırdır; her hücre yazıldığı gibi kalır. Bir sütuna çip süzgeci, durum eşlemesi ya da `wrap` gerekiyorsa `headers` yükte de verilir; dosyanın ilk satırı o zaman atlanır. Derleme satırları sayfaya koyar, böylece teslim edilen iki ağaç da hiçbir şey indirmeden açılır. `oku check` eksik dosyayı, proje dışındakini, ayrıştırılamayanı ya da 2 MB'ı aşanı, düzensiz satırları ve `src` yanında satır içinde yazılmış satırları bildirir. `oku spec data` iki biçimi de yazdırır.
+
+```oku-example
+{"code":{"k":"code","src":"```oku-table\n{\"src\":\"data/orders.csv\"}\n```","lang":"markdown"},"output":{"k":"table","src":"data/orders.csv"}}
+```
+
 ### Grup başına sayımla gruplanmış satırlar {#tables-grouped}
 
 ```oku-example

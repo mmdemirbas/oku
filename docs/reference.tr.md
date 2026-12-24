@@ -476,6 +476,10 @@ Bir düzenleyicinin yanında sayfa ile kaynağı birlikte kayar. `OkuRenderer.sc
 
 Yeni bir blok türü getirmeyen ama var olan bir bloğun nasıl işlendiğini değiştiren davranışlar.
 
+### Veri bir dosyadan · `src` {#data-src}
+
+Bir `oku-table` ya da `oku-chart` yükü satırlarını taşımak yerine sayfanın yanındaki bir `.csv`, `.tsv` ya da `.json` dosyasını adlandırabilir: `{"src":"data/orders.csv"}`. 300 satırlık bir tablo böylece tek satırlık JSON değil, bir düzenleyicinin ve bir farkın okuyabildiği bir dosya olur. Derleme dosyayı okur ve satırları sayfaya koyar; teslim edilen sayfa hiçbir şey indirmez. Tablo dosyanın ilk satırını başlık sayar; grafiğin kayıtları `src_field` alanını doldurur. Çalışan örnekler her yapı taşının yanında: [satırlar bir dosyadan](tables.tr.md#tables-src) ve [kayıtlar bir dosyadan](charts.tr.md#chart-src). `oku spec data` iki biçimi de yazdırır; `oku check` eksik ya da proje dışındaki dosyayı hata olarak bildirir.
+
 ### ext-ref üzerinden kaynak kartları {#ext-ref-cards}
 
 Var olan `ext-ref` girdileri, türüne göre renklenen kaynak kartlarına kendiliğinden yükselir (paper / rfc / release / blog / other). Tür, extref girdisinden okunur ya da bağlantının alan adından çıkarılır. Satır içi kaynak metni, noktalı alt çizgisinde türün rengini alır; üzerine gelince açılan kart tür tonunda bir simge, tek aralıklı bir alan adı rozeti, isteğe bağlı yazar + tarih satırı ve bir özet taşır.

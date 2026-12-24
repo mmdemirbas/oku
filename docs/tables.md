@@ -18,6 +18,14 @@ First-class JSON table. Two shapes: flat `rows` or grouped `groups`. Renders int
 {"code":{"k":"code","src":"{\n  \"kind\": \"table\",\n  \"headers\": [\n    \"Stage\",\n    { \"label\": \"Status\",\n      \"status\": { \"done\": \"good\", \"in-progress\": \"warn\", \"queued\": \"neutral\" } },\n    \"Duration\"\n  ],\n  \"rows\": [\n    [\"Plan\",  \"done\",         \"1d\"],\n    [\"Build\", \"done\",         \"3d\"],\n    [\"Test\",  \"in-progress\",  \"2d\"],\n    [\"Ship\",  \"queued\",       \"—\"]\n  ]\n}","lang":"json"},"output":{"k":"table","headers":["Stage",{"label":"Status","status":{"done":"good","in-progress":"warn","queued":"neutral"}},"Duration"],"rows":[["Plan","done","1d"],["Build","done","3d"],["Test","in-progress","2d"],["Ship","queued","—"]]}}
 ```
 
+### Rows from a file {#tables-src}
+
+A long table is a file, not one JSON line. `src` names a `.csv`, `.tsv` or `.json` file beside the page: the first row is the headers and every other row is a row, each cell as typed. Give `headers` in the payload as well when a column needs a chip filter, a status map or `wrap` — the file's first row is then skipped. The build puts the rows into the page, so both delivered trees open with no fetch. `oku check` reports a missing file, one outside the project, one that does not parse or is over 2 MB, ragged rows, and rows written inline beside a `src`. `oku spec data` prints both forms.
+
+```oku-example
+{"code":{"k":"code","src":"```oku-table\n{\"src\":\"data/orders.csv\"}\n```","lang":"markdown"},"output":{"k":"table","src":"data/orders.csv"}}
+```
+
 ### Grouped rows with per-group counts {#tables-grouped}
 
 ```oku-example

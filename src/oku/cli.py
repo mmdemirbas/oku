@@ -1467,6 +1467,7 @@ def carry_file_refs(page: dict, p: Path, tree: Path | None = None) -> dict:
     """
     if tree is not None:
         _md_links_outside_tree_as_files(page, p, tree)
+    carry_data_files(page, p)
     v1 = page.get("kind") == "page" and page.get("k") != "page"
     meta = page.setdefault("meta" if v1 else "m", {})
     # The page's own place in the project: the one fact the runtime needs
@@ -1490,6 +1491,229 @@ def carry_file_refs(page: dict, p: Path, tree: Path | None = None) -> dict:
     if assets:
         meta["_file_assets"] = assets
     return page
+
+
+# ---------- table and chart data from a file ----------
+#
+# A 300-row table written as one JSON line in a fence costs tokens, is
+# unreadable in a diff and breaks on one stray quote. `{"src": "x.csv"}`
+# in an `oku-table` or `oku-chart` payload names the file instead; the
+# page dict gets the rows inlined as it is made (carry_file_refs calls
+# this), so serve, check, preview and both build trees all see one
+# answer and the delivered page needs no fetch. The file is resolved
+# beside the page, as an image is, and answers to the project fence,
+# because its bytes are published with the page.
+#
+# A table takes the file's first row as its headers and the rest as
+# rows, every cell a string, as typed. A chart's records fill one array
+# field: `src_field`, by default `data` when the payload uses the
+# marks/encoding grammar and `rows` otherwise. A column becomes numbers
+# when every non-empty cell parses as one, except where the schema says
+# the field is a string (a bar's `label` of years stays text).
+
+_DATA_KINDS = ("table", "chart")
+_DATA_SUFFIXES = (".csv", ".tsv", ".json")
+_DATA_NUMBER_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
+
+
+def _data_target(src: str, p: Path) -> Path:
+    return (p.parent / unquote(src)).resolve()
+
+
+def _data_chart_field(blk: dict) -> str:
+    field = blk.get("src_field")
+    if isinstance(field, str) and field:
+        return field
+    return "data" if ("marks" in blk or "encoding" in blk) else "rows"
+
+
+def _read_data_file(target: Path) -> list:
+    """The file's rows: a list of lists for CSV/TSV, the parsed value for
+    JSON. Raises ValueError with a sentence an author can act on."""
+    import csv
+
+    try:
+        text = target.read_text(encoding="utf-8-sig")
+    except UnicodeDecodeError as err:
+        raise ValueError("it is not UTF-8 text") from err
+    if target.suffix.lower() == ".json":
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError as err:
+            raise ValueError(f"it is not JSON ({err.msg} at line {err.lineno})") from err
+    delimiter = "\t" if target.suffix.lower() == ".tsv" else ","
+    try:
+        rows = list(csv.reader(io.StringIO(text), delimiter=delimiter, strict=True))
+    except csv.Error as err:
+        raise ValueError(f"it does not parse as {target.suffix[1:].upper()} ({err})") from err
+    return [r for r in rows if any(c.strip() for c in r)]
+
+
+def _data_string_fields(field: str) -> set[str]:
+    items = (((_load_schema().get("$defs") or {}).get("chart") or {}).get("properties") or {}).get(
+        field
+    ) or {}
+    props = (items.get("items") or {}).get("properties") or {}
+    return {k for k, v in props.items() if isinstance(v, dict) and v.get("type") == "string"}
+
+
+def load_block_data(blk: dict, p: Path) -> tuple[dict, list[tuple[str, str, str]]]:
+    """What a table or chart block's `src` fills in, and what went wrong.
+
+    Returns (fill, issues). `fill` maps payload keys to the values read
+    from the file — empty when nothing could be read. Each issue is
+    (severity, code, message), reported by `oku check` against the block.
+    One function for both, so the carried rows and the check cannot
+    disagree about what the file holds.
+    """
+    src = blk.get("src")
+    kind = blk.get("k")
+    if kind not in _DATA_KINDS or not isinstance(src, str) or not src.strip():
+        return {}, []
+    target = _data_target(src, p)
+    if not target.is_file():
+        return {}, [("error", "data-missing", f"No file at '{src}' beside this page ({target}).")]
+    if not asset_within_project(target, p):
+        return {}, [
+            (
+                "error",
+                "data-outside",
+                f"'{src}' resolves to {target}, outside the project root ({project_root_for(p.parent)}). "
+                "The page would publish the file's contents to whoever it is sent to; copy the "
+                "file into the project and point at it there.",
+            )
+        ]
+    if target.suffix.lower() not in _DATA_SUFFIXES:
+        return {}, [
+            (
+                "error",
+                "data-unreadable",
+                f"'{src}' is not a .csv, .tsv or .json file, the three formats a table or chart reads.",
+            )
+        ]
+    size = target.stat().st_size
+    if size > MAX_INLINE_ASSET_BYTES:
+        return {}, [
+            (
+                "error",
+                "data-over-cap",
+                f"'{src}' is {size} bytes, over the {MAX_INLINE_ASSET_BYTES}-byte cap for data "
+                "travelling inside a page. Every delivered page would carry it whole; cut it to "
+                "what the figure shows.",
+            )
+        ]
+    try:
+        raw = _read_data_file(target)
+    except (OSError, ValueError) as err:
+        return {}, [("error", "data-unreadable", f"'{src}' could not be read: {err}.")]
+    issues: list[tuple[str, str, str]] = []
+    is_json = target.suffix.lower() == ".json"
+    if kind == "table":
+        if is_json and isinstance(raw, list) and raw and all(isinstance(r, dict) for r in raw):
+            head = list(raw[0])
+            grid = [head, *([str(r.get(h, "")) for h in head] for r in raw)]
+        elif isinstance(raw, list) and all(isinstance(r, list) for r in raw):
+            grid = [[c if isinstance(c, str) else json.dumps(c, ensure_ascii=False) for c in r] for r in raw]
+        else:
+            return {}, [
+                (
+                    "error",
+                    "data-unreadable",
+                    f"'{src}' holds no table: JSON for a table is a list of rows or a list of objects.",
+                )
+            ]
+        if not grid:
+            return {}, [("error", "data-unreadable", f"'{src}' is empty: a table needs a header row.")]
+        head, body = grid[0], grid[1:]
+        width = len(blk["headers"]) if isinstance(blk.get("headers"), list) else len(head)
+        if isinstance(blk.get("headers"), list) and len(blk["headers"]) != len(head):
+            issues.append(
+                (
+                    "warning",
+                    "data-shape",
+                    f"The payload names {len(blk['headers'])} header(s) and '{src}' has {len(head)} "
+                    "column(s); the payload's headers are drawn over the file's columns.",
+                )
+            )
+        ragged = [i + 2 for i, r in enumerate(body) if len(r) != width]
+        if ragged:
+            issues.append(
+                (
+                    "warning",
+                    "data-shape",
+                    f"{len(ragged)} row(s) of '{src}' do not have {width} cell(s), first at file row "
+                    f"{ragged[0]}; a short row draws empty cells and a long one loses its tail.",
+                )
+            )
+        fill: dict = {"rows": [(r + [""] * width)[:width] for r in body]}
+        if not isinstance(blk.get("headers"), list):
+            fill["headers"] = head
+        return fill, issues
+    field = _data_chart_field(blk)
+    if is_json:
+        if not (isinstance(raw, list) and all(isinstance(r, dict) for r in raw)):
+            return {}, [
+                (
+                    "error",
+                    "data-unreadable",
+                    f"'{src}' holds no records: JSON for a chart is a list of objects.",
+                )
+            ]
+        return {field: raw}, issues
+    if not raw:
+        return {}, [("error", "data-unreadable", f"'{src}' is empty: a chart's file needs a header row.")]
+    head, body = raw[0], raw[1:]
+    keep = _data_string_fields(field)
+    numeric = {
+        i
+        for i, name in enumerate(head)
+        if name not in keep
+        and any(i < len(r) and r[i].strip() for r in body)
+        and all(_DATA_NUMBER_RE.fullmatch(r[i].strip()) for r in body if i < len(r) and r[i].strip())
+    }
+    records = []
+    for r in body:
+        rec: dict = {}
+        for i, name in enumerate(head):
+            cell = r[i].strip() if i < len(r) else ""
+            if cell:
+                rec[name] = json.loads(cell) if i in numeric else cell
+        records.append(rec)
+    if any(len(r) != len(head) for r in body):
+        issues.append(
+            (
+                "warning",
+                "data-shape",
+                f"Some rows of '{src}' do not have {len(head)} cell(s); missing cells are left out.",
+            )
+        )
+    return {field: records}, issues
+
+
+def _data_blocks(node):
+    """Every table or chart dict naming a `src`, at any depth — an
+    `example` block's output is a block too."""
+    if isinstance(node, dict):
+        if node.get("k") in _DATA_KINDS and "src" in node:
+            yield node
+        for key, value in node.items():
+            if key not in _CARRIED_KEYS:
+                yield from _data_blocks(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _data_blocks(item)
+
+
+def carry_data_files(page: dict, p: Path) -> None:
+    """Inline every table and chart `src` file into the block that names
+    it. `src` stays on the block, which is how the check finds it again.
+    A field the author also wrote inline is left alone; the check says
+    the payload has it twice."""
+    for blk in list(_data_blocks(page.get("b") or [])):
+        fill, _ = load_block_data(blk, p)
+        if any(key in blk for key in fill if key != "headers"):
+            continue
+        blk.update(fill)
 
 
 # ---------- metadata the author should not have to write ----------
@@ -4329,6 +4553,8 @@ def check_pages(
     # target's anchors are not known until every page has been read.
     anchors_by_page: dict[Path, set[str]] = {}
     links_by_page: dict[Path, list[tuple[str, str]]] = {}
+    # (page, block index) of every table or chart whose `src` read nothing.
+    data_failed: set[tuple[Path, int]] = set()
 
     # Per-page passes — every rule below reads the v2 shape (k/t/m/b).
     # Legacy v1 pages are shimmed through _v1_to_v2 first so the lint
@@ -4436,6 +4662,37 @@ def check_pages(
             for href in _asset_hrefs(blk):
                 pos = blk.find(href) if isinstance(blk, str) else -1
                 asset_refs.append((where, href, _abs(blk[:pos].count("\n") + 1) if pos >= 0 else None))
+
+            # A table or chart reading its rows from a file. The carried
+            # page already holds them; this asks the same loader again so
+            # what it reports is what the build inlined.
+            for data_blk in _data_blocks(blk):
+                fill, data_issues = load_block_data(data_blk, p)
+                if not fill:
+                    data_failed.add((p, idx))
+                here = f"{where} {data_blk.get('k')} src={data_blk.get('src')}"
+                for _severity, code, message in data_issues:
+                    if code == "data-missing":
+                        add(p, "error", "data-missing", here, message, line=base)
+                    elif code == "data-outside":
+                        add(p, "error", "data-outside", here, message, line=base)
+                    elif code == "data-unreadable":
+                        add(p, "error", "data-unreadable", here, message, line=base)
+                    elif code == "data-over-cap":
+                        add(p, "error", "data-over-cap", here, message, line=base)
+                    else:
+                        add(p, "warning", "data-shape", here, message, line=base)
+                twice = [key for key in fill if key in data_blk and data_blk[key] != fill[key]]
+                if twice:
+                    add(
+                        p,
+                        "error",
+                        "data-twice",
+                        here,
+                        f"The payload writes {', '.join(twice)} inline and also names '{data_blk.get('src')}' "
+                        "for it. One source per fact: keep the file and drop the inline rows, or drop src.",
+                        line=base,
+                    )
 
             # A grammar the kit does not carry is a failed request in the
             # reader's console and a block that renders as plain text —
@@ -5101,6 +5358,18 @@ def check_pages(
     for kit_json in seen_kits:
         for where, message in _kit_json_issues(kit_json):
             add(kit_json, "warning", "kit-invalid", where, message)
+
+    # A block whose data file could not be read has nothing in it, so
+    # the schema, the chart-shape rules and chart-no-data each restate
+    # the one finding that matters — four errors for one missing file,
+    # the first of them a schema path. The data finding stays alone.
+    if data_failed:
+        issues[:] = [
+            issue
+            for issue in issues
+            if issue["code"].startswith("data-")
+            or (issue["path"], _block_index_in(issue.get("where", ""), issue["message"])) not in data_failed
+        ]
 
     # Point every issue at the file the author edits, and at the line
     # inside it. Done once here rather than at each of the ~40 `add`
@@ -10114,6 +10383,7 @@ def cmd_spec(args: argparse.Namespace) -> int:
         # can discover is the failure this command exists to fix.
         print("\nalso: front-matter — every page-level key, with what it does")
         print("      kit          — every kit.json key, with what it does")
+        print("      data         — a table's or chart's rows from a .csv / .tsv / .json file")
         print("\noku spec <name>   one ready-to-paste payload")
         return 0
 
@@ -10177,6 +10447,25 @@ def cmd_spec(args: argparse.Namespace) -> int:
         print("\nAny other key is refused: `oku check` says kit-invalid and names the")
         print("nearest key it does know, because every reader of this file has a default")
         print("behind it and a misspelling is the setting silently not applying.")
+        return 0
+
+    # Not a block kind either: a way of filling two of them. Asked for by
+    # the name an author would reach for when a payload grows too long.
+    if args.name in ("data", "csv", "src"):
+        print("```oku-table\n" + '{"src":"data/sales.csv"}' + "\n```\n")
+        print("```oku-chart\n" + '{"type":"bar","src":"data/sales.csv"}' + "\n```\n")
+        print(
+            textwrap.fill(
+                "A .csv, .tsv or .json file beside the page holds the rows, so a long table is a "
+                "file and not one JSON line. A table takes the first row as headers (or keeps "
+                "the payload's `headers`) and every cell as text. A chart's records fill "
+                "`src_field` — by default `data` with marks/encoding, else `rows` — and a column "
+                "of numbers becomes numbers. The build inlines the file; `oku check` reports a "
+                "missing file, one outside the project, one that does not parse, and rows given "
+                "both inline and by file.",
+                width=76,
+            )
+        )
         return 0
 
     entry = _spec_entry(args.name)
@@ -10386,7 +10675,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
         stored (a pinned drawer, a theme, a width) carried into the next
         one, which is the state that hid a crash for a whole release.
         """
-        page = browser.new_page()
+        page = new_page()
         errors: list[str] = []
         missing: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)[:120]))

@@ -17,6 +17,14 @@ Tek bileşen, `type` alanı üzerinden pek çok çizim kipi. Kartezyen ailesi (`
 > [!INFO] Altta yatan kütüphane
 > Bütün kipler kitin kendisine aittir — üçüncü taraf grafik kütüphanesi yok. Kartezyen ve donut kipleri, oku-chart Custom Element'inin çizdiği satır içi SVG olarak üretilir. Bar ailesi düz HTML + CSS olarak çizilir; ilk boyamadan sonra JavaScript çalışmaz.
 
+### Kayıtlar bir dosyadan {#chart-src}
+
+`src` sayfanın yanındaki bir `.csv`, `.tsv` ya da `.json` dosyasını adlandırır; kayıtları yükün bir dizi alanını doldurur: `src_field`, yük `marks` / `encoding` kullanıyorsa varsayılan olarak `data`, yoksa `rows`. Bütün değerleri sayı olan bir sütun sayıya dönüşür; grafiğin metin olarak okuduğu alan hariç — aşağıdaki çubuğun yıllardan oluşan `label` alanı etiket olarak kalır. Derleme kayıtları sayfaya koyar; `oku check` eksik, proje dışında, okunamayan ya da 2 MB'ı aşan dosyayı bildirir.
+
+```oku-example
+{"code":{"k":"code","src":"```oku-chart\n{\"type\":\"bar\",\"title\":\"Build minutes\",\"src\":\"data/build-minutes.csv\"}\n```","lang":"markdown"},"output":{"k":"chart","type":"bar","title":"Build minutes","src":"data/build-minutes.csv"}}
+```
+
 ### İşleve göre seçin {#chart-families}
 
 Türlerin 43'ü, söylemek istediğinize göre gruplanmış. Herhangi bir karta tıklayarak o türün tam örneğine atlayın — küçük canlı çizim biçimin nasıl göründüğünü gösterir. Aşağıdaki aileler 50 türün tamamını taşır.

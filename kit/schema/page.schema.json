@@ -587,6 +587,10 @@
             "board"
           ]
         },
+        "src": {
+          "type": "string",
+          "description": "A .csv, .tsv or .json file beside the page holding the rows. The first row is the headers unless `headers` is given; the build inlines the file, so the delivered page needs no fetch."
+        },
         "headers": {
           "type": "array",
           "items": {
@@ -832,6 +836,14 @@
             "range-bar",
             "pareto"
           ]
+        },
+        "src": {
+          "type": "string",
+          "description": "A .csv, .tsv or .json file beside the page holding the chart's records; the build inlines them into `src_field`."
+        },
+        "src_field": {
+          "type": "string",
+          "description": "The array field the records of `src` fill. Default: `data` when the payload uses marks/encoding, otherwise `rows`."
         },
         "marks": {
           "type": "array",

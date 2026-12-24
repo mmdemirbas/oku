@@ -476,6 +476,10 @@ The other direction is the host's: when it has `revealLine`, a double-click on t
 
 Behaviors that don't introduce a new block kind but change how an existing one renders.
 
+### Data from a file · `src` {#data-src}
+
+An `oku-table` or `oku-chart` payload can name a `.csv`, `.tsv` or `.json` file beside the page instead of carrying its rows: `{"src":"data/orders.csv"}`. A 300-row table is then a file an editor and a diff can read, not one JSON line. The build reads the file and puts the rows into the page, so a delivered page fetches nothing. A table takes the file's first row as headers; a chart's records fill `src_field`. The worked examples are next to each primitive: [rows from a file](tables.md#tables-src) and [records from a file](charts.md#chart-src). `oku spec data` prints both forms, and `oku check` reports a file that is missing or outside the project as an error.
+
 ### Citation cards via ext-ref {#ext-ref-cards}
 
 Existing `ext-ref` entries auto-promote to type-themed citation cards (paper / rfc / release / blog / other). Type is read from the extref entry or inferred from the link domain. Inline cite text inherits the type's color on its dotted underline; the hover card carries a type-tinted icon, a mono domain pill, optional author + date row, and a summary.

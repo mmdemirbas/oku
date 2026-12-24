@@ -1,0 +1,7 @@
+Region,Quarter,Orders,Note
+North,2026-Q1,1240,steady
+North,2026-Q2,1315,"new store, opened in May"
+South,2026-Q1,980,steady
+South,2026-Q2,1102,promotion
+East,2026-Q1,610,
+East,2026-Q2,744,one supplier late
