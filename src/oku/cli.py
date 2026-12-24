@@ -10912,6 +10912,82 @@ class _VerifySiteHandler(http.server.SimpleHTTPRequestHandler):
             pass
 
 
+def _verify_one(new_page, url: str, rel: str, sizes: list[tuple[int, int, str]]) -> list[str]:
+    """Open one page and record everything a source check cannot see.
+
+    A FRESH page per document, deliberately. The listeners below were
+    attached inside the loop on one shared page, so every document
+    added another set that never came off — and any state a page
+    stored (a pinned drawer, a theme, a width) carried into the next
+    one, which is the state that hid a crash for a whole release.
+    """
+    failures: list[str] = []
+    page = new_page()
+    errors: list[str] = []
+    missing: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)[:120]))
+    # A failed request reports as a generic "Failed to load
+    # resource" on the console, with no URL — useless for saying
+    # WHAT is missing, so the request itself is what gets
+    # recorded and the console duplicate is dropped.
+    page.on(
+        "console",
+        lambda m: (
+            errors.append(m.text[:120])
+            if m.type == "error" and "Failed to load resource" not in m.text
+            else None
+        ),
+    )
+    page.on("requestfailed", lambda r: missing.append(r.url))
+    page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
+    try:
+        for width, height, at in sizes:
+            page.set_viewport_size({"width": width, "height": height})
+            page.goto(url)
+            try:
+                # A page that writes its own HTML and uses the kit for
+                # the chrome alone has no renderer, so nothing will ever
+                # set the flag; its content is in the document already.
+                page.wait_for_function(
+                    "() => window.__okuRendered === true || !window.OkuRenderer", timeout=20000
+                )
+                # A page that draws its figures as they near the screen
+                # (`data-oku-lazy-figures`) is checked whole: every
+                # figure drawn now, as print does.
+                page.evaluate("() => window.__okuFigures && window.__okuFigures.renderAll()")
+                page.wait_for_function(
+                    "() => [...document.querySelectorAll('oku-diagram')]"
+                    ".every((d) => d._rendered || /Parse error/i.test(d.textContent))",
+                    timeout=30000,
+                )
+            except Exception:  # noqa: BLE001 - a page that never finishes IS the finding
+                failures.append(f"{rel} {at}: never finished rendering")
+                continue
+            for problem in page.evaluate(_VERIFY_PROBE):
+                failures.append(f"{rel} {at}: {problem}")
+        for err in dict.fromkeys(errors):
+            failures.append(f"{rel}: console — {err}")
+        for url_missing in dict.fromkeys(missing):
+            # Prism's markdown grammar probes for the language of any
+            # fence nested inside a markdown sample, so a page that
+            # documents this kit asks for `prism-oku-chart.min.js`.
+            # That set is unbounded and a missing grammar degrades to
+            # unhighlighted code, which is not a build failure.
+            if "/prism/components/" in url_missing:
+                continue
+            # A REMOTE origin failing is the network's state, not the
+            # page's, and judging the page on it makes this command
+            # fail for reasons the author cannot fix. A local one is
+            # the page asking for something the build did not write,
+            # which is precisely this command's job.
+            if url_missing.startswith(("http://", "https://")) and "127.0.0.1" not in url_missing:
+                continue
+            failures.append(f"{rel}: could not load {url_missing.rsplit('/', 1)[-1]}")
+    finally:
+        page.close()
+    return failures
+
+
 def cmd_verify(args: argparse.Namespace) -> int:
     """`oku verify` — open the built pages and report what a linter cannot see.
 
@@ -10943,84 +11019,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     failures: list[str] = []
 
-    def check(new_page, url: str, rel: str, sizes: list[tuple[int, int, str]]) -> None:
-        """Open one page and record everything a source check cannot see.
-
-        A FRESH page per document, deliberately. The listeners below were
-        attached inside the loop on one shared page, so every document
-        added another set that never came off — and any state a page
-        stored (a pinned drawer, a theme, a width) carried into the next
-        one, which is the state that hid a crash for a whole release.
-        """
-        page = new_page()
-        errors: list[str] = []
-        missing: list[str] = []
-        page.on("pageerror", lambda e: errors.append(str(e)[:120]))
-        # A failed request reports as a generic "Failed to load
-        # resource" on the console, with no URL — useless for saying
-        # WHAT is missing, so the request itself is what gets
-        # recorded and the console duplicate is dropped.
-        page.on(
-            "console",
-            lambda m: (
-                errors.append(m.text[:120])
-                if m.type == "error" and "Failed to load resource" not in m.text
-                else None
-            ),
-        )
-        page.on("requestfailed", lambda r: missing.append(r.url))
-        page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
-        try:
-            for width, height, at in sizes:
-                page.set_viewport_size({"width": width, "height": height})
-                page.goto(url)
-                try:
-                    # A page that writes its own HTML and uses the kit for
-                    # the chrome alone has no renderer, so nothing will ever
-                    # set the flag; its content is in the document already.
-                    page.wait_for_function(
-                        "() => window.__okuRendered === true || !window.OkuRenderer", timeout=20000
-                    )
-                    # A page that draws its figures as they near the screen
-                    # (`data-oku-lazy-figures`) is checked whole: every
-                    # figure drawn now, as print does.
-                    page.evaluate("() => window.__okuFigures && window.__okuFigures.renderAll()")
-                    page.wait_for_function(
-                        "() => [...document.querySelectorAll('oku-diagram')]"
-                        ".every((d) => d._rendered || /Parse error/i.test(d.textContent))",
-                        timeout=30000,
-                    )
-                except Exception:  # noqa: BLE001 - a page that never finishes IS the finding
-                    failures.append(f"{rel} {at}: never finished rendering")
-                    continue
-                for problem in page.evaluate(_VERIFY_PROBE):
-                    failures.append(f"{rel} {at}: {problem}")
-            for err in dict.fromkeys(errors):
-                failures.append(f"{rel}: console — {err}")
-            for url_missing in dict.fromkeys(missing):
-                # Prism's markdown grammar probes for the language of any
-                # fence nested inside a markdown sample, so a page that
-                # documents this kit asks for `prism-oku-chart.min.js`.
-                # That set is unbounded and a missing grammar degrades to
-                # unhighlighted code, which is not a build failure.
-                if "/prism/components/" in url_missing:
-                    continue
-                # A REMOTE origin failing is the network's state, not the
-                # page's, and judging the page on it makes this command
-                # fail for reasons the author cannot fix. A local one is
-                # the page asking for something the build did not write,
-                # which is precisely this command's job.
-                if url_missing.startswith(("http://", "https://")) and "127.0.0.1" not in url_missing:
-                    continue
-                failures.append(f"{rel}: could not load {url_missing.rsplit('/', 1)[-1]}")
-        finally:
-            page.close()
-
     desk = [(1440, 900, "@1440px"), (360, 900, "@360px")]
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for html in standalone:
-            check(browser.new_page, html.as_uri(), str(html.relative_to(root)), desk)
+            failures += _verify_one(browser.new_page, html.as_uri(), str(html.relative_to(root)), desk)
 
         # dist/site is the OTHER tree the build ships, and this command
         # never opened it. Everything that only breaks there — the shared
@@ -11044,7 +11047,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
                     # One width here: the CSS is the same file in both
                     # trees, so the narrow pass above already covered
                     # layout. What differs is what the page can REACH.
-                    check(browser.new_page, f"{base}/{rel}", f"dist/site/{rel}", [(1440, 900, "@1440px")])
+                    failures += _verify_one(
+                        browser.new_page, f"{base}/{rel}", f"dist/site/{rel}", [(1440, 900, "@1440px")]
+                    )
             finally:
                 httpd.shutdown()
         browser.close()
@@ -11076,7 +11081,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
                 has_touch=True,
             )
             for html in standalone:
-                check(
+                failures += _verify_one(
                     phone.new_page, html.as_uri(), str(html.relative_to(root)), [(390, 664, "@390px webkit")]
                 )
             webkit.close()
@@ -11094,6 +11099,170 @@ def cmd_verify(args: argparse.Namespace) -> int:
         f"✓ {len(standalone) + site_count} page(s) render clean: "
         f"{len(standalone)} standalone at 1440px and 360px, {site_count} in dist/site at 1440px{on_phone}"
     )
+    return 0
+
+
+def _done_spec_name(issue: dict, data: object) -> str | None:
+    """The `oku spec` name whose example answers a payload finding.
+
+    A finding inside a typed block names the block by its index (`b.3` in
+    a schema message, `b[3]` in a structural one). The block itself says
+    what it is; a chart answers with its type, because the chart example
+    is what the author was trying to write, and an unknown type answers
+    with the nearest real one.
+    """
+    m = re.search(r"\bb[.\[](\d+)", f"{issue.get('where', '')} {issue.get('message', '')}")
+    if not m or not isinstance(data, dict):
+        return None
+    blocks = data.get("b") or []
+    i = int(m.group(1))
+    if i >= len(blocks) or not isinstance(blocks[i], dict):
+        return None
+    kind = blocks[i].get("k")
+    if kind == "chart":
+        ctype = blocks[i].get("type")
+        if isinstance(ctype, str) and _spec_entry(ctype) is not None:
+            return ctype
+        charts = sorted((_load_examples().get("charts") or {}))
+        near = difflib.get_close_matches(str(ctype or ""), charts, n=1, cutoff=0.5)
+        return near[0] if near else "bar"
+    return kind if isinstance(kind, str) and _spec_entry(kind) is not None else None
+
+
+def _done_spec_example(name: str) -> str:
+    """What `oku spec <name>` prints, as the one line a fix is copied from."""
+    entry = _spec_entry(name) or {}
+    if entry.get("inline"):
+        return str(entry.get("markdown") or "")
+    if entry.get("fence"):
+        return json.dumps(entry["payload"], separators=(",", ":"), ensure_ascii=False)
+    return str(entry.get("markdown") or "")
+
+
+def cmd_done(args: argparse.Namespace) -> int:
+    """`oku done <page.md>` — the whole delivery gate for one page, in one call.
+
+    The skill used to spend a third of its briefing on a procedure: check
+    from the right directory, read the schema error, look the payload up,
+    fix the mechanical slips, build, verify in a browser, find the file to
+    hand over. Every step was prose an author had to remember and every
+    skipped step shipped. This runs them in order and stops at the first
+    stage that fails, with each finding followed by what fixes it:
+
+    1. `oku check` over the page's tree, strict — warnings fail too — with
+       the mechanical rewrites `oku check --fix` makes applied first, and
+       each payload finding followed by the example `oku spec` prints.
+    2. `oku build`, quietly unless it fails.
+    3. `oku verify` on this page's standalone file, at 1440px and 360px.
+
+    The last line is the file to deliver. Exit 0: delivered clean. 1: a
+    finding to fix. 2: built and checked, but no browser to verify with.
+    """
+    md = Path(args.page).expanduser()
+    if md.suffix != ".md" or not md.is_file():
+        print(f"✗ {args.page}: not a markdown page (oku done takes the .md you wrote)", file=sys.stderr)
+        return 1
+    md = md.resolve()
+    if not _HAS_JSONSCHEMA:
+        print(f"✗ {_NO_JSONSCHEMA}", file=sys.stderr)
+        return 1
+    root = _preview_tree_root(md)
+    rel_md = md.relative_to(root).as_posix()
+
+    def run_check() -> tuple[list, list[dict]]:
+        _PAGE_SOURCE_OF.clear()
+        _PAGE_BLOCK_LINES.clear()
+        pages = find_json_pages(root)
+        return pages, check_pages(pages, root) + unparseable_json_issues(root)
+
+    pages, issues = run_check()
+    moved = apply_path_chip_fixes(issues, root)
+    if moved:
+        total = sum(len(paths) for _src, paths in moved)
+        print(f"✎ rewrote {total} path(s) in code spans into #f/ chips")
+        pages, issues = run_check()
+
+    def is_mine(issue: dict) -> bool:
+        return Path(issue["path"]).resolve() == md
+
+    data = next((d for p, d in pages if Path(_PAGE_SOURCE_OF.get(p, p)).resolve() == md), None)
+    mine = [i for i in issues if is_mine(i) and i["severity"] in ("error", "warning")]
+    infos = [i for i in issues if is_mine(i) and i["severity"] == "info"]
+    blocking_elsewhere = [i for i in issues if not is_mine(i) and i["severity"] == "error"]
+
+    if mine:
+        shown: set[str] = set()
+        mine.sort(key=lambda i: (i.get("line") or 0, i["severity"] != "error"))
+        for it in mine:
+            print(_format_issue(it, root))
+            name = _done_spec_name(it, data) if it["severity"] == "error" else None
+            if name and name not in shown:
+                shown.add(name)
+                print(f"      → the shape `oku spec {name}` prints; rewrite the fence to match it:")
+                print(f"        {_done_spec_example(name)}")
+    if infos:
+        print(f"· {len(infos)} info note(s) — `oku check --verbose` prints them; they do not block")
+    if mine:
+        errors = sum(1 for i in mine if i["severity"] == "error")
+        print(
+            f"✗ not done: {errors} error(s), {len(mine) - errors} warning(s) in {rel_md}. "
+            f"Fix them and run `oku done {args.page}` again."
+        )
+        return 1
+    if blocking_elsewhere:
+        print(
+            f"✗ not done: {len(blocking_elsewhere)} error(s) in other pages under {root} stop the build; "
+            "`oku check` there lists them."
+        )
+        return 1
+    print(f"✓ check: {rel_md} clean (strict)")
+
+    buffer = io.StringIO()
+    cwd = Path.cwd()
+    try:
+        os.chdir(root)
+        with contextlib.redirect_stdout(buffer), contextlib.redirect_stderr(buffer):
+            rc = cmd_build(argparse.Namespace(no_vendor=False, allow_errors=False))
+    finally:
+        os.chdir(cwd)
+    built = root / "dist" / "standalone" / Path(rel_md).with_suffix(".html")
+    if rc != 0 or not built.is_file():
+        print(buffer.getvalue().rstrip())
+        print(f"✗ not done: `oku build` in {root} failed (its output is above)")
+        return 1
+    print("✓ build: dist/standalone and dist/site written")
+
+    if args.no_browser:
+        print("! browser check skipped (--no-browser): the page is checked and built, not verified")
+        print(f"→ deliver {built}")
+        return 0
+    try:
+        from playwright.sync_api import sync_playwright
+    except ImportError:
+        print(
+            "! not verified in a browser: playwright is missing from this oku install. "
+            "Say so when you deliver; the fix is `./ctl deploy` in the oku repository."
+        )
+        print(f"→ built, unverified: {built}")
+        return 2
+    with sync_playwright() as p:
+        browser = p.chromium.launch()
+        try:
+            failures = _verify_one(
+                browser.new_page, built.as_uri(), rel_md, [(1440, 900, "@1440px"), (360, 900, "@360px")]
+            )
+        finally:
+            browser.close()
+    if failures:
+        for f in failures:
+            print(f"  ✗ {f}")
+        print(
+            f"✗ not done: {len(failures)} problem(s) only a browser sees. A figure that drew "
+            "nothing usually has a payload that validates but is not the shape `oku spec` prints."
+        )
+        return 1
+    print("✓ verify: renders clean at 1440px and 360px")
+    print(f"→ deliver {built}")
     return 0
 
 
@@ -11238,6 +11407,16 @@ def main() -> int:
         action="store_true",
         help="also open every standalone page in WebKit at an iPhone's 390x664 touch viewport "
         "(needs `python -m playwright install webkit`)",
+    )
+    done_parser = sub.add_parser(
+        "done",
+        help="check, build and browser-verify one page; print each finding with its fix, then the file to deliver",
+    )
+    done_parser.add_argument("page", help="the .md page you wrote")
+    done_parser.add_argument(
+        "--no-browser",
+        action="store_true",
+        help="stop after check + build (the page is then not verified)",
     )
     vendor_parser = sub.add_parser(
         "vendor",
@@ -11471,6 +11650,8 @@ def main() -> int:
         return cmd_vendor(args)
     if args.cmd == "verify":
         return cmd_verify(args)
+    if args.cmd == "done":
+        return cmd_done(args)
     parser.print_help()
     return 0
 

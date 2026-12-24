@@ -1,10 +1,10 @@
 ---
 title: CLI reference
 eyebrow: Reference
-subtitle: Eleven commands: oku init, build, clean, pack, spec, vendor, verify, migrate, check, serve, preview. Designed so you mostly forget the CLI exists.
+subtitle: Twelve commands: oku init, build, clean, pack, spec, done, vendor, verify, migrate, check, serve, preview. Designed so you mostly forget the CLI exists.
 date: 2026-05-18
 order: 50
-summary: oku init / build / clean / pack / spec / vendor / verify / migrate / check / serve / preview — what each does.
+summary: oku init / build / clean / pack / spec / done / vendor / verify / migrate / check / serve / preview — what each does.
 ---
 
 > [!TLDR]
@@ -272,6 +272,31 @@ installed the tool — unlike [the reference page](reference.md), which
 lives in the kit's own docs tree. Every example is asserted valid
 against both the schema and the structural checks, so what it prints
 passes `oku check` unchanged.
+
+## oku done {#done}
+
+The delivery gate for one page, in one call: the check, the build and
+the browser, in that order, stopping at the first stage that fails. It
+is what an author runs after writing a page, and the only command the
+skill briefing asks for.
+
+```bash
+oku done reports/broker-comparison.md
+
+# ✓ check: broker-comparison.md clean (strict)
+# ✓ build: dist/standalone and dist/site written
+# ✓ verify: renders clean at 1440px and 360px
+# → deliver /…/reports/dist/standalone/broker-comparison.html
+```
+
+```oku-table
+{"headers":["Stage","What it does"],"rows":[["Check","`oku check --strict` over the page's tree — the nearest `kit.json` above the page, else its own folder — reporting this page's findings. Warnings fail it. The rewrite `--fix` makes is applied first. A finding inside a typed block is followed by the payload `oku spec` prints for that block or chart type, so the fix is a copy, not a lookup."],["Build","`oku build` in that tree, quietly unless it fails. An error in another page of the tree stops it, and the gate says so."],["Verify","`oku verify`'s checks on this page's standalone file, at 1440px and 360px."]]}
+```
+
+The last line is the file to hand over. Exit 0 means delivered clean, 1
+a finding to fix, 2 checked and built with no browser to verify in (the
+`oku[verify]` extra; `./ctl deploy` installs it). `--no-browser` stops
+after the build and says the page is not verified.
 
 ## oku verify {#verify}
 

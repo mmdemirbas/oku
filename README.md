@@ -90,6 +90,7 @@ oku init             # _oku symlink + index.html stub in the current directory
 oku check            # schema + structural + presentation lint
 oku check --strict   # exit 1 on warnings too;  --fix applies the mechanical rewrites
 oku build            # dist/standalone/ + dist/site/ + search index
+oku done page.md     # check + build + browser check for one page; prints the file to deliver
 oku serve            # local HTTP with live reload
 oku spec [kind]      # print a fence's payload shape, read from the code
 oku migrate [path]   # convert page-JSON (v1/v2) sources to .md

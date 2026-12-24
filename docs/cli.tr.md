@@ -1,10 +1,10 @@
 ---
 title: CLI başvurusu
 eyebrow: Başvuru
-subtitle: On bir komut - oku init, build, clean, pack, spec, vendor, verify, migrate, check, serve, preview. Çoğu zaman CLI'nin varlığını unutacak şekilde tasarlandı.
+subtitle: On iki komut - oku init, build, clean, pack, spec, done, vendor, verify, migrate, check, serve, preview. Çoğu zaman CLI'nin varlığını unutacak şekilde tasarlandı.
 date: 2026-05-18
 order: 50
-summary: oku init / build / clean / pack / spec / vendor / verify / migrate / check / serve / preview — her birinin ne yaptığı.
+summary: oku init / build / clean / pack / spec / done / vendor / verify / migrate / check / serve / preview — her birinin ne yaptığı.
 ---
 
 > [!TLDR]
@@ -265,6 +265,30 @@ projede çalışır — kitin kendi belge ağacında duran
 [kaynak sayfasının](reference.tr.md) aksine. Her örneğin hem şemaya hem
 de yapısal denetimlere uygunluğu sınanır; dolayısıyla yazdırdığı şey
 `oku check`'ten olduğu gibi geçer.
+
+## oku done {#done}
+
+Bir sayfanın teslim kapısı, tek çağrıda: denetim, derleme ve tarayıcı,
+bu sırayla; ilk başarısız aşamada durur. Yazar bir sayfayı yazdıktan
+sonra bunu çalıştırır; skill yönergesinin istediği tek komut da budur.
+
+```bash
+oku done raporlar/aracı-karşılaştırma.md
+
+# ✓ check: aracı-karşılaştırma.md clean (strict)
+# ✓ build: dist/standalone and dist/site written
+# ✓ verify: renders clean at 1440px and 360px
+# → deliver /…/raporlar/dist/standalone/aracı-karşılaştırma.html
+```
+
+```oku-table
+{"headers":["Aşama","Ne yapar"],"rows":[["Denetim","Sayfanın ağacı üzerinde `oku check --strict` — sayfanın üstündeki en yakın `kit.json`, yoksa kendi klasörü — ve bu sayfanın bulgularını bildirir. Uyarılar da kapıyı düşürür. `--fix` ile yapılan yeniden yazım önce uygulanır. Türlü bir blok içindeki bulgunun ardından, o blok ya da grafik türü için `oku spec` çıktısındaki yük gelir; düzeltme arama değil, kopyalamadır."],["Derleme","O ağaçta `oku build`, başarısız olmadıkça sessiz. Ağaçtaki başka bir sayfadaki hata derlemeyi durdurur ve kapı bunu söyler."],["Doğrulama","`oku verify` denetimleri, bu sayfanın tek başına dosyası üzerinde, 1440px ve 360px genişlikte."]]}
+```
+
+Son satır teslim edilecek dosyadır. Çıkış 0 temiz teslim, 1 düzeltilecek
+bir bulgu, 2 ise denetlenip derlendi ama doğrulanacak tarayıcı yok
+demektir (`oku[verify]` eki; `./ctl deploy` onu kurar). `--no-browser`
+derlemeden sonra durur ve sayfanın doğrulanmadığını söyler.
 
 ## oku verify {#verify}
 
