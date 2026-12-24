@@ -10380,8 +10380,11 @@ class OkuChart extends HTMLElement {
       return;
     }
     var palette = __okuChartPalette;
-    var W = 420, H = 320;
-    var cx = 140, cy = H / 2;
+    /* The legend is one row per slice from y 64, so past eleven slices
+       it ran below the 320 viewBox and the last chips were cut off.
+       The figure grows to hold its legend; the disc stays where it was. */
+    var W = 420, H = Math.max(320, 64 + slices.length * 22);
+    var cx = 140, cy = 160;
     var rOuter = 110;
     // type=pie renders with no inner hole; donut keeps the empty centre
     // for the total-readout. Author can override with the inner_radius
@@ -10735,8 +10738,10 @@ class OkuChart extends HTMLElement {
     var wafFit = okuFitLabelGutter(segments.map(function (s) { return (s.label || '') + ' · 100%'; }),
                                    { width: 900, fontPx: 11, minW: 140, maxFrac: 0.55, pad: 24 });
     var W = gCols * (cell + gap) + 12 + wafFit.gutter; // grid + legend
-    var H = (this._title ? 28 : 4) + gRows * (cell + gap) + 12;
     var titleTop = this._title ? 28 : 0;
+    // Tall enough for the legend too: one row per segment from
+    // titleTop + 16, which a long segment list ran past.
+    var H = Math.max((this._title ? 28 : 4) + gRows * (cell + gap) + 12, titleTop + 16 + segments.length * 22);
     var parts = [];
     parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Waffle') + '" class="okc-svg okc-waffle">');
     if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
@@ -10991,7 +10996,13 @@ class OkuChart extends HTMLElement {
       return cy + Math.sin(-Math.PI / 2 + i * (2 * Math.PI / axes.length)) * (R + 18);
     }));
     var lgY = Math.max(H - 24, Math.ceil(lowestLabel) + 20);
-    H = lgY + 24;
+    /* A chip is never narrower than 48: past (W - 32) / 48 series the
+       row wraps rather than running off the right edge (twelve series
+       put nine chips outside the viewBox). */
+    var LG_ROW = 18;
+    var lgPerRow = Math.max(1, Math.floor((W - 32) / 48));
+    var lgRowsN = Math.max(1, Math.ceil(series.length / lgPerRow));
+    H = lgY + 24 + (lgRowsN - 1) * LG_ROW;
     var palette = __okuChartPalette;
     var parts = [];
     parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Radar') + '" class="okc-svg okc-radar">');
@@ -11054,15 +11065,16 @@ class OkuChart extends HTMLElement {
        word drew their chips over each other and off the right edge.
        The stride is what the row can actually give each chip, and the
        label is cut to the stride with the whole of it in a <title>. */
-    var lgStride = Math.max(48, Math.min(130, (W - 32) / Math.max(1, series.length)));
+    var lgStride = Math.max(48, Math.min(130, (W - 32) / Math.max(1, Math.min(series.length, lgPerRow))));
     var lgFit = okuFitAxisTicks(series.map(function (s) { return s.label || ''; }),
                                 { slot: lgStride, fontPx: 11, gap: 20, minChars: 3 });
     series.forEach(function (s, si) {
       var color = palette[s.color] || palette.accent;
-      var lx = 16 + si * lgStride;
+      var lx = 16 + (si % lgPerRow) * lgStride;
+      var rowY = lgY + Math.floor(si / lgPerRow) * LG_ROW;
       var full = String(s.label || '');
       var short = lgFit.fit(full);
-      parts.push('<g class="okc-radar-legend" data-series-idx="' + si + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', full || 'series')) + '"><rect x="' + lx + '" y="' + (lgY - 8) + '" width="10" height="10" rx="2" fill="' + color + '"/><text x="' + (lx + 16) + '" y="' + lgY + '" class="okc-radar-legend-label">' + escapeXml(short) + (short === full ? '' : '<title>' + escapeXml(full) + '</title>') + '</text></g>');
+      parts.push('<g class="okc-radar-legend" data-series-idx="' + si + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', full || 'series')) + '"><rect x="' + lx + '" y="' + (rowY - 8) + '" width="10" height="10" rx="2" fill="' + color + '"/><text x="' + (lx + 16) + '" y="' + rowY + '" class="okc-radar-legend-label">' + escapeXml(short) + (short === full ? '' : '<title>' + escapeXml(full) + '</title>') + '</text></g>');
     });
     parts.push('</svg>');
     this.appendChild(document.createRange().createContextualFragment(parts.join('')));
@@ -11665,11 +11677,15 @@ class OkuChart extends HTMLElement {
     parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Treemap') + '" class="okc-svg okc-treemap">');
     if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
     rects.forEach(function (r) {
-      var color = palette[r.item.color] || palette.accent;
+      // A cell carries its name in --surface, so its fill is opaque and
+      // the accent is the strong one: at 0.82 opacity on --accent the
+      // name measured 3.3:1 and the value 2.9:1 in light. Opaque, every
+      // palette colour clears 5:1 under --surface in both themes.
+      var color = (!r.item.color || r.item.color === 'accent') ? 'var(--accent-strong)' : (palette[r.item.color] || 'var(--accent-strong)');
       var labelFits = (r.w > 50 && r.h > 22);
       var v = +r.item.value || 0;
       var share = v / total;
-      parts.push('<g class="okc-treemap-cell"><rect x="' + r.x.toFixed(1) + '" y="' + r.y.toFixed(1) + '" width="' + r.w.toFixed(1) + '" height="' + r.h.toFixed(1) + '" fill="' + color + '" fill-opacity="0.82"' +
+      parts.push('<g class="okc-treemap-cell"><rect x="' + r.x.toFixed(1) + '" y="' + r.y.toFixed(1) + '" width="' + r.w.toFixed(1) + '" height="' + r.h.toFixed(1) + '" fill="' + color + '"' +
         ' tabindex="0"' +
         ' data-cell-label="' + escapeXml(r.item.label) + '"' +
         ' data-cell-value="' + v + '"' +

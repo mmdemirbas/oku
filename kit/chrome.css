@@ -7212,9 +7212,11 @@ oku-chart .okc-calendar .okc-calendar-month {
 oku-chart .okc-treemap .okc-treemap-cell rect {
   stroke: var(--surface);
   stroke-width: 1;
-  transition: fill-opacity 0.12s ease;
 }
-oku-chart .okc-treemap .okc-treemap-cell:hover rect { fill-opacity: 1; }
+/* The fill is opaque (its label needs it), so the pointer answers with
+   an outline rather than with opacity. */
+oku-chart .okc-treemap .okc-treemap-cell:hover rect,
+oku-chart .okc-treemap .okc-treemap-cell rect:focus-visible { stroke: var(--text); stroke-width: 2; }
 oku-chart .okc-treemap .okc-treemap-label {
   fill: var(--surface);
   font: 700 13px 'Inter', sans-serif;
@@ -7225,7 +7227,6 @@ oku-chart .okc-treemap .okc-treemap-label {
 oku-chart .okc-treemap .okc-treemap-value {
   fill: var(--surface);
   font: 500 11.5px 'Inter', sans-serif;
-  fill-opacity: 0.88;
 }
 
 oku-chart .okc-ridgeline .okc-ridgeline-curve {
