@@ -763,8 +763,8 @@ class TestPayloadBudget:
     # reads (sections, pie, git, journey, quadrant, xychart, radar,
     # gantt, packet, edge labels) set from the two ramps, where section
     # labels measured 1.1-2.1:1 and pie slices 1.04-1.18:1 on the page:
-    # 1,509,911.
-    KIT_BUDGET_BYTES = 1_540_000
+    # 1,509,911. With W1 and W5 landed beside it: 1,531,111.
+    KIT_BUDGET_BYTES = 1_532_300
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
