@@ -124,6 +124,37 @@
      told apart before a word is read. */
   --font-read: 'Literata', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  /* The scale. Every radius, type size, shadow and duration in this
+     file names one of these. Before them the file held 27 radii, 40
+     type sizes, 40 shadows and 74 transitions, each picked by the
+     component that needed it, and sizes half a pixel apart read as
+     inconsistency rather than as hierarchy. A new rule picks a step;
+     a value between two steps is the defect, not a missing step.
+     Glyph sizes for an icon character (a chevron, a close cross) and
+     the chart renderers' own label sizes are deliberately outside it. */
+  --r-xs: 4px;            /* chips, inline code, focus outlines */
+  --r-sm: 6px;            /* controls, code blocks, cards' inner parts */
+  --r-md: 10px;           /* cards, panels, popovers */
+  --r-lg: 14px;           /* dialogs and the viewer frame */
+  --r-full: 999px;        /* capsules and pills */
+  --fs-xs: 12px;          /* captions, badges, line numbers, meta */
+  --fs-sm: 13px;          /* labels, table headers, toolbar text */
+  --fs-ui: 15px;          /* interface body: cells, cards, menus */
+  --fs-read: 18px;        /* running prose, in the reading face */
+  --fs-h3: 20px;
+  --fs-h2: 26px;
+  --fs-h1: 44px;
+  /* Three elevations, and only overlays use them: in-flow content is
+     separated by space and one surface step, never by a shadow. */
+  --shadow-1: 0 1px 2px var(--shadow-soft);
+  --shadow-2: 0 1px 2px var(--shadow-soft), 0 8px 20px -8px var(--shadow-strong);
+  --shadow-3: 0 2px 6px var(--shadow-soft), 0 22px 48px -14px var(--shadow-strong);
+  /* One curve, three durations. The reduced-motion block below takes
+     every duration to zero, so nothing needs its own opt-out. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 260ms;
   /* The neutrals are warm and quiet: a paper field, ink that is not
      quite black, rules a step darker than the paper. They were tinted
      toward the indigo accent, which looked intended beside indigo and
@@ -225,6 +256,15 @@
   --series-10-soft: #e5e7eb;
 }
 :root[data-theme="light"] { color-scheme: light; }
+/* A phone gets the same scale a step down, so a rule names its step
+   once and never restates a size in a breakpoint. 17px prose on a
+   phone is the reading-measure rule's own number. */
+@media (max-width: 768px) {
+  :root { --fs-h1: 32px; --fs-h2: 23px; --fs-h3: 19px; }
+}
+@media (max-width: 600px) {
+  :root { --fs-read: 17px; }
+}
 /* Not in print. Paper is white, and every token below is chosen for a
    dark screen — a page printed while the reader had dark mode on came
    out with `pre` at #e8e6f5 on a white body (1.13:1, code blocks
@@ -326,7 +366,7 @@ html {
 body {
   margin: 0; padding: 0;
   font-family: var(--font-ui);
-  font-size: 16px; line-height: 1.65;
+  font-size: var(--fs-ui); line-height: 1.65;
   letter-spacing: 0.005em;
   color: var(--text); background: var(--bg);
   -webkit-font-smoothing: antialiased;
@@ -339,11 +379,11 @@ body {
      viewport — break inside the word if there's nowhere else to break. */
   overflow-wrap: break-word;
   word-break: normal;
-  transition: background-color .18s ease, color .18s ease;
+  transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 code, pre, .mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   /* NO ligatures. JetBrains Mono draws `!=` as `≠`, `->` as `→`,
      `>=` as `≥`, `===` as a triple bar — and this kit's whole job is
      documentation ABOUT code, which a reader retypes from what they
@@ -475,13 +515,13 @@ nav.toc, page-toc {
   padding: 12px 24px 36px 24px;
   /* No border-right: the drawer owns the panel edge. */
   background: var(--surface);
-  font-size: 13.5px; line-height: 1.5;
+  font-size: var(--fs-sm); line-height: 1.5;
   display: block;
-  transition: padding 0.25s ease, border-color 0.25s ease;
+  transition: padding var(--dur-3) var(--ease), border-color var(--dur-3) var(--ease);
 }
 .toc-header { margin: 0 0 14px 0; }
 .toc-header h2 {
-  font-size: 12.5px; letter-spacing: 0;
+  font-size: var(--fs-xs); letter-spacing: 0;
   color: var(--text-soft); font-weight: 650; margin: 0;
 }
 .toc-list { list-style: none; margin: 0; padding: 0; }
@@ -489,7 +529,7 @@ nav.toc, page-toc {
 .toc-head {
   display: flex; align-items: baseline; gap: 6px;
   padding: 5px 4px; cursor: pointer; user-select: none;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 .toc-head:hover { background: var(--surface-2); }
 /* The chevron is a <button> where a section has subsections and a
@@ -498,7 +538,7 @@ nav.toc, page-toc {
    belong in a 10px column. */
 .toc-head .chevron {
   font-size: 9px; color: var(--text-faint);
-  transition: transform 0.2s; width: 10px; flex-shrink: 0; text-align: center;
+  transition: transform var(--dur-2) var(--ease); width: 10px; flex-shrink: 0; text-align: center;
   font-family: inherit; line-height: inherit;
   background: none; border: 0; padding: 0; margin: 0;
   cursor: pointer;
@@ -506,7 +546,7 @@ nav.toc, page-toc {
 .toc-head button.chevron:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 .toc-head .chevron.hidden { visibility: hidden; }
 .toc-h2.expanded > .toc-head .chevron { transform: rotate(90deg); }
@@ -526,7 +566,7 @@ nav.toc, page-toc {
 .toc-h2.expanded > .toc-sub { display: block; }
 .toc-sub li { margin: 0; }
 .toc-sub a {
-  color: var(--text-soft); font-size: 12.5px;
+  color: var(--text-soft); font-size: var(--fs-xs);
   display: block; padding: 4px 8px;
   border-left: 2px solid transparent; margin-left: -10px;
   line-height: 1.4;
@@ -538,17 +578,17 @@ nav.toc, page-toc {
 .ctrl-btn {
   position: fixed; z-index: 200;
   width: 44px; height: 44px;
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: var(--ctrl-bg);
   color: var(--text);
   border: 1px solid var(--border);
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; padding: 0; font: inherit;
-  box-shadow: 0 6px 18px var(--shadow-strong), 0 0 0 1px var(--shadow-soft);
+  box-shadow: 0 0 0 1px var(--shadow-soft), var(--shadow-2);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
   isolation: isolate;
-  transition: background .18s ease, border-color .18s ease, box-shadow .18s ease, transform .12s ease, opacity .2s ease;
+  transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
 }
 .ctrl-btn:hover { background: var(--ctrl-bg-hover); border-color: var(--line-strong); }
 /* Pinch-zoom stability: each fixed-position chrome button follows the
@@ -684,9 +724,9 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   max-width: calc(100vw - 32px);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 16px 18px 14px 18px;
-  box-shadow: 0 12px 32px var(--shadow-strong);
+  box-shadow: var(--shadow-3);
   z-index: 220;
   animation: tip-in 0.18s ease;
 }
@@ -694,15 +734,15 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   display: flex; align-items: center; justify-content: space-between;
   margin-bottom: 6px;
 }
-.personalize-panel header strong { font-size: 14px; color: var(--text); }
+.personalize-panel header strong { font-size: var(--fs-ui); color: var(--text); }
 .personalize-panel .personalize-close {
   background: none; border: none; cursor: pointer;
   font-size: 22px; line-height: 1; color: var(--text-soft);
   padding: 0 4px;
-  transition: color 0.15s ease;
+  transition: color var(--dur-2) var(--ease);
 }
 .personalize-panel .personalize-close:hover { color: var(--accent); }
-.personalize-panel p { font-size: 12px; color: var(--text-soft); margin: 0 0 12px 0; line-height: 1.5; }
+.personalize-panel p { font-size: var(--fs-xs); color: var(--text-soft); margin: 0 0 12px 0; line-height: 1.5; }
 .personalize-fields {
   display: grid; gap: 10px;
   max-height: 50vh; overflow-y: auto;
@@ -711,18 +751,18 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   display: grid; gap: 4px;
 }
 .personalize-label {
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-xs); font-weight: 600;
   color: var(--text-soft);
 }
 .personalize-field input {
   font: 500 13px 'JetBrains Mono', monospace;
   padding: 7px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text);
   outline: none;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .personalize-field input:focus {
   border-color: var(--accent);
@@ -736,11 +776,11 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   font: 600 11px 'Inter', sans-serif;
   padding: 5px 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text-soft);
   cursor: pointer;
-  transition: border-color 0.15s ease, color 0.15s ease;
+  transition: border-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .personalize-reset:hover { border-color: var(--danger); color: var(--danger); }
 
@@ -749,9 +789,9 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okc-personalized {
   background: var(--accent-soft);
   color: var(--accent-strong);
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   padding: 0 2px;
-  transition: background 0.18s ease;
+  transition: background var(--dur-2) var(--ease);
   cursor: help;
 }
 .okc-personalized:hover { background: color-mix(in srgb, var(--accent) 30%, transparent); }
@@ -785,10 +825,10 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   display: grid;
   gap: 4px;
   padding: 10px;
-  border-radius: 14px;
+  border-radius: var(--r-lg);
   background: var(--ctrl-bg);
   border: 1px solid var(--border);
-  box-shadow: 0 12px 32px var(--shadow-strong), 0 0 0 1px var(--shadow-soft);
+  box-shadow: 0 0 0 1px var(--shadow-soft), var(--shadow-3);
   -webkit-backdrop-filter: blur(14px) saturate(140%);
   backdrop-filter: blur(14px) saturate(140%);
   transform: translate(var(--vv-left, 0), var(--vv-top, 0));
@@ -801,11 +841,11 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   align-items: center;
   gap: 12px;
   padding: 6px 6px 6px 8px;
-  border-radius: 9px;
+  border-radius: var(--r-md);
 }
 .okt-menu-row + .okt-menu-row { border-top: 1px solid var(--line); }
 .okt-menu-label {
-  font-size: 12.5px; font-weight: 600; color: var(--text-soft);
+  font-size: var(--fs-xs); font-weight: 600; color: var(--text-soft);
   /* An author's language is not this kit's, so a label can be twice as
      long as the English it was measured against. */
   min-width: 0; overflow-wrap: anywhere;
@@ -818,7 +858,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okt-menu-seg {
   display: flex;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--surface);
 }
@@ -828,7 +868,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   border: 0; background: none; cursor: pointer;
   font: 600 11.5px/1.2 inherit; color: var(--text-soft);
   white-space: nowrap;
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .okt-menu-seg button + button { border-left: 1px solid var(--border); }
 .okt-menu-seg button:hover { background: var(--ctrl-bg-hover); color: var(--text); }
@@ -850,7 +890,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okt-menu-step {
   display: flex; align-items: center;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   overflow: hidden;
   background: var(--surface);
 }
@@ -859,7 +899,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   width: 30px; height: 26px;
   border: 0; background: none; cursor: pointer; padding: 0;
   color: var(--text-soft);
-  transition: background .15s ease, color .15s ease;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .okt-menu-btn:hover { background: var(--ctrl-bg-hover); color: var(--text); }
 .okt-menu-btn svg { width: 14px; height: 14px; display: block; }
@@ -885,7 +925,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okt-menu-open {
   display: inline-flex; align-items: center; justify-content: center;
   width: 30px; height: 26px;
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
   background: var(--surface); cursor: pointer; padding: 0;
   color: var(--text-soft);
 }
@@ -936,15 +976,15 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   display: flex; align-items: flex-start; gap: 14px;
   min-height: 36px; padding: 0 16px;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--r-full);
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(130%);
   backdrop-filter: blur(12px) saturate(130%);
-  box-shadow: 0 1px 2px var(--shadow-soft);
+  box-shadow: var(--shadow-1);
   font: 500 13px/34px var(--font-ui);
   color: var(--text-soft);
   z-index: 250;
-  transition: padding-bottom 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  transition: padding-bottom var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 /* Where the reader is, by name. A FIXED share of the capsule, and
    ellipsised rather than wrapped: sized to its text, the name changed
@@ -974,7 +1014,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   position: relative; flex: 1 1 auto; min-width: 48px;
   margin-top: 11px;
   height: var(--okt-track-h);
-  transition: height 0.16s ease;
+  transition: height var(--dur-2) var(--ease);
 }
 /* Hover opens the map. The capsule grows DOWNWARD from a fixed top edge
    and it is `position: fixed`, so nothing in the document moves and no
@@ -993,12 +1033,12 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   --okt-rail-scale: 2;
   padding-bottom: 10px;
   background: var(--surface);
-  box-shadow: 0 6px 18px var(--shadow-soft);
+  box-shadow: var(--shadow-2);
 }
 /* A touch pointer has no hover. Expanding on tap would grow the capsule
    under the finger that just committed to a target. */
 @media (hover: none) {
-  .okt-rail:hover { --okt-track-h: 12px; --okt-rail-scale: 1; padding-bottom: 0; box-shadow: 0 1px 2px var(--shadow-soft); }
+  .okt-rail:hover { --okt-track-h: 12px; --okt-rail-scale: 1; padding-bottom: 0; box-shadow: var(--shadow-1); }
 }
 /* On a phone the capsule carries no marks, so the whole capsule is one
    target: it opens the contents, which is the map there. A real button
@@ -1029,16 +1069,16 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okt-rail-track::before {
   content: '';
   position: absolute; top: 0; left: 0; right: 0; height: 3px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--border);
 }
 /* Read progress. Still `.progress-bar` / `#progress-bar` — the id is
    what initReadingAids drives and what the print sheet hides. */
 .progress-bar {
   position: absolute; top: 0; left: 0;
-  height: 3px; width: 0; border-radius: 2px;
+  height: 3px; width: 0; border-radius: var(--r-xs);
   background: var(--accent);
-  transition: width 0.1s linear; pointer-events: none;
+  transition: width var(--dur-1) linear; pointer-events: none;
 }
 .okt-rail-marks { position: absolute; inset: 0; pointer-events: none; }
 /* The band above the capsule. Text scrolling under the corner row left
@@ -1081,7 +1121,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
      per-mark dock one (the pointer picks a neighbourhood out of it). */
   transform: translateX(-50%) scale(calc(var(--okt-mag, 1) * var(--okt-rail-scale, 1)));
   transform-origin: 50% 0;
-  transition: background-color 0.18s ease, opacity 0.18s ease, transform 0.12s ease;
+  transition: background-color var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
 }
 /* ---- shapes: what kind of thing is at this position ---- */
 /* Headings — a bar crossing the track, and the bar gets THICKER as the
@@ -1151,11 +1191,11 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   width: 14px; margin-left: -7px;
   outline: 2px solid var(--accent);
   outline-offset: 0;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   pointer-events: none;
 }
 @media (prefers-reduced-motion: reduce) {
-  .okt-rail-mark::before { transition: background-color 0.18s ease, opacity 0.18s ease; }
+  .okt-rail-mark::before { transition: background-color var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease); }
 }
 /* ---- the label ---- */
 /* Absolutely positioned and pointer-transparent, so revealing it cannot
@@ -1168,24 +1208,24 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   transform: translateX(-50%);
   max-width: min(300px, 66vw);
   padding: 7px 10px;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--ctrl-bg, var(--surface));
   border: 1px solid var(--border);
-  box-shadow: 0 6px 18px var(--shadow-strong);
+  box-shadow: var(--shadow-2);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
   font: 500 11.5px/1.35 var(--font-ui);
   white-space: normal;
   color: var(--text);
   opacity: 0; pointer-events: none;
-  transition: opacity 0.14s ease;
+  transition: opacity 0.14s var(--ease);
 }
 .okt-rail-tip .okt-rail-tip-line {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .okt-rail-tip .okt-rail-tip-kind {
   color: var(--text-soft);
-  font-weight: 600; font-size: 11.5px;
+  font-weight: 600; font-size: var(--fs-xs);
   margin-right: 6px;
 }
 /* Preview. A rendered SVG clones inertly — no scripts, no
@@ -1193,7 +1233,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
    silhouette rather than a description of one. */
 .okt-rail-tip-preview {
   margin-top: 6px;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
@@ -1201,7 +1241,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   width: 100%; height: 88px;
   display: flex; align-items: center; justify-content: center;
   overflow: hidden;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--bg);
   border: 1px solid var(--border-soft);
 }
@@ -1212,14 +1252,14 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .skip-link {
   position: absolute; left: -9999px; top: auto;
   background: var(--primary); color: var(--bg);
-  padding: 10px 16px; border-radius: 4px;
-  font-size: 14px; font-weight: 600;
+  padding: 10px 16px; border-radius: var(--r-xs);
+  font-size: var(--fs-ui); font-weight: 600;
   text-decoration: none; z-index: 1000;
 }
 .skip-link:focus { left: 16px; top: 16px; }
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 2px; border-radius: 4px;
+  outline-offset: 2px; border-radius: var(--r-xs);
 }
 button:focus-visible, a:focus-visible { outline-offset: 3px; }
 
@@ -1233,7 +1273,7 @@ button:focus-visible, a:focus-visible { outline-offset: 3px; }
   opacity: 0; margin-left: 10px;
   color: var(--text-faint); text-decoration: none;
   font-size: 0.7em; font-weight: 400;
-  transition: opacity 0.15s, color 0.15s;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 h2:hover .permalink, h3:hover .permalink, .permalink:focus-visible { opacity: 1; }
 .permalink:hover { color: var(--accent); }
@@ -1242,7 +1282,7 @@ pre {
   position: relative;
   background: var(--code-bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   /* 30px top band for a hostless pre's label; a pre in an
      .okt-pre-host pads 16px (its row holds label and buttons). */
   padding: 30px 18px 16px;
@@ -1322,7 +1362,7 @@ pre .okt-fold-marker {
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
-  transition: opacity 0.15s ease, color 0.15s ease;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 pre .okt-fold-marker.okt-foldable {
   pointer-events: auto;
@@ -1337,7 +1377,7 @@ pre .okt-fold-marker.okt-foldable:focus-visible {
 pre .okt-fold-marker.okt-foldable:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 /* IDE-style triangle arrows: ▼ expanded, ▶ collapsed. No transform
    so the glyph stays crisp at small sizes. */
@@ -1360,12 +1400,12 @@ pre > .okt-code-lang {
   border: 0;
   border-bottom: 1px solid var(--border-soft);
   border-right: 1px solid var(--border-soft);
-  border-radius: 0 0 6px 0;
+  border-radius: 0 0 var(--r-sm) 0;
   padding: 3px 9px 3px 10px;
   user-select: none;
   pointer-events: none;
   z-index: 2;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 
 /* Smart-hide round 2: when the page contains code blocks in only
@@ -1421,7 +1461,7 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 @media (pointer: coarse) {
   .okt-code-bar { min-height: 44px; }
@@ -1435,10 +1475,10 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   flex: none;
   width: 30px; height: 30px;
   background: var(--surface); color: var(--text-soft);
-  border: 1px solid var(--border); border-radius: 6px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
   padding: 0; cursor: pointer; opacity: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: opacity 0.15s, color 0.15s, border-color 0.15s, background 0.15s;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .copy-btn svg { width: 14px; height: 14px; }
 .okt-pre-host:hover .copy-btn, .copy-btn:focus-visible { opacity: 1; }
@@ -1453,10 +1493,10 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   flex: none;
   width: 30px; height: 30px;
   background: var(--surface); color: var(--text-soft);
-  border: 1px solid var(--border); border-radius: 6px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
   padding: 0; cursor: pointer; opacity: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: opacity 0.15s, color 0.15s, border-color 0.15s, background 0.15s;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .okt-wrap-btn svg { width: 14px; height: 14px; }
 .okt-pre-host:hover .okt-wrap-btn, .okt-wrap-btn:focus-visible, .okt-wrap-btn.active { opacity: 1; }
@@ -1490,10 +1530,10 @@ pre.okt-wrap .okt-code-content {
   top: 8px; right: 8px;
   width: 30px; height: 30px;
   background: var(--surface); color: var(--text-soft);
-  border: 1px solid var(--border); border-radius: 6px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
   padding: 0; cursor: pointer; opacity: 0;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: opacity 0.15s, color 0.15s, border-color 0.15s, background 0.15s;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
   backdrop-filter: blur(4px);
 }
 .okt-img-expand svg { width: 14px; height: 14px; }
@@ -1540,10 +1580,10 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   z-index: 3;
   width: 36px; height: 36px;
   background: var(--surface); color: var(--text);
-  border: 1px solid var(--border); border-radius: 8px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
   padding: 0; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .okt-lightbox-close:hover {
   color: var(--accent-strong);
@@ -1595,10 +1635,10 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   bottom: 12px;
   display: inline-flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   border: 1px solid var(--border);
-  box-shadow: 0 4px 12px var(--shadow-soft);
+  box-shadow: var(--shadow-2);
   z-index: 5;
   overflow: hidden;
 }
@@ -1629,12 +1669,12 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   height: 100px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
-  box-shadow: 0 4px 12px var(--shadow-soft);
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2);
   overflow: hidden;
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
   z-index: 6;
 }
 .okt-lightbox-pip.visible {
@@ -1730,11 +1770,11 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   width: 28px;
   height: 28px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text-soft);
   cursor: pointer;
-  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .okt-viewer-back[hidden] { display: none; }
 .okt-viewer-back svg { width: 15px; height: 15px; }
@@ -1747,7 +1787,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   margin: 0;
   padding: 0 0 0 4px;
   list-style: none;
-  font-size: 0.86rem;
+  font-size: var(--fs-sm);
 }
 .okt-viewer-crumbs > li {
   display: flex;
@@ -1795,7 +1835,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   padding: 0 56px 7px 14px;
   border-bottom: 1px solid var(--border);
   background: var(--surface-2);
-  font-size: 0.74rem;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
 }
 .okt-mdview-path {
@@ -1816,11 +1856,11 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   width: 22px;
   height: 22px;
   border: 0;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: none;
   color: var(--text-faint);
   cursor: pointer;
-  transition: color 0.12s ease, background 0.12s ease;
+  transition: color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .okt-viewer-copypath svg { width: 13px; height: 13px; }
 .okt-viewer-copypath:hover { color: var(--accent-strong); background: var(--accent-soft); }
@@ -1839,9 +1879,9 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   border: none;
   background: transparent;
   color: var(--text-soft);
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .okt-mdview-bar .okt-view-btn + .okt-view-btn { border-left: 1px solid var(--border); }
 .okt-mdview-bar .okt-view-btn:hover { background: var(--accent-soft); color: var(--accent-strong); }
@@ -1857,13 +1897,13 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   height: 26px;
   padding: 0 10px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   color: var(--text-soft);
-  font-size: 0.76rem;
+  font-size: var(--fs-xs);
   text-decoration: none;
   cursor: pointer;
-  transition: color 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  transition: color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), background var(--dur-1) var(--ease);
 }
 .okt-mdview-copy svg,
 .okt-mdview-open svg,
@@ -1904,16 +1944,16 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   padding: 4px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   box-shadow: var(--shadow-strong);
 }
 .okt-mdview-editor-menu[hidden] { display: none; }
 .okt-mdview-editor-item {
   position: relative;
   padding: 6px 10px 6px 28px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--text);
-  font-size: 0.8rem;
+  font-size: var(--fs-xs);
   text-decoration: none;
   white-space: nowrap;
 }
@@ -1976,7 +2016,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
 }
 .okt-mdview-title {
   margin: 0;
-  font-size: 1.75rem;
+  font-size: var(--fs-h2);
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -2060,7 +2100,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.okt-viewer-toc .okt-viewer-toc-sub a { padding-left: 24px; font-size: 12.5px; }
+.okt-viewer-toc .okt-viewer-toc-sub a { padding-left: 24px; font-size: var(--fs-xs); }
 .okt-viewer-toc a:hover { color: var(--accent); }
 .okt-viewer-toc a[aria-current="true"] {
   color: var(--accent);
@@ -2115,7 +2155,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   flex-wrap: wrap; justify-content: flex-end;
   margin-bottom: 4px;
   grid-column: 1 / -1;
-  opacity: 0; transition: opacity 0.15s;
+  opacity: 0; transition: opacity var(--dur-2) var(--ease);
   pointer-events: none;
 }
 .okt-host:hover .okt-bar,
@@ -2123,14 +2163,14 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
 @media (hover: none) { .okt-bar { opacity: 1; pointer-events: auto; } }
 .okt-bar button {
   width: 30px; height: 30px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   border: 1px solid var(--border);
   color: var(--text-soft);
   cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
   padding: 0;
-  transition: background 0.12s, color 0.12s, border-color 0.12s;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
 .okt-bar button:hover {
   background: var(--accent-soft);
@@ -2191,8 +2231,8 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   max-width: 320px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 36px var(--shadow-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-3);
   padding: 12px 14px;
   font: 13px/1.4 'Inter', sans-serif;
   color: var(--text);
@@ -2218,7 +2258,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   width: 22px;
   height: 22px;
   padding: 0;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   color: var(--text-soft);
   cursor: pointer;
   display: inline-flex;
@@ -2247,14 +2287,14 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
 .okc-cfg-hint code {
   background: var(--surface-2);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   font: 12px 'JetBrains Mono', ui-monospace, monospace;
 }
 .okc-cfg-select {
   flex: 1 1 auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 4px 8px;
   font: inherit;
   color: var(--text);
@@ -2263,7 +2303,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   flex: 0 0 90px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 4px 8px;
   font: inherit;
   color: var(--text);
@@ -2277,12 +2317,12 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
 .okc-cfg-chip {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   padding: 2px 10px;
   font: 12px 'Inter', sans-serif;
   color: var(--text-soft);
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s, color 0.12s;
+  transition: background var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .okc-cfg-chip:hover { border-color: var(--accent); color: var(--text); }
 .okc-cfg-chip.on {
@@ -2304,8 +2344,8 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   max-width: 360px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 36px var(--shadow-strong);
+  border-radius: var(--r-md);
+  box-shadow: var(--shadow-3);
   padding: 12px 14px;
   font: 13px/1.4 'Inter', sans-serif;
   color: var(--text);
@@ -2322,7 +2362,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
 }
 .okt-config-popover .okt-cfg-label {
   flex: 0 0 80px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   /* Same rule on the other side of the row: the basis is 80px but
      `min-width: auto` lets a long column name grow the track past it
@@ -2354,7 +2394,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
 .okt-config-popover .okt-view-btn {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   width: 28px;
   height: 28px;
   display: inline-flex;
@@ -2372,7 +2412,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   flex: 1 1 auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 4px 8px;
   font: inherit;
   color: var(--text);
@@ -2387,7 +2427,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   gap: 6px;
 }
 .okt-cfg-subtitle {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
   margin-bottom: 2px;
 }
@@ -2395,7 +2435,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   flex: 1 1 auto;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 4px 8px;
   font: inherit;
   color: var(--text);
@@ -2446,7 +2486,7 @@ header.cover::before {
   width: 52px;
   height: 3px;
   margin: 0 0 22px 0;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--accent);
 }
 header.cover:has(.eyebrow)::before { display: none; }
@@ -2460,59 +2500,57 @@ header.cover.cover-bare h1 { margin-bottom: 0; }
    one line of colour, set as words rather than as a tracked-out
    capital label. */
 header.cover .eyebrow {
-  font-size: 17px; font-style: italic; font-weight: 500;
+  font-size: var(--fs-read); font-style: italic; font-weight: 500;
   color: var(--accent-strong); margin-bottom: 14px; line-height: 1.3;
 }
 /* The title carries the page on scale: the reading face's display cut
    (optical size follows the font size), heavy enough to anchor the
    page and no heavier. */
 header.cover h1 {
-  font-size: 50px; line-height: 1.06; margin: 0 0 14px 0;
+  font-size: var(--fs-h1); line-height: 1.06; margin: 0 0 14px 0;
   color: var(--text); font-weight: 620; letter-spacing: -0.02em;
 }
 header.cover .subtitle {
-  font-size: 21px; color: var(--text-soft); margin: 0;
+  font-size: var(--fs-h3); color: var(--text-soft); margin: 0;
   font-weight: 400; font-style: italic; line-height: 1.5;
 }
 header.cover .meta {
   margin-top: 24px;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   letter-spacing: 0.02em;
 }
 header.cover .meta-updated {
   margin-top: 4px;
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
   font-style: italic;
   letter-spacing: 0.02em;
 }
 @media (max-width: 700px) {
   header.cover { padding: 4px 0 20px 0; margin-bottom: 28px; }
-  header.cover h1 { font-size: 34px; letter-spacing: -0.015em; }
-  header.cover .subtitle { font-size: 18px; }
   header.cover::before { width: 44px; margin-bottom: 18px; }
 }
 
 /* ============ Section headings & text ============ */
 h2 {
-  font-size: 30px; color: var(--primary); line-height: 1.2;
+  font-size: var(--fs-h2); color: var(--primary); line-height: 1.2;
   margin: 64px 0 10px 0; padding-top: 16px;
   font-weight: 620; letter-spacing: -0.014em;
 }
 h2 .num {
-  display: inline-block; font-size: 14px;
+  display: inline-block; font-size: var(--fs-ui);
   background: var(--accent); color: var(--on-accent);
-  padding: 2px 10px; border-radius: 12px; vertical-align: middle;
+  padding: 2px 10px; border-radius: var(--r-md); vertical-align: middle;
   margin-right: 10px; letter-spacing: 0.05em; font-weight: 700;
   position: relative; top: -4px;
 }
-.section-lead { font-size: 17px; color: var(--text-soft); margin: 0 0 28px 0; line-height: 1.6; }
-h3 { font-size: 22px; color: var(--text); margin: 38px 0 12px 0; font-weight: 600; letter-spacing: -0.006em; line-height: 1.3; }
+.section-lead { font-size: var(--fs-read); color: var(--text-soft); margin: 0 0 28px 0; line-height: 1.6; }
+h3 { font-size: var(--fs-h3); color: var(--text); margin: 38px 0 12px 0; font-weight: 600; letter-spacing: -0.006em; line-height: 1.3; }
 /* The fourth level is a label in the interface face, in sentence case:
    a tracked-out capital line is the label every template has. */
 h4 {
-  font-size: 15px; color: var(--text-soft);
+  font-size: var(--fs-ui); color: var(--text-soft);
   margin: 24px 0 8px 0; font-weight: 650;
   letter-spacing: 0;
 }
@@ -2573,7 +2611,7 @@ header.cover :is(h1, .subtitle, .eyebrow),
 :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
 :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
 :is(main, .okt-mdview-body) .tldr li {
-  font-size: 18px;
+  font-size: var(--fs-read);
   line-height: 1.7;
 }
 /* A phone holds about 35 characters of 18px text; a size down keeps a
@@ -2582,8 +2620,8 @@ header.cover :is(h1, .subtitle, .eyebrow),
   :is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
   :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
   :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
-  :is(main, .okt-mdview-body) .tldr li { font-size: 17px; line-height: 1.65; }
-  .tldr .one-line { font-size: 19px; }
+  :is(main, .okt-mdview-body) .tldr li { line-height: 1.65; }
+  .tldr .one-line { font-size: var(--fs-read); }
 }
 ul, ol { padding-left: 22px; margin: 0 0 18px 0; }
 li { margin: 8px 0; }
@@ -2601,7 +2639,7 @@ del { color: var(--text-soft); text-decoration-color: var(--border); }
 img.okt-inline-img {
   max-width: 100%;
   height: auto;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   vertical-align: middle;
 }
 
@@ -2621,7 +2659,7 @@ a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
 code:not(pre code) {
   background: var(--surface-2);
   border: 1px solid var(--border-soft);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   padding: 1px 6px;
   font-size: 0.88em;
   color: var(--accent-strong);
@@ -2640,9 +2678,9 @@ code:not(pre code) {
   margin: 32px 0;
   padding: 10px 12px 12px 12px;
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: var(--surface);
-  transition: margin 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  transition: margin var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .okt-table-wrap:hover,
 .okt-table-wrap:focus-within {
@@ -2688,7 +2726,7 @@ code:not(pre code) {
   /* The count would otherwise be drawn across the card's border line. */
   .okt-table-wrap > .okt-table-controls .okt-stats {
     padding: 0 6px;
-    border-radius: 6px;
+    border-radius: var(--r-sm);
     background: var(--surface);
   }
 }
@@ -2736,7 +2774,7 @@ code:not(pre code) {
      reveal with) under the `@media (hover: none)` rule below. */
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 /* Left: what narrows the data, and the count that answers it.
    Right: the three buttons that act on the table as a whole — copy,
@@ -2796,10 +2834,10 @@ code:not(pre code) {
   background: var(--surface);
   color: var(--text-soft);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 4px 10px;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -2847,7 +2885,7 @@ code:not(pre code) {
   align-items: stretch;
   margin: 0 4px 0 0;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface);
   overflow: hidden;
 }
@@ -2862,7 +2900,7 @@ code:not(pre code) {
   background: transparent;
   color: var(--text-soft);
   cursor: pointer;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .okt-table-controls .okt-view-group .okt-view-btn + .okt-view-btn {
   border-left: 1px solid var(--border);
@@ -2889,9 +2927,9 @@ code:not(pre code) {
   padding: 4px 10px;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--text-soft);
-  transition: border-color 0.15s ease, background 0.15s ease;
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
   /* Flex items default to min-width: min-content; without this the
      filter refuses to shrink and overflows the wrap on narrow widths. */
   min-width: 0;
@@ -2919,7 +2957,7 @@ code:not(pre code) {
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 3px 6px;
   cursor: pointer;
   max-width: 160px;
@@ -2955,7 +2993,7 @@ code:not(pre code) {
 .okt-sortable {
   cursor: pointer;
   user-select: none;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .okt-sortable:hover { background: var(--accent-soft) !important; color: var(--accent-strong) !important; }
 /* The arrow belongs to the label, so it sits next to the label. Pinned
@@ -2968,9 +3006,9 @@ code:not(pre code) {
 .okt-sortable > .okt-sort-btn::after {
   content: '⇅';
   margin-left: 6px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   opacity: 0.35;
-  transition: opacity 0.15s ease, color 0.15s ease;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .okt-sortable[data-sort-rank] { padding-right: 22px !important; }
 .okt-sortable:hover > .okt-sort-btn::after { opacity: 0.65; }
@@ -2988,7 +3026,7 @@ code:not(pre code) {
   background: var(--accent);
   color: var(--bg);
   font: 700 9px 'Inter', sans-serif;
-  border-radius: 7px;
+  border-radius: var(--r-sm);
   min-width: 13px;
   height: 13px;
   padding: 0 3px;
@@ -3056,7 +3094,7 @@ code:not(pre code) {
   margin: 0 0 12px 0;
   padding: 10px 14px;
   border: 1px dashed var(--border-soft);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--surface);
 }
 .okt-chip-group {
@@ -3097,12 +3135,12 @@ code:not(pre code) {
   min-height: 24px;
   padding: 3px 10px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--surface);
   color: var(--text);
   font: 500 12px 'Inter', sans-serif;
   cursor: pointer;
-  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, opacity 0.15s ease, transform 0.1s ease;
+  transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
 }
 .okt-chip:hover {
   border-color: var(--accent);
@@ -3121,7 +3159,7 @@ code:not(pre code) {
 .okt-chip-count {
   font: 600 10.5px 'Inter', sans-serif;
   padding: 0 6px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--accent-soft);
   color: var(--accent-strong);
   min-width: 14px;
@@ -3144,7 +3182,7 @@ code:not(pre code) {
   background: transparent;
   color: var(--text-soft);
   cursor: pointer;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   align-items: center;
   justify-content: center;
   line-height: 1;
@@ -3169,7 +3207,7 @@ code:not(pre code) {
      and the header sticks to the viewport natively. A wider table
      keeps it and gets `.okt-table-ghost` below instead. */
   overflow-x: auto;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--surface);
 }
 /* The header a wide table shows while its own has scrolled away. A
@@ -3207,7 +3245,7 @@ code:not(pre code) {
 .okt-lightbox-content > .okt-table-wrap > .okt-table-ghost { display: none; }
 .okt-table-ghost > div {
   display: table; table-layout: fixed; border-collapse: collapse;
-  font-size: 14.5px; line-height: 1.5;
+  font-size: var(--fs-ui); line-height: 1.5;
 }
 /* `relative`, not `static`: the multi-sort rank badge is absolutely
    positioned against its cell. Not `sticky`: this box clips, so a
@@ -3257,7 +3295,7 @@ code:not(pre code) {
 .okt-table-cards,
 .okt-table-list {
   background: var(--surface-2);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   padding: 12px;
 }
 /* `min(Npx, 100%)`, never a bare `Npx`, as the floor of an auto-fill
@@ -3282,7 +3320,7 @@ code:not(pre code) {
    the cards grid. Same vocabulary in the list view below. */
 .okt-cards-group {
   grid-column: 1 / -1;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   font-weight: 650;
   color: var(--accent-strong);
   margin: 10px 0 -2px 0;
@@ -3297,9 +3335,9 @@ code:not(pre code) {
 .okt-card {
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   padding: 14px 16px;
-  box-shadow: 0 1px 2px var(--shadow-soft), 0 4px 10px -6px var(--shadow-strong);
+  box-shadow: var(--shadow-2);
 }
 /* ============ The raise: light moves, content does not ============ *
  * Every card kind used to answer the pointer with
@@ -3334,14 +3372,14 @@ a.okt-card,
   text-decoration: none;
   color: inherit;
   display: block;
-  box-shadow: var(--okt-ring-off), 0 1px 2px var(--shadow-soft), 0 4px 10px -6px var(--shadow-strong);
-  transition: border-color 0.15s ease, box-shadow 0.18s ease;
+  box-shadow: var(--okt-ring-off), var(--shadow-2);
+  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 a.okt-card:hover,
 .okt-card[onclick]:hover,
 .okt-card[role="button"]:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), 0 10px 24px -6px var(--shadow-strong), 0 4px 10px -6px var(--shadow-strong);
+  box-shadow: var(--okt-ring-on), var(--shadow-3);
 }
 a.okt-card:focus-visible,
 .okt-card[tabindex]:focus-visible {
@@ -3352,11 +3390,11 @@ a.okt-card:focus-visible,
 .okt-card-row:last-child { margin-bottom: 0; }
 .okt-card-key {
   display: block;
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-xs); font-weight: 600;
   color: var(--text-soft);
   margin-bottom: 2px;
 }
-.okt-card-val { display: block; font-size: 13.5px; color: var(--text); line-height: 1.45; }
+.okt-card-val { display: block; font-size: var(--fs-sm); color: var(--text); line-height: 1.45; }
 
 /* List view — every row is its own 2-col <table class="okt-list-card">.
    The first column is the header label; the second column is the cell
@@ -3370,7 +3408,7 @@ a.okt-card:focus-visible,
   display: flex;
   align-items: baseline;
   gap: 8px;
-  font-size: 13px; font-weight: 650;
+  font-size: var(--fs-sm); font-weight: 650;
   color: var(--accent-strong);
   margin: 18px 0 0 0;
   padding-bottom: 6px;
@@ -3388,9 +3426,9 @@ a.okt-card:focus-visible,
   margin: 0;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   overflow: hidden;
-  box-shadow: 0 1px 2px var(--shadow-soft), 0 4px 10px -6px var(--shadow-strong);
+  box-shadow: var(--shadow-2);
 }
 
 /* ====== Board (kanban) view ====== *
@@ -3413,7 +3451,7 @@ a.okt-card:focus-visible,
   flex-direction: column;
   background: var(--surface-2);
   border: 1px solid var(--line);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   max-height: 70vh;
 }
 .okt-board-lane-head {
@@ -3422,17 +3460,17 @@ a.okt-card:focus-visible,
   border-bottom: 1px solid var(--line);
   position: sticky; top: 0;
   background: inherit;
-  border-radius: 12px 12px 0 0;
+  border-radius: var(--r-md) var(--r-md) 0 0;
 }
 .okt-board-lane-title {
-  font-size: 13px; font-weight: 650;
+  font-size: var(--fs-sm); font-weight: 650;
   color: var(--accent-strong);
 }
 .okt-board-lane-count {
   font: 700 11px 'JetBrains Mono', monospace;
   color: var(--text-soft);
   background: var(--accent-soft);
-  border-radius: 999px;
+  border-radius: var(--r-full);
   padding: 1px 8px;
   min-width: 22px; text-align: center;
 }
@@ -3448,16 +3486,16 @@ a.okt-card:focus-visible,
   background: var(--surface);
   border: 1px solid var(--line);
   border-left: 3px solid var(--accent);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   padding: 10px 12px;
   text-decoration: none;
   color: inherit;
-  box-shadow: var(--okt-ring-off), 0 1px 2px var(--shadow-soft);
-  transition: box-shadow 0.18s ease, border-color 0.18s ease;
+  box-shadow: var(--okt-ring-off), var(--shadow-1);
+  transition: box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 .okt-board-card:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), 0 2px 6px var(--shadow-strong, var(--shadow-soft));
+  box-shadow: var(--okt-ring-on), var(--shadow-2);
 }
 .okt-board-card:focus-visible {
   outline: 2px solid var(--accent);
@@ -3467,12 +3505,12 @@ a.okt-card:focus-visible,
   display: grid;
   grid-template-columns: 80px minmax(0, 1fr);
   gap: 6px;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   padding: 2px 0;
 }
 .okt-board-card-key {
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-xs); font-weight: 600;
   color: var(--text-soft);
   align-self: start;
 }
@@ -3487,7 +3525,7 @@ a.okt-card:focus-visible,
 .okt-list-card th[scope="row"] {
   text-align: left;
   vertical-align: top;
-  font-size: 12px; font-weight: 600;
+  font-size: var(--fs-xs); font-weight: 600;
   color: var(--text-soft);
   padding: 8px 12px;
   width: 1%;
@@ -3496,7 +3534,7 @@ a.okt-card:focus-visible,
 }
 .okt-list-card td {
   padding: 8px 12px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--text);
   line-height: 1.5;
   vertical-align: top;
@@ -3505,9 +3543,9 @@ a.okt-card:focus-visible,
   display: block;
   text-decoration: none;
   color: inherit;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   cursor: pointer;
-  transition: background 0.15s ease;
+  transition: background var(--dur-2) var(--ease);
 }
 .okt-list-row.okt-list-row-static { cursor: default; }
 /* A filled row is cue enough; the 2px nudge that used to come with it
@@ -3528,7 +3566,7 @@ a.okt-card:focus-visible,
   font: 500 11px 'Inter', sans-serif;
   letter-spacing: 0.02em;
   color: var(--text-faint);
-  transition: color 0.15s ease;
+  transition: color var(--dur-2) var(--ease);
   white-space: nowrap;
 }
 .okt-stats.okt-stats-filtered { color: var(--accent-strong); }
@@ -3548,10 +3586,10 @@ a.okt-card:focus-visible,
   width: 24px;
   height: 24px;
   margin-right: 4px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   color: var(--text-soft);
   cursor: pointer;
-  transition: transform 0.18s ease, background 0.15s ease, color 0.15s ease;
+  transition: transform var(--dur-2) var(--ease), background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
   vertical-align: middle;
 }
 .okt-group-chevron svg { width: 12px; height: 12px; }
@@ -3569,7 +3607,7 @@ a.okt-card:focus-visible,
   padding: 1px 8px;
   min-width: 22px;
   text-align: center;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font: 600 10.5px 'Inter', sans-serif;
@@ -3587,8 +3625,8 @@ a.okt-card:focus-visible,
  * Always animated so the binding feels live. */
 [data-bind] {
   cursor: pointer;
-  border-radius: 3px;
-  transition: background 0.18s ease, box-shadow 0.18s ease, color 0.18s ease;
+  border-radius: var(--r-xs);
+  transition: background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 [data-bind].bind-active {
   background: var(--accent-soft);
@@ -3610,7 +3648,7 @@ oku-annotated-code {
   display: block;
   margin: 24px 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   overflow: hidden;
   background: var(--surface);
 }
@@ -3634,8 +3672,7 @@ oku-annotated-code > pre {
   padding: 0;
   margin: 0 2px;
   vertical-align: 1px;
-  transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1),
-              box-shadow 0.18s ease;
+  transition: transform var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .okc-anno-marker:hover,
 .okc-anno-marker:focus-visible,
@@ -3714,8 +3751,8 @@ oku-annotated-code > pre {
   padding: 10px 14px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 8px;
-  box-shadow: 0 6px 18px var(--shadow-strong, var(--shadow-soft));
+  border-radius: var(--r-sm);
+  box-shadow: var(--shadow-2);
   font: 400 13.5px 'Inter', system-ui, sans-serif;
   letter-spacing: 0;
   line-height: 1.5;
@@ -3732,7 +3769,7 @@ oku-annotated-code > pre {
   font-size: 12px;
   background: var(--surface-2, var(--code-bg));
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
 }
 
 /* Hover-target highlight on the line(s) the annotation refers to.
@@ -3742,7 +3779,7 @@ oku-annotated-code > pre {
    .okt-anno-target on the relevant .okt-code-line spans. */
 .okc-anno-wrap pre.okt-line-numbered .okt-code-line.okt-anno-target {
   background: var(--accent-soft);
-  transition: background 0.12s ease;
+  transition: background var(--dur-1) var(--ease);
 }
 /* Substring mark for `annotation.match` — narrow, inline highlight
    so the chip can point at a token rather than a whole line. Light
@@ -3752,9 +3789,9 @@ oku-annotated-code > pre {
   background: transparent;
   color: inherit;
   border-bottom: 1px dashed var(--accent);
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   padding: 0 1px;
-  transition: background 0.12s ease, color 0.12s ease;
+  transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
 .okc-anno-substr.hovered {
   background: var(--accent);
@@ -3791,7 +3828,7 @@ oku-annotated-code > pre {
   gap: 12px;
   padding: 10px 16px;
   border-left: 3px solid transparent;
-  transition: background 0.15s ease, border-left-color 0.15s ease, transform 0.15s ease;
+  transition: background var(--dur-2) var(--ease), border-left-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
   cursor: pointer;
 }
 .okc-anno-item:hover,
@@ -3824,7 +3861,7 @@ oku-annotated-code > pre {
   background: var(--surface);
   border: 1px solid var(--border-soft);
   padding: 1px 4px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   font-size: 0.92em;
 }
 
@@ -3896,12 +3933,12 @@ pre[class*="language-"] {
   overflow: hidden; white-space: nowrap;
 }
 .tldr .tldr-label {
-  font-size: 16px; font-weight: 600; font-style: italic;
+  font-size: var(--fs-ui); font-weight: 600; font-style: italic;
   color: var(--accent-strong);
   margin-bottom: 10px; display: inline-block;
 }
-.tldr h2 { margin: 0 0 16px 0; border: none; padding-top: 0; font-size: 22px; }
-.tldr .one-line { font-size: 21px; line-height: 1.5; font-weight: 500; color: var(--primary); margin: 0 0 16px 0; }
+.tldr h2 { margin: 0 0 16px 0; border: none; padding-top: 0; font-size: var(--fs-h3); }
+.tldr .one-line { font-size: var(--fs-h3); line-height: 1.5; font-weight: 500; color: var(--primary); margin: 0 0 16px 0; }
 .tldr ul { margin-bottom: 0; }
 
 /* ============ Callouts ============ */
@@ -3974,7 +4011,7 @@ pre[class*="language-"] {
 .callout.neutral { border-left-color: var(--line-strong); }
 .callout.note,
 .callout.info    { border-left-color: var(--accent); }
-.callout .callout-title { margin: 0 0 8px 0; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--accent-strong); }
+.callout .callout-title { margin: 0 0 8px 0; text-transform: none; letter-spacing: 0; font-size: var(--fs-ui); color: var(--accent-strong); }
 .callout.warn .callout-title,
 .callout.warning .callout-title,
 .callout.caution .callout-title { color: var(--warning); }
@@ -3985,7 +4022,7 @@ pre[class*="language-"] {
   border-left: 3px solid var(--accent);
   padding: 2px 0 2px 24px;
   margin: 24px 0;
-  font-size: 20px;
+  font-size: var(--fs-h3);
   line-height: 1.5;
   color: var(--text);
   font-weight: 500;
@@ -3998,14 +4035,14 @@ details.info-tip {
   border-left: 3px solid var(--accent);
   background: var(--surface-2);
   padding: 12px 14px;
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
 }
 details.info-tip summary {
   cursor: pointer;
   font-weight: 600;
   color: var(--accent-strong);
   list-style: none;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 details.info-tip summary::-webkit-details-marker { display: none; }
 /* The gap is a margin, not the space inside the content string: an
@@ -4016,7 +4053,7 @@ details.info-tip summary::-webkit-details-marker { display: none; }
 details.info-tip summary::before {
   content: '▸';
   color: var(--accent);
-  transition: transform 0.2s ease;
+  transition: transform var(--dur-2) var(--ease);
   display: inline-block;
   width: 0.9em;
   margin-right: 0.15em;
@@ -4025,7 +4062,7 @@ details.info-tip summary::before {
 }
 details.info-tip[open] summary::before { transform: rotate(90deg); }
 details.info-tip[open] summary { margin-bottom: 10px; }
-details.info-tip > *:not(summary) { font-size: 13.5px; line-height: 1.6; color: var(--text); }
+details.info-tip > *:not(summary) { font-size: var(--fs-sm); line-height: 1.6; color: var(--text); }
 details.info-tip > *:not(summary) p { margin: 0 0 10px 0; }
 details.info-tip > *:not(summary) p:last-child { margin-bottom: 0; }
 
@@ -4039,7 +4076,7 @@ figure.okt-figure {
 figure.okt-figure img {
   max-width: 100%;
   height: auto;
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   border: 1px solid var(--line);
   background: var(--surface);
 }
@@ -4052,7 +4089,7 @@ figure.okt-figure.okt-svg svg {
 }
 figure.okt-figure figcaption {
   margin-top: 8px;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text-soft);
   font-style: italic;
 }
@@ -4117,15 +4154,15 @@ figure.okt-figure figcaption {
 
 .okt-diag-label {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   fill: var(--text);
 }
 .okt-diag-label.strong { font-weight: 650; }
-.okt-diag-label.soft   { font-size: 11px; fill: var(--text-soft); }
-.okt-diag-label.faint  { font-size: 10.5px; fill: var(--text-faint); }
+.okt-diag-label.soft   { font-size: var(--fs-xs); fill: var(--text-soft); }
+.okt-diag-label.faint  { font-size: var(--fs-xs); fill: var(--text-faint); }
 .okt-diag-label.mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   fill: var(--text-soft);
 }
 .okt-diag-label.accent { fill: var(--accent); }
@@ -4164,7 +4201,7 @@ figure.okt-figure figcaption {
   grid-template-columns: fit-content(42%) minmax(0, 1fr) auto;
   align-items: center;
   gap: 12px;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
 }
 /* Shared origin (comparison correctness): each row is its own grid, so
    by default the label column is sized to THAT row's label — and bars
@@ -4248,14 +4285,14 @@ figure.okt-figure figcaption {
 .bar-row .bar-track {
   height: 20px;
   background: var(--surface-2);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   overflow: hidden;
 }
 .bar-row .bar-fill {
   height: 100%;
   background: var(--accent);
-  border-radius: 4px;
-  transition: width 0.25s ease;
+  border-radius: var(--r-xs);
+  transition: width var(--dur-3) var(--ease);
 }
 .bar-row .bar-fill.warn    { background: var(--warning); }
 .bar-row .bar-fill.danger  { background: var(--danger); }
@@ -4263,7 +4300,7 @@ figure.okt-figure figcaption {
 .bar-row .bar-fill.muted   { background: var(--text-soft); }
 .bar-row .bar-value {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-align: right;
   color: var(--text-soft);
@@ -4309,11 +4346,11 @@ figure.okt-figure figcaption {
   padding: 2px 6px;
   border: none;
   background: transparent;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font: inherit;
   color: inherit;
   cursor: pointer;
-  transition: background 0.12s ease, opacity 0.12s ease;
+  transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
 .bar-chart-legend-chip:hover { background: var(--surface-2); }
 .bar-chart-legend-chip:focus-visible {
@@ -4326,7 +4363,7 @@ figure.okt-figure figcaption {
   display: inline-block;
   width: 12px;
   height: 12px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   background: var(--accent);
 }
 .bar-chart-legend-chip.warn .bar-chart-legend-swatch    { background: var(--warning); }
@@ -4349,16 +4386,16 @@ figure.okt-figure figcaption {
 }
 .bar-chart-stacked-bar .bar-row .bar-fill {
   border-radius: 0;
-  transition: width 0.25s ease;
+  transition: width var(--dur-3) var(--ease);
 }
 .bar-chart-stacked-bar .bar-row .bar-fill:first-child {
-  border-radius: 4px 0 0 4px;
+  border-radius: var(--r-xs) 0 0 var(--r-xs);
 }
 .bar-chart-stacked-bar .bar-row .bar-fill:last-child {
-  border-radius: 0 4px 4px 0;
+  border-radius: 0 var(--r-xs) var(--r-xs) 0;
 }
 .bar-chart-stacked-bar .bar-row .bar-fill:only-child {
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 
 /* Grouped: each series gets its own mini-bar above / below the
@@ -4375,7 +4412,7 @@ figure.okt-figure figcaption {
 }
 .bar-chart-grouped-bar .bar-row .bar-fill {
   height: 6px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   /* Don't set background here. The parent `.bar-row .bar-fill`
      rule (`background: var(--accent)`) is the default; token
      variants (`.warn`, `.danger`, `.success`) apply through the
@@ -4403,15 +4440,15 @@ figure.okt-figure figcaption {
   gap: 16px;
   align-items: start;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 16px 18px;
   background: var(--surface);
   box-shadow: var(--okt-ring-off), 0 0 0 var(--shadow-strong);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .step-card:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), 0 10px 24px -6px var(--shadow-strong);
+  box-shadow: var(--okt-ring-on), var(--shadow-3);
 }
 .step-card .step-num {
   display: flex;
@@ -4423,24 +4460,24 @@ figure.okt-figure figcaption {
   background: var(--accent);
   color: var(--on-accent);
   font-weight: 700;
-  font-size: 14px;
+  font-size: var(--fs-ui);
 }
 .step-card .okt-card-title {
   margin: 0 0 4px 0;
-  font-size: 15px;
+  font-size: var(--fs-ui);
   text-transform: none;
   letter-spacing: 0;
   color: var(--text);
 }
 .step-card .step-meta {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   margin-bottom: 8px;
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
 .step-card p {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   line-height: 1.55;
   color: var(--text);
 }
@@ -4458,10 +4495,10 @@ a.step-card.step-card-link::after {
   position: absolute;
   top: 14px;
   right: 16px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   color: var(--text-soft);
   opacity: 0;
-  transition: opacity 0.18s ease, transform 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
 }
 a.step-card.step-card-link { position: relative; }
 a.step-card.step-card-link:hover::after,
@@ -4483,7 +4520,7 @@ a.step-card.step-card-link:focus-visible {
 .callout p:last-child, .callout ul:last-child { margin-bottom: 0; }
 
 /* ============ Tables, pills, KPI tiles, comparison cards, details ============ */
-table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14.5px; line-height: 1.5; }
+table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: var(--fs-ui); line-height: 1.5; }
 /* A column label is a label, not a heading: small, in sentence case,
    and quieter than the data under it. It was uppercase and tracked out,
    which is the label every template draws and which spells a Turkish
@@ -4499,7 +4536,7 @@ table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: 14.5p
 :is(table, .okt-table-ghost) th {
   text-align: left; background: var(--bg);
   padding: 10px 14px; border-bottom: 2px solid var(--border);
-  font-weight: 650; color: var(--text-soft); font-size: 13px;
+  font-weight: 650; color: var(--text-soft); font-size: var(--fs-sm);
   letter-spacing: 0;
 }
 /* The column labels are a band, not a first row.
@@ -4678,8 +4715,8 @@ table.okt-nowrap td code:is([data-oku-phrase], [data-oku-path]) { white-space: n
 .okt-status {
   display: inline-block;
   padding: 2px 10px;
-  border-radius: 999px;
-  font-size: 12px;
+  border-radius: var(--r-full);
+  font-size: var(--fs-xs);
   font-weight: 600;
   line-height: 1.6;
   white-space: nowrap;
@@ -4749,22 +4786,22 @@ table tbody tr[tabindex] {
   width: 2px;
   background: transparent;
   border-radius: 1px;
-  transition: background 0.12s ease;
+  transition: background var(--dur-1) var(--ease);
 }
 .okt-col-resize:hover::after { background: var(--accent); }
 .okt-table-resizing,
 .okt-table-resizing * { cursor: ew-resize !important; user-select: none !important; }
 
 .pill {
-  display: inline-block; padding: 3px 10px; border-radius: 14px;
-  font-size: 12px; font-weight: 700; margin-right: 4px; white-space: nowrap;
+  display: inline-block; padding: 3px 10px; border-radius: var(--r-lg);
+  font-size: var(--fs-xs); font-weight: 700; margin-right: 4px; white-space: nowrap;
   box-shadow: 0 0 0 var(--shadow-soft);
-  transition: box-shadow 0.18s ease;
+  transition: box-shadow var(--dur-2) var(--ease);
 }
 /* No ring here: a pill already carries its own semantic fill, and an
    accent ring around a red one is two colours arguing. Depth only. */
 .pill:hover {
-  box-shadow: 0 2px 6px var(--shadow-soft);
+  box-shadow: var(--shadow-2);
 }
 .pill.ok    { background: var(--success-soft); color: var(--success); }
 .pill.warn  { background: var(--warning-soft); color: var(--warning); }
@@ -4775,16 +4812,16 @@ table tbody tr[tabindex] {
 .kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 24px 0; }
 .kpi {
   text-align: center; padding: 22px 14px;
-  background: var(--surface); border-radius: 10px; border: 1px solid var(--border);
+  background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--border);
   box-shadow: var(--okt-ring-off), 0 0 0 var(--shadow-strong);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .kpi:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), 0 10px 24px -6px var(--shadow-strong);
+  box-shadow: var(--okt-ring-on), var(--shadow-3);
 }
 .kpi .num {
-  font-size: 30px; font-weight: 800; color: var(--accent);
+  font-size: var(--fs-h2); font-weight: 800; color: var(--accent);
   line-height: 1.1; letter-spacing: -0.02em;
   /* An inline-block sizes to max-content, so a value that is not a bare
      numeral — `1.2M req/s`, a build stamp, a version string — leaves the
@@ -4796,7 +4833,7 @@ table tbody tr[tabindex] {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
-.kpi .label { font-size: 12.5px; color: var(--text-soft); margin-top: 6px; line-height: 1.4; }
+.kpi .label { font-size: var(--fs-xs); color: var(--text-soft); margin-top: 6px; line-height: 1.4; }
 /* Optional per-tile icon — a semantic glyph above the number so a grid of
    metrics reads as a spec sheet, not a wall of numbers. */
 .kpi-icon { display: flex; justify-content: center; margin-bottom: 10px; color: var(--accent); opacity: 0.9; }
@@ -4864,7 +4901,7 @@ ol.okt-timeline::before {
   gap: 8px;
   margin-bottom: 3px;
 }
-.okt-tl-title { font-weight: 650; font-size: 15px; color: var(--text); min-width: 0; overflow-wrap: anywhere; }
+.okt-tl-title { font-weight: 650; font-size: var(--fs-ui); color: var(--text); min-width: 0; overflow-wrap: anywhere; }
 /* The chip carries the author's own word for the entry; the dot carries
    the state. Two jobs, two places — a chip that had to encode both
    would need one colour per phrase. */
@@ -4873,7 +4910,7 @@ ol.okt-timeline::before {
   font: 600 11.5px 'Inter', sans-serif;
   letter-spacing: 0.01em;
   padding: 2px 8px;
-  border-radius: 999px;
+  border-radius: var(--r-full);
   background: var(--border-soft);
   color: var(--text-soft);
   /* The chip is `flex: none`, so it is already as wide as its label and
@@ -4887,7 +4924,7 @@ ol.okt-timeline::before {
 .okt-tl-done .okt-tl-chip    { background: var(--success-soft); color: var(--success); }
 .okt-tl-open .okt-tl-chip    { background: var(--warning-soft); color: var(--warning); }
 .okt-tl-dropped .okt-tl-chip { background: var(--danger-soft);  color: var(--danger); }
-.okt-tl-body { color: var(--text-soft); font-size: 14.5px; }
+.okt-tl-body { color: var(--text-soft); font-size: var(--fs-ui); }
 .okt-tl-body > :first-child { margin-top: 0; }
 .okt-tl-body > :last-child { margin-bottom: 0; }
 @media (max-width: 560px) {
@@ -4903,14 +4940,14 @@ ol.okt-timeline::before {
    overflow-wrap then breaks the token inside it. */
 .compare-grid > *, .kpi-grid > *, .step-cards > * { min-width: 0; }
 .compare-card {
-  padding: 22px; border-radius: 10px;
+  padding: 22px; border-radius: var(--r-md);
   border: 1px solid var(--border); background: var(--surface);
   box-shadow: var(--okt-ring-off), 0 0 0 var(--shadow-strong);
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .compare-card:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), 0 10px 24px -6px var(--shadow-strong);
+  box-shadow: var(--okt-ring-on), var(--shadow-3);
 }
 /* Clickable variant — whole card is an <a>. Strip default link
    styling so the card reads as a tile, not as a link-coloured
@@ -5089,7 +5126,7 @@ a.compare-card-link:hover {
 .okt-chart-grid-cell {
   background: var(--surface);
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   padding: 8px;
   min-width: 0; /* allow flex/grid children to shrink */
 }
@@ -5122,7 +5159,7 @@ a.compare-card-link:hover {
 .compare-card.accent:hover { border-color: var(--accent); }
 .compare-card.in .okt-card-title  { color: var(--success); }
 .compare-card.out .okt-card-title { color: var(--text-soft); }
-.compare-card .okt-card-title { margin: 0 0 12px 0; text-transform: none; letter-spacing: 0; font-size: 16px; color: var(--text); }
+.compare-card .okt-card-title { margin: 0 0 12px 0; text-transform: none; letter-spacing: 0; font-size: var(--fs-ui); color: var(--text); }
 /* Verdict-icon header: a check / cross / triangle / ring at the title makes
    each card readable at a glance instead of a uniform block of text. */
 .compare-card.caution { border-top: 4px solid var(--warning); }
@@ -5209,7 +5246,7 @@ a.compare-card-link:hover {
 .compare-card ul {
   margin: 0;
   padding-left: 20px;
-  font-size: 14px;
+  font-size: var(--fs-ui);
   line-height: 1.6;
 }
 .compare-card ul li { margin: 4px 0; }
@@ -5217,28 +5254,28 @@ a.compare-card-link:hover {
 details.card {
   margin: 14px 0; padding: 16px 20px;
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: 10px; border-left: 4px solid var(--accent);
+  border-radius: var(--r-md); border-left: 4px solid var(--accent);
 }
-details.card[open] { box-shadow: 0 4px 16px rgba(0,0,0,0.04); }
+details.card[open] { box-shadow: var(--shadow-2); }
 details.card summary { cursor: pointer; font-weight: 600; list-style: none; position: relative; padding-right: 28px; color: var(--text); }
-details.card summary::after { content: "▾"; position: absolute; right: 4px; top: 2px; color: var(--text-faint); transition: transform 0.2s; }
+details.card summary::after { content: "▾"; position: absolute; right: 4px; top: 2px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease); }
 details.card[open] summary::after { transform: rotate(180deg); }
 details.card summary::-webkit-details-marker { display: none; }
-details.card .body { margin-top: 12px; font-size: 14.5px; line-height: 1.6; }
+details.card .body { margin-top: 12px; font-size: var(--fs-ui); line-height: 1.6; }
 
 /* ============ Glossary tooltips ============ */
 .g { border-bottom: 1px dotted var(--accent); cursor: help; color: inherit; }
 .g-wrap { position: relative; display: inline-block; }
-.g:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+.g:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
 .g-tip {
   display: none; position: absolute;
   bottom: calc(100% + 8px); left: 0; z-index: 50;
   background: var(--primary); color: var(--bg);
-  padding: 12px 14px; border-radius: 8px;
-  font-size: 13.5px; line-height: 1.5; font-weight: 400;
+  padding: 12px 14px; border-radius: var(--r-sm);
+  font-size: var(--fs-sm); line-height: 1.5; font-weight: 400;
   text-align: left; letter-spacing: 0;
   width: 320px; max-width: calc(100vw - 32px);
-  box-shadow: 0 12px 32px rgba(0,0,0,0.25);
+  box-shadow: var(--shadow-3);
   white-space: normal;
 }
 .g-tip::after {
@@ -5258,7 +5295,7 @@ details.card .body { margin-top: 12px; font-size: 14.5px; line-height: 1.6; }
 footer {
   margin-top: 80px; padding-top: 24px;
   border-top: 1px solid var(--border);
-  font-size: 13px; color: var(--text-faint);
+  font-size: var(--fs-sm); color: var(--text-faint);
 }
 
 /* ============ Responsive ============ */
@@ -5275,9 +5312,7 @@ footer {
       calc(96px / var(--oku-text-scale, 1))
       calc(22px / var(--oku-text-scale, 1));
   }
-  header.cover h1 { font-size: 30px; }
-  header.cover .subtitle { font-size: 16px; }
-  h2 { font-size: 24px; }
+  header.cover .subtitle { font-size: var(--fs-ui); }
   .kpi-grid, .compare-grid { grid-template-columns: minmax(0, 1fr); }
   /* Font and gap only. This rule used to set `110px 1fr 50px` as well,
      and that declaration never once applied: every row the kit builds
@@ -5286,7 +5321,7 @@ footer {
      tuning while the real columns came from the chart, which is why the
      collapse it looks like it prevents was reported anyway. The columns
      are handled where they resolve — see the @container block. */
-  .bar-row { font-size: 12.5px; gap: 8px; }
+  .bar-row { font-size: var(--fs-xs); gap: 8px; }
   /* `.copy-btn { opacity: 1 }` used to sit here — a WIDTH proxy for a
      HOVER question, which rescued a phone and left a touch tablet at
      1024px with an invisible button. It moved to the `(hover: none)`
@@ -5358,7 +5393,7 @@ footer {
   max-width: 100%;
   padding: 1px 5px 1px 4px;
   border: 1px solid var(--border);
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
   vertical-align: baseline;
   line-height: 1.35;
@@ -5381,7 +5416,7 @@ footer {
   padding: 0;
   border: 0;
   overflow-wrap: anywhere;
-  transition: color 0.15s;
+  transition: color var(--dur-2) var(--ease);
 }
 /* The chip already carries a border, an icon and a button, which is
    enough to read as a control — the dotted underline glossary terms use
@@ -5401,7 +5436,7 @@ footer {
 .okt-fp-label:focus-visible {
   outline: none;
   box-shadow: 0 0 0 2px var(--accent);
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 
 /* The copy button is quiet until the pointer arrives, on the rule the
@@ -5418,7 +5453,7 @@ footer {
   height: 16px;
   padding: 0;
   border: 0;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   background: none;
   color: var(--text-faint);
   cursor: pointer;
@@ -5427,7 +5462,7 @@ footer {
      at zero the reserved slot reads as a gap the author left in the
      path rather than as a control waiting to be used. */
   opacity: 0.38;
-  transition: opacity 0.15s, color 0.15s;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .okt-fp-copy svg { width: 12px; height: 12px; }
 /* The glyph is 12px because it sits on a line of prose and a taller box
@@ -5462,7 +5497,7 @@ footer {
 }
 .okt-fp-card-meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
   white-space: nowrap;
 }
@@ -5470,7 +5505,7 @@ footer {
   margin: 0;
   padding: 7px 9px;
   border: 1px solid var(--border-soft);
-  border-radius: 5px;
+  border-radius: var(--r-xs);
   background: var(--surface-2);
   max-height: 220px;
   overflow: hidden;
@@ -5499,17 +5534,17 @@ footer {
 .okt-fp-card-more,
 .okt-fp-card-hint {
   margin-top: 5px;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--text-faint);
 }
 .okt-fp-card-why {
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--warning);
 }
 .okt-fp-media {
   display: block;
   max-width: 100%;
-  border-radius: 5px;
+  border-radius: var(--r-xs);
 }
 .okt-fp-media-small { max-height: 190px; }
 
@@ -5527,8 +5562,8 @@ footer {
   color: var(--text);
   font-weight: 500;
   padding: 0 2px;
-  border-radius: 3px;
-  transition: background 0.15s;
+  border-radius: var(--r-xs);
+  transition: background var(--dur-2) var(--ease);
 }
 .oku-gloss:hover,
 .oku-gloss:focus-visible,
@@ -5580,14 +5615,14 @@ footer {
   align-items: center;
   justify-content: center;
   width: 26px; height: 26px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--accent-strong);
   flex-shrink: 0;
 }
 .okt-cite-icon svg { width: 16px; height: 16px; }
 .okt-cite-title {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-weight: 700;
   color: var(--text);
   line-height: 1.3;
@@ -5600,7 +5635,7 @@ footer {
    the JS so screen readers see "domain ↗". */
 .okt-cite-domain {
   display: inline-block;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   color: var(--accent-strong);
   text-decoration: none;
   border-bottom: 1px dashed var(--accent);
@@ -5620,7 +5655,7 @@ a.okt-cite-domain:focus-visible {
    is widely supported in browsers oku already requires. */
 .oku-tooltip:has(.okt-cite) .okt-link { display: none; }
 .okt-cite-meta {
-  font-size: 11.5px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   display: flex; gap: 8px; flex-wrap: wrap;
   margin-top: 2px;
@@ -5633,7 +5668,7 @@ a.okt-cite-domain:focus-visible {
   color: var(--text-faint);
 }
 .okt-cite-summary {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
   line-height: 1.5;
   margin-top: 4px;
@@ -5655,12 +5690,12 @@ a.okt-cite-domain:focus-visible {
   max-width: 340px;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 10px;
+  border-radius: var(--r-md);
   padding: 14px 16px;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   line-height: 1.55;
   color: var(--text);
-  box-shadow: 0 8px 24px var(--shadow-strong);
+  box-shadow: var(--shadow-3);
   font-family: 'Inter', sans-serif;
   font-weight: 400;
   letter-spacing: 0;
@@ -5674,17 +5709,17 @@ a.okt-cite-domain:focus-visible {
 }
 .oku-tooltip.pinned {
   border-color: var(--accent);
-  box-shadow: 0 8px 24px var(--shadow-strong), 0 0 0 2px var(--accent-soft);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-3);
 }
 .oku-tooltip .okt-body { margin: 0; }
 .oku-tooltip .okt-body p { margin: 0 0 8px 0; }
 .oku-tooltip .okt-body p:last-child { margin-bottom: 0; }
-.oku-tooltip .okt-body code { font-family: 'JetBrains Mono', monospace; font-size: 12.5px; background: var(--surface-2); padding: 1px 4px; border-radius: 3px; }
+.oku-tooltip .okt-body code { font-family: 'JetBrains Mono', monospace; font-size: var(--fs-xs); background: var(--surface-2); padding: 1px 4px; border-radius: var(--r-xs); }
 .oku-tooltip .okt-link {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
 }
 .oku-tooltip .okt-link a {
   color: var(--accent-strong);
@@ -5695,11 +5730,11 @@ a.okt-cite-domain:focus-visible {
 .oku-tooltip .okt-link a:hover { background: var(--accent-soft); }
 .oku-tooltip .okt-lang {
   display: inline-block;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   color: var(--warning);
   background: var(--warning-soft);
   padding: 1px 6px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   margin-top: 8px;
   font-family: 'JetBrains Mono', monospace;
   text-transform: uppercase;
@@ -5708,7 +5743,7 @@ a.okt-cite-domain:focus-visible {
 .oku-tooltip .okt-pin-hint {
   display: block;
   margin-top: 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   font-style: italic;
 }
@@ -5743,11 +5778,11 @@ page-nav {
   overscroll-behavior: contain;
   background: var(--surface);
   border-right: 1px solid var(--border-soft);
-  box-shadow: 4px 0 24px rgba(0,0,0,0.18);
+  box-shadow: var(--shadow-3);
   padding-top: 56px;
-  font-size: 13.5px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
-  transition: left 0.25s ease, background 0.25s, border-color 0.25s;
+  transition: left var(--dur-3) var(--ease), background var(--dur-3) var(--ease), border-color var(--dur-3) var(--ease);
 }
 body.drawer-open page-nav { left: 0; }
 /* Pinned, the panel is not floating over anything — the column moved
@@ -5771,10 +5806,9 @@ page-nav .page-nav-panel {
   padding: 14px 14px;
   background: var(--surface-2);
   border: 1px solid var(--border-soft);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   min-width: 0;
-  transition: opacity 0.2s ease, margin 0.25s, padding 0.25s,
-              background 0.25s, border-color 0.25s;
+  transition: opacity var(--dur-2) var(--ease), margin var(--dur-3) var(--ease), padding var(--dur-3) var(--ease), background var(--dur-3) var(--ease), border-color var(--dur-3) var(--ease);
 }
 /* The TOC sits below the boxed site tree inside the scroll region —
    shares the same sidebar padding so the heading aligns with the
@@ -5804,7 +5838,7 @@ page-nav .page-nav-scroll > page-toc {
 page-nav .page-nav-footer {
   flex: 0 0 auto;
   padding: 10px 22px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   letter-spacing: 0.04em;
   color: var(--text-soft);
   background: var(--surface);
@@ -5842,10 +5876,10 @@ page-nav .page-nav-rebuild {
   color: var(--text-soft);
   background: none;
   border: 1px solid var(--border-soft);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   padding: 1px 7px;
   cursor: pointer;
-  transition: color 0.15s ease, border-color 0.15s ease;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 page-nav .page-nav-rebuild:hover,
 page-nav .page-nav-rebuild:focus-visible {
@@ -5860,11 +5894,11 @@ page-nav .page-nav-cmd:not([hidden]) {
   display: block;
   margin-top: 6px;
   padding: 5px 7px;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
   color: var(--text-soft);
   background: var(--surface-2);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   /* `break-word`, not `anywhere`: a deep source path is one long token
      and has to break somewhere, but this keeps the break out of
      `&& oku build`, which fits on its own. Wrapping rather than
@@ -5892,9 +5926,9 @@ page-nav .page-nav-item > a {
   padding: 4px 8px;
   color: var(--text);
   text-decoration: none;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   border-left: 2px solid transparent;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.18s ease;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 /* Fill, colour and the accent edge — no padding shift. The 8→12px
    nudge this used to carry slid the label out from under the pointer
@@ -5912,14 +5946,14 @@ page-nav .page-nav-item.active > a {
 }
 page-nav .page-nav-folder {
   padding: 4px 8px;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   font-weight: 650;
   color: var(--text-soft);
 }
 page-nav .page-nav-loading,
 page-nav .page-nav-empty {
   padding: 8px 4px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   font-style: italic;
 }
@@ -5950,7 +5984,7 @@ page-nav .page-nav-tab {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.18s ease;
+  transition: background var(--dur-2) var(--ease);
   transform: translate(var(--vv-left, 0), var(--vv-top, 0));
 }
 page-nav .page-nav-tab::before {
@@ -5961,7 +5995,7 @@ page-nav .page-nav-tab::before {
   top: 0; bottom: 0; left: 0;
   width: 3px;
   background: transparent;
-  transition: background 0.18s ease;
+  transition: background var(--dur-2) var(--ease);
   pointer-events: none;
 }
 page-nav .page-nav-tab:hover,
@@ -5980,11 +6014,10 @@ page-nav .page-nav-tab:focus-visible::before { background: var(--accent); }
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-left: none;
-  border-radius: 0 6px 6px 0;
-  box-shadow: 0 4px 12px var(--shadow-soft);
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  box-shadow: var(--shadow-2);
   color: var(--text-soft);
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
-              transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
   pointer-events: none;
 }
 page-nav .page-nav-tab:hover .page-nav-tab-thumb,
@@ -5998,7 +6031,7 @@ page-nav .page-nav-tab:active .page-nav-tab-thumb {
   transform: translateX(2px) scaleX(1.2) scale(0.96);
   transition-duration: 0.08s;
 }
-.page-nav-tab-thumb svg { width: 14px; height: 14px; transition: transform 0.2s; }
+.page-nav-tab-thumb svg { width: 14px; height: 14px; transition: transform var(--dur-2) var(--ease); }
 /* The pane edge tabs are no longer rendered by page-nav / page-toc in
    the single-sidebar layout. If older HTML still contains them, hide. */
 page-nav .page-nav-tab,
@@ -6017,7 +6050,7 @@ page-toc .page-toc-tab { display: none !important; }
   padding: 16px 22px 36px 22px;
   border-top: 1px solid var(--border-soft);
   overflow-y: auto;
-  transition: opacity 0.2s ease, padding 0.25s;
+  transition: opacity var(--dur-2) var(--ease), padding var(--dur-3) var(--ease);
 }
 /* ---- Two lists, one column ------------------------------------------
    The site tree and this page's contents shared ONE scroll region, so a
@@ -6080,12 +6113,12 @@ page-nav .page-nav-filter-input {
   height: 100%;
   padding: 0 10px 0 31px;
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   background: var(--surface-2);
   color: var(--text);
   font: inherit;
-  font-size: 13px;
-  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+  font-size: var(--fs-sm);
+  transition: border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 page-nav .page-nav-filter-input::placeholder { color: var(--text-faint); }
 page-nav .page-nav-filter-input:hover { border-color: var(--text-faint); }
@@ -6138,7 +6171,7 @@ page-nav .page-nav-label {
   margin: -14px -14px 6px;
   padding: 14px 22px 6px;
   background: var(--surface-2);
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   font-weight: 650;
   color: var(--text-soft);
 }
@@ -6151,7 +6184,7 @@ page-nav .page-nav-home {
   min-width: 0;
   color: inherit;
   text-decoration: none;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 page-nav .page-nav-home svg { width: 13px; height: 13px; flex: none; }
 page-nav .page-nav-home:hover,
@@ -6161,7 +6194,7 @@ page-nav .page-toc-panel .toc-header { display: flex; align-items: baseline; gap
 page-nav .page-toc-panel .toc-header h2 { flex: 1 1 auto; min-width: 0; }
 page-nav .page-nav-count {
   margin-left: auto;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   letter-spacing: 0;
   text-transform: none;
@@ -6197,14 +6230,14 @@ page-nav.is-filtering .toc-list li.okt-filter-path > .toc-sub { display: block; 
 page-nav.is-filtering .page-nav-tree li.okt-filter-path:not(.okt-filter-hit) > a { opacity: 0.6; }
 page-nav mark.okt-hit {
   padding: 0;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   background: var(--accent-soft);
   color: var(--accent-strong);
   font-weight: 600;
 }
 page-nav .page-nav-none {
   margin: 4px 8px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   font-style: italic;
   color: var(--text-soft);
 }
@@ -6229,7 +6262,7 @@ body.toc-collapsed .layout:has(page-nav) page-toc .page-toc-panel {
   display: flex;
   align-items: center;
   justify-content: center;
-  transition: background 0.18s ease;
+  transition: background var(--dur-2) var(--ease);
   transform: translate(var(--vv-left, 0), var(--vv-top, 0));
 }
 .layout:has(page-nav) page-toc .page-toc-tab::before {
@@ -6238,7 +6271,7 @@ body.toc-collapsed .layout:has(page-nav) page-toc .page-toc-panel {
   top: 0; bottom: 0; right: 0;
   width: 3px;
   background: transparent;
-  transition: background 0.18s ease;
+  transition: background var(--dur-2) var(--ease);
   pointer-events: none;
 }
 .layout:has(page-nav) page-toc .page-toc-tab:hover,
@@ -6257,11 +6290,10 @@ body.toc-collapsed .layout:has(page-nav) page-toc .page-toc-panel {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-right: none;
-  border-radius: 6px 0 0 6px;
-  box-shadow: 0 4px 12px var(--shadow-soft);
+  border-radius: var(--r-sm) 0 0 var(--r-sm);
+  box-shadow: var(--shadow-2);
   color: var(--text-soft);
-  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease,
-              transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), transform var(--dur-2) var(--ease);
   pointer-events: none;
 }
 .layout:has(page-nav) page-toc .page-toc-tab:hover .page-toc-tab-thumb,
@@ -6275,7 +6307,7 @@ body.toc-collapsed .layout:has(page-nav) page-toc .page-toc-panel {
   transform: translateX(-2px) scaleX(1.2) scale(0.96);
   transition-duration: 0.08s;
 }
-.page-toc-tab-thumb svg { width: 14px; height: 14px; transition: transform 0.2s; }
+.page-toc-tab-thumb svg { width: 14px; height: 14px; transition: transform var(--dur-2) var(--ease); }
 body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
 
 /* Narrow-viewport drawer rules live in the single @media (max-width: 768px)
@@ -6310,7 +6342,7 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   right: -4px;
   min-width: 18px;
   height: 18px;
-  border-radius: 9px;
+  border-radius: var(--r-md);
   background: var(--danger);
   /* --danger inverts across themes (#b91c1c → #fca5a5) and a literal
      `white` does not: 6.5:1 in light, 1.9:1 in dark. This is the one
@@ -6336,13 +6368,13 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   max-height: 60vh;
   background: var(--surface);
   border: 1px solid var(--warning);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 14px 16px;
   z-index: 220;
-  box-shadow: 0 8px 24px var(--shadow-strong);
+  box-shadow: var(--shadow-3);
   overflow-y: auto;
   font-family: 'Inter', sans-serif;
-  font-size: 13px;
+  font-size: var(--fs-sm);
   color: var(--text);
 }
 .warning-panel header {
@@ -6353,14 +6385,14 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   padding-bottom: 8px;
   border-bottom: 1px solid var(--border);
 }
-.warning-panel header strong { color: var(--warning); font-size: 13px; }
+.warning-panel header strong { color: var(--warning); font-size: var(--fs-sm); }
 .warning-panel-dismiss {
   background: transparent;
   border: 1px solid var(--border);
   color: var(--text-soft);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   padding: 4px 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   cursor: pointer;
   font-family: inherit;
 }
@@ -6372,24 +6404,24 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
 .warning-panel li.level-warn { color: var(--warning); }
 .warning-panel li code {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   background: var(--surface-2);
   color: var(--text-soft);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   margin-right: 6px;
 }
 .warning-panel-jump {
   display: inline-block;
   margin-left: 8px;
   padding: 1px 8px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--accent);
   border: 1px solid var(--accent-soft);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   text-decoration: none;
   cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+  transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 .warning-panel-jump:hover {
   background: var(--accent-soft);
@@ -6416,7 +6448,7 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   padding: 14px;
   background: var(--surface-2);
   border: 1px dashed var(--warning);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 .okd-error-card {
   font-size: 13px;
@@ -6432,7 +6464,7 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   padding: 14px 16px;
   background: var(--surface-2);
   border: 1px dashed var(--warning);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
 }
 .okd-error-card .okd-error-head {
   display: flex;
@@ -6455,7 +6487,7 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   padding: 10px 12px;
   background: var(--surface);
   border: 1px solid var(--border-soft);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
   color: var(--text);
@@ -6476,7 +6508,7 @@ body.toc-collapsed .page-toc-tab-thumb svg { transform: rotate(180deg); }
   padding: 8px 10px;
   background: var(--surface);
   border: 1px solid var(--border-soft);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   font-family: 'JetBrains Mono', monospace;
   font-size: 11.5px;
   color: var(--text-soft);
@@ -6516,7 +6548,7 @@ oku-chart {
   margin: 24px 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 12px 14px;
   position: relative;
 }
@@ -6646,7 +6678,7 @@ oku-chart .okc-donut .okc-slice {
   stroke: var(--bg);
   stroke-width: 2;
   cursor: pointer;
-  transition: opacity 0.12s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), stroke-width 0.12s ease;
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease);
   transform-origin: 140px 160px;
 }
 /* Light, never position: a scale about the ring's centre moves the
@@ -6672,7 +6704,7 @@ oku-chart .okc-sunburst .okc-sunburst-arc {
   stroke: var(--bg);
   stroke-width: 1;
   cursor: pointer;
-  transition: opacity 0.12s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), stroke-width 0.12s ease;
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease);
   transform-box: fill-box;
   transform-origin: center;
 }
@@ -6692,7 +6724,7 @@ oku-chart .okc-polar-area .okc-polar-area-sector {
   stroke: var(--bg);
   stroke-width: 1;
   cursor: pointer;
-  transition: opacity 0.12s ease, transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1), stroke-width 0.12s ease, fill-opacity 0.18s ease;
+  transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease), fill-opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-polar-area .okc-polar-area-sector:hover,
 oku-chart .okc-polar-area .okc-polar-area-sector:focus-visible {
@@ -6720,7 +6752,7 @@ oku-chart .okc-donut-legend,
 oku-chart .okc-waffle-legend,
 oku-chart .okc-radar-legend {
   cursor: pointer;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-donut-legend:hover,
 oku-chart .okc-waffle-legend:hover,
@@ -6744,7 +6776,7 @@ oku-chart .okc-waffle .okc-waffle-cell.okc-hidden,
 oku-chart .okc-radar .okc-radar-series.okc-hidden {
   opacity: 0.08;
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 
 /* Radar polygon hover — pop the hovered series to the front + dim
@@ -6752,7 +6784,7 @@ oku-chart .okc-radar .okc-radar-series.okc-hidden {
    when comparing. Same emphasis pattern as slope/parcoord. */
 oku-chart .okc-radar .okc-radar-series {
   cursor: pointer;
-  transition: opacity 0.15s ease, fill-opacity 0.18s ease, stroke-width 0.12s ease;
+  transition: opacity var(--dur-2) var(--ease), fill-opacity var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease);
 }
 oku-chart .okc-radar:has(.okc-radar-series:hover) .okc-radar-series {
   opacity: 0.25;
@@ -6781,7 +6813,7 @@ oku-chart .okc-radar:has(.okc-radar-series:focus-visible) .okc-radar-series:focu
 
 /* Cartesian — emphasize the matching series. */
 oku-chart.okc-legend-hovering .okc-series {
-  transition: filter 0.15s ease;
+  transition: filter var(--dur-2) var(--ease);
 }
 oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-series[data-series-idx="0"],
 oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-series[data-series-idx="1"],
@@ -6819,7 +6851,7 @@ oku-chart.okc-legend-hovering[data-legend-hover="7"] .okc-series[data-series-idx
 oku-chart.okc-legend-hovering .okc-slice,
 oku-chart.okc-legend-hovering .okc-waffle-cell,
 oku-chart.okc-legend-hovering .okc-radar-series {
-  transition: filter 0.15s ease, stroke-width 0.15s ease;
+  transition: filter var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
 }
 oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-slice[data-slice-idx="0"],
 oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-slice[data-slice-idx="1"],
@@ -6863,7 +6895,7 @@ oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-radar-series[data-seri
    stationary label. */
 oku-chart .okc-label-overlay {
   pointer-events: none;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 
 /* Generic vertical cursor (box-plot, histogram, candlestick,
@@ -6893,7 +6925,7 @@ oku-chart .okc-generic-cursor {
   border-left: 2px dashed var(--accent);
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.12s ease;
+  transition: opacity var(--dur-1) var(--ease);
   z-index: 1;
 }
 
@@ -6950,10 +6982,10 @@ oku-chart .okc-generic-cursor {
   border-radius: 0;
 }
 .bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill:first-child {
-  border-radius: 0 0 4px 4px;
+  border-radius: 0 0 var(--r-xs) var(--r-xs);
 }
 .bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill:last-child {
-  border-radius: 4px 4px 0 0;
+  border-radius: var(--r-xs) var(--r-xs) 0 0;
 }
 /* Grouped vertical: bars sit side-by-side in the row. */
 .bar-chart-vertical.bar-chart-grouped-bar .bar-row .bar-track {
@@ -6993,7 +7025,7 @@ oku-chart .okc-donut-legend-label {
 oku-chart .okc-heatmap .okc-heatmap-cell {
   stroke: var(--surface);
   stroke-width: 0.5;
-  transition: fill-opacity 0.12s ease;
+  transition: fill-opacity var(--dur-1) var(--ease);
 }
 oku-chart .okc-heatmap .okc-heatmap-cell:hover { stroke: var(--accent-strong); stroke-width: 1.5; }
 oku-chart .okc-heatmap .okc-heatmap-label {
@@ -7062,7 +7094,7 @@ oku-chart .okc-sparkline .okc-sparkline-endpoint {
 oku-chart .okc-waffle .okc-waffle-cell {
   stroke: var(--surface);
   stroke-width: 0.6;
-  transition: fill-opacity 0.12s ease;
+  transition: fill-opacity var(--dur-1) var(--ease);
 }
 oku-chart .okc-waffle .okc-waffle-cell:hover { stroke: var(--accent-strong); stroke-width: 1.4; }
 oku-chart .okc-waffle .okc-waffle-legend-label {
@@ -7101,7 +7133,7 @@ oku-chart .okc-radar .okc-radar-label {
   font: 500 12px 'Inter', sans-serif;
   dominant-baseline: middle;
 }
-oku-chart .okc-radar .okc-radar-series { cursor: default; transition: fill-opacity 0.18s ease; }
+oku-chart .okc-radar .okc-radar-series { cursor: default; transition: fill-opacity var(--dur-2) var(--ease); }
 oku-chart .okc-radar .okc-radar-series:hover { fill-opacity: 0.4; }
 oku-chart .okc-radar .okc-radar-legend-label {
   fill: var(--text-soft);
@@ -7155,7 +7187,7 @@ oku-chart .okc-slope .okc-slope-readout {
    it keyboard-focusable too. */
 oku-chart .okc-slope .okc-slope-line {
   cursor: pointer;
-  transition: stroke-width 0.12s ease, opacity 0.12s ease;
+  transition: stroke-width var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
 oku-chart .okc-slope:has(.okc-slope-line:hover) .okc-slope-line {
   opacity: 0.35;
@@ -7173,7 +7205,7 @@ oku-chart .okc-slope:has(.okc-slope-line:focus-visible) .okc-slope-line:focus-vi
    each axis reads cleanly. */
 oku-chart .okc-parcoord .okc-parcoord-line {
   cursor: pointer;
-  transition: stroke-width 0.12s ease, opacity 0.12s ease;
+  transition: stroke-width var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
   fill: none;
 }
 oku-chart .okc-parcoord:has(.okc-parcoord-line:hover) .okc-parcoord-line {
@@ -7188,14 +7220,14 @@ oku-chart .okc-parcoord:has(.okc-parcoord-line:focus-visible) .okc-parcoord-line
 }
 
 oku-chart .okc-histogram .okc-histogram-bar {
-  transition: fill-opacity 0.12s ease;
+  transition: fill-opacity var(--dur-1) var(--ease);
 }
 oku-chart .okc-histogram .okc-histogram-bar:hover { fill-opacity: 1; }
 
 oku-chart .okc-calendar .okc-calendar-cell {
   stroke: var(--surface);
   stroke-width: 0.5;
-  transition: fill-opacity 0.12s ease;
+  transition: fill-opacity var(--dur-1) var(--ease);
 }
 oku-chart .okc-calendar .okc-calendar-cell:hover { stroke: var(--accent-strong); stroke-width: 1.4; }
 oku-chart .okc-calendar .okc-calendar-label {
@@ -7230,7 +7262,7 @@ oku-chart .okc-treemap .okc-treemap-value {
 }
 
 oku-chart .okc-ridgeline .okc-ridgeline-curve {
-  transition: fill-opacity 0.18s ease;
+  transition: fill-opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-ridgeline .okc-ridgeline-curve:hover { fill-opacity: 0.55; }
 oku-chart .okc-ridgeline .okc-ridgeline-label {
@@ -7276,7 +7308,7 @@ oku-chart .okc-ridgeline .okc-ridge-cursor-label {
 }
 
 oku-chart .okc-funnel .okc-funnel-band {
-  transition: fill-opacity 0.18s ease;
+  transition: fill-opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-funnel .okc-funnel-band:hover { fill-opacity: 1; }
 oku-chart .okc-funnel .okc-funnel-label {
@@ -7307,7 +7339,7 @@ oku-chart .okc-dot {
   stroke: var(--surface);
   stroke-width: 1.5;
   cursor: pointer;
-  transition: r 0.12s ease, stroke-width 0.12s ease, opacity 0.18s ease;
+  transition: r var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-dot:hover,
 oku-chart .okc-dot:focus,
@@ -7331,7 +7363,7 @@ oku-chart .okc-point-label {
   stroke: var(--surface);
   stroke-width: 3px;
   stroke-linejoin: round;
-  transition: fill 0.15s ease, font-weight 0.15s ease;
+  transition: fill var(--dur-2) var(--ease), font-weight var(--dur-2) var(--ease);
 }
 oku-chart .okc-point-label:hover,
 oku-chart .okc-point-label:focus,
@@ -7354,7 +7386,7 @@ oku-chart .okc-point-label.okc-label-shifted.hovered {
 oku-chart .okc-point-label.okc-label-hidden {
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-point-label.okc-label-hidden.hovered {
   opacity: 1;
@@ -7363,7 +7395,7 @@ oku-chart .okc-point-label.okc-label-hidden.hovered {
 }
 
 /* Series dimming via legend toggle */
-oku-chart .okc-series { transition: opacity 0.2s ease; }
+oku-chart .okc-series { transition: opacity var(--dur-2) var(--ease); }
 oku-chart .okc-series.dim { opacity: 0.15; }
 
 /* Legend chips — clickable, focusable */
@@ -7374,7 +7406,7 @@ oku-chart .okc-legend-chip { cursor: pointer; }
 oku-chart .okc-legend-bg {
   fill: var(--surface);
   fill-opacity: 0.94;
-  transition: fill 0.12s ease;
+  transition: fill var(--dur-1) var(--ease);
 }
 oku-chart .okc-legend-chip:hover .okc-legend-bg,
 oku-chart .okc-legend-chip:focus-visible .okc-legend-bg {
@@ -7383,7 +7415,7 @@ oku-chart .okc-legend-chip:focus-visible .okc-legend-bg {
 oku-chart .okc-legend-chip:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
 }
 oku-chart .okc-legend-chip.off .okc-legend-swatch { opacity: 0.25; }
 oku-chart .okc-legend-chip.off .okc-legend { fill: var(--text-faint); text-decoration: line-through; }
@@ -7406,14 +7438,14 @@ oku-chart .okc-legend-chip.off .okc-legend { fill: var(--text-faint); text-decor
   transform: translate(-50%, -100%);
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   padding: 8px 28px 8px 10px;
   font-size: 12px;
   color: var(--text);
   pointer-events: none;
   opacity: 0;
-  transition: opacity 0.12s ease;
-  box-shadow: 0 6px 16px var(--shadow-strong);
+  transition: opacity var(--dur-1) var(--ease);
+  box-shadow: var(--shadow-2);
   white-space: normal;
   word-wrap: break-word;
   z-index: 1100;
@@ -7493,7 +7525,7 @@ oku-chart .okc-legend-chip.off .okc-legend { fill: var(--text-faint); text-decor
 .okc-tooltip .okc-tt-cross .okc-tt-swatch {
   width: 8px;
   height: 8px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
   flex: none;
 }
 .okc-tooltip .okc-tt-cross .okc-tt-share {
@@ -7524,7 +7556,7 @@ oku-diagram {
   margin: 24px 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 16px;
   position: relative;
 }
@@ -7576,7 +7608,7 @@ oku-diagram .okd-render svg .timeline-node,
 oku-diagram .okd-render svg .taskWrapper,
 oku-diagram .okd-render svg .note {
   cursor: default;
-  transition: filter 0.15s ease;
+  transition: filter var(--dur-2) var(--ease);
 }
 /* Mermaid tags a node `.clickable` when the source binds a click to
    it. That is the only case where the pointer cursor is true. */
@@ -7612,7 +7644,7 @@ oku-diagram .okd-render svg[data-okd-has-active] .edgeLabels > g:not([data-okd-a
      is carried by the accent stroke and the 2–2.5px stroke-width above;
      the dim only has to push the rest back one layer. */
   opacity: 0.55;
-  transition: opacity 0.18s ease;
+  transition: opacity var(--dur-2) var(--ease);
 }
 oku-diagram .okd-render svg .node[data-okd-active] > rect,
 oku-diagram .okd-render svg .node[data-okd-active] > circle,
@@ -7692,7 +7724,7 @@ oku-diagram .okd-render svg foreignObject span {
 oku-diagram .okd-fallback {
   background: var(--surface-2);
   padding: 12px;
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   font-size: 12px;
   white-space: pre-wrap;
   overflow-x: auto;
@@ -7716,7 +7748,7 @@ oku-snippet {
   margin: 24px 0;
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   overflow: hidden;
 }
 oku-snippet .okt-snippet-header {
@@ -7726,7 +7758,7 @@ oku-snippet .okt-snippet-header {
   background: var(--surface-2);
   border-bottom: 1px solid var(--border);
   padding: 8px 14px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
 }
 oku-snippet .okt-snippet-label {
@@ -7741,10 +7773,10 @@ oku-snippet .okt-snippet-reset {
   flex: none;
   background: transparent;
   border: 1px solid var(--border);
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   min-height: 24px;
   padding: 3px 10px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   cursor: pointer;
   font-family: inherit;
@@ -7782,7 +7814,7 @@ oku-snippet .okt-snippet-editor-wrap {
 oku-snippet .okt-snippet-editor,
 oku-snippet .okt-snippet-editor-shadow {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 12.5px;
+  font-size: var(--fs-xs);
   line-height: 1.55;
   padding: 12px 14px;
   margin: 0;
@@ -7873,8 +7905,8 @@ oku-snippet .okt-snippet-preview {
   flex-direction: column;
   background: var(--surface);
   border: 1px solid var(--line-strong);
-  border-radius: 14px;
-  box-shadow: 0 24px 64px rgba(0,0,0,0.25);
+  border-radius: var(--r-lg);
+  box-shadow: var(--shadow-3);
   overflow: hidden;
   animation: search-in 0.15s ease;
 }
@@ -7912,7 +7944,7 @@ oku-snippet .okt-snippet-preview {
   padding: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   color: var(--text-soft);
   cursor: pointer;
 }
@@ -7923,17 +7955,17 @@ oku-snippet .okt-snippet-preview {
 .search-close:hover { background: var(--accent-soft); color: var(--accent-strong); }
 .search-status {
   padding: 8px 16px;
-  font-size: 12px;
+  font-size: var(--fs-xs);
   color: var(--text-soft);
   border-bottom: 1px solid var(--border);
 }
 .search-status:empty { display: none; }
 .search-status code {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   background: var(--surface-2);
   padding: 1px 5px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   color: var(--text);
 }
 .search-results {
@@ -7956,7 +7988,7 @@ oku-snippet .okt-snippet-preview {
   margin-bottom: 4px;
 }
 .search-result-excerpt {
-  font-size: 13px;
+  font-size: var(--fs-sm);
   line-height: 1.45;
   color: var(--text-soft);
 }
@@ -8010,7 +8042,7 @@ oku-snippet .okt-snippet-preview {
   background: var(--accent-soft);
   color: var(--accent-strong);
   padding: 0 2px;
-  border-radius: 2px;
+  border-radius: var(--r-xs);
 }
 
 /* ============ Example pair (P3) ============
@@ -8034,10 +8066,10 @@ oku-snippet .okt-snippet-preview {
   align-items: start;
   margin: 18px 0 26px 0;
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 12px;
   background: var(--surface);
-  box-shadow: 0 1px 3px var(--shadow-soft);
+  box-shadow: var(--shadow-1);
 }
 .example-pair .example-title {
   grid-column: 1 / -1;
@@ -8090,9 +8122,9 @@ oku-snippet .okt-snippet-preview {
 .okt-copy {
   margin: 22px 0;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: 0 1px 3px var(--shadow-soft);
+  box-shadow: var(--shadow-1);
   overflow: hidden;
   overflow: clip;
 }
@@ -8134,9 +8166,9 @@ oku-snippet .okt-snippet-preview {
   color: var(--text-soft);
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--r-sm);
   cursor: pointer;
-  transition: color 0.15s, border-color 0.15s, background 0.15s;
+  transition: color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .okt-copy-btn:hover { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
 .okt-copy-btn.is-copied { color: var(--success); border-color: var(--success); background: var(--success-soft); }
@@ -8156,7 +8188,7 @@ oku-snippet .okt-snippet-preview {
   color: var(--text);
   text-decoration: line-through;
   text-decoration-color: var(--danger);
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   padding: 0 1px;
 }
 .okt-copy-ins {
@@ -8165,7 +8197,7 @@ oku-snippet .okt-snippet-preview {
   text-decoration: underline;
   text-decoration-color: var(--success);
   text-underline-offset: 2px;
-  border-radius: 3px;
+  border-radius: var(--r-xs);
   padding: 0 1px;
 }
 
@@ -8188,7 +8220,7 @@ oku-snippet .okt-snippet-preview {
 }
 [data-page-id="reference"] .ref-card {
   border: 1px solid var(--border-soft);
-  border-radius: 12px;
+  border-radius: var(--r-md);
   padding: 18px 20px 4px;
   background: var(--surface);
   margin: 22px 0;
@@ -8202,7 +8234,7 @@ oku-snippet .okt-snippet-preview {
 
 /* Sankey — left→right flow ribbons + column-stacked node rectangles. */
 oku-chart .okc-sankey .okc-sankey-link {
-  transition: fill-opacity 0.18s ease;
+  transition: fill-opacity var(--dur-2) var(--ease);
   cursor: pointer;
 }
 oku-chart .okc-sankey .okc-sankey-link:hover { fill-opacity: 0.62; }
@@ -8221,7 +8253,7 @@ oku-chart .okc-network .okc-network-edge {
 }
 oku-chart .okc-network .okc-network-node {
   cursor: grab;
-  transition: filter 0.15s ease;
+  transition: filter var(--dur-2) var(--ease);
   touch-action: none;
 }
 oku-chart .okc-network .okc-network-node:hover circle {
@@ -8252,7 +8284,7 @@ oku-chart .okc-scatter-matrix .okc-sm-cell {
   stroke: var(--border);
   stroke-width: 0.5;
   cursor: pointer;
-  transition: fill 0.12s ease, stroke 0.12s ease;
+  transition: fill var(--dur-1) var(--ease), stroke var(--dur-1) var(--ease);
 }
 oku-chart .okc-scatter-matrix .okc-sm-cell:hover,
 oku-chart .okc-scatter-matrix .okc-sm-cell:focus-visible {
@@ -8301,7 +8333,7 @@ oku-chart .okc-parcoord .okc-parcoord-line {
   fill: none;
   stroke-width: 3.6;
   stroke-opacity: 0.7;
-  transition: stroke-opacity 0.15s ease, stroke-width 0.15s ease;
+  transition: stroke-opacity var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
   cursor: pointer;
 }
 /* When ANY line is being hovered, fade the rest so the highlighted
@@ -8421,11 +8453,11 @@ main blockquote {
 oku-chart .okc-chord .okc-chord-arc {
   stroke: var(--bg);
   stroke-width: 1.5;
-  transition: filter 0.18s ease;
+  transition: filter var(--dur-2) var(--ease);
 }
 oku-chart .okc-chord .okc-chord-arc:hover { filter: brightness(1.05); }
 oku-chart .okc-chord .okc-chord-ribbon {
-  transition: fill-opacity 0.18s ease;
+  transition: fill-opacity var(--dur-2) var(--ease);
   cursor: pointer;
 }
 oku-chart .okc-chord .okc-chord-ribbon:hover { fill-opacity: 0.55; }
@@ -8438,7 +8470,7 @@ oku-chart .okc-geo .okc-geo-cell-on rect {
   stroke: var(--border);
   stroke-width: 0.5;
   cursor: pointer;
-  transition: filter 0.15s ease, stroke-width 0.15s ease;
+  transition: filter var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
 }
 oku-chart .okc-geo .okc-geo-cell-on:hover rect,
 oku-chart .okc-geo .okc-geo-cell-on:focus-visible rect {
@@ -8474,7 +8506,7 @@ oku-chart .okc-geo .okc-geo-legend-tick {
 /* ============ Arc diagram — nodes on baseline, arcs above ============ */
 oku-chart .okc-arc-diagram .okc-arc-link {
   cursor: pointer;
-  transition: stroke-opacity 0.15s ease, stroke-width 0.15s ease;
+  transition: stroke-opacity var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
 }
 oku-chart .okc-arc-diagram .okc-arc-link:hover,
 oku-chart .okc-arc-diagram .okc-arc-link:focus-visible {
@@ -8483,7 +8515,7 @@ oku-chart .okc-arc-diagram .okc-arc-link:focus-visible {
 }
 oku-chart .okc-arc-diagram .okc-arc-node {
   cursor: pointer;
-  transition: r 0.15s ease, stroke-width 0.15s ease;
+  transition: r var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
 }
 oku-chart .okc-arc-diagram .okc-arc-node:hover,
 oku-chart .okc-arc-diagram .okc-arc-node:focus-visible {
@@ -8502,7 +8534,7 @@ oku-chart .okc-arc-diagram .okc-arc-label {
 /* ============ Range bar — [low, high] interval per row ============ */
 oku-chart .okc-range-bar .okc-range-band {
   cursor: pointer;
-  transition: fill-opacity 0.15s ease;
+  transition: fill-opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-range-bar .okc-range-band:hover,
 oku-chart .okc-range-bar .okc-range-band:focus-visible {
@@ -8522,7 +8554,7 @@ oku-chart .okc-range-bar .okc-range-readout {
 /* ============ Pareto — bars + cumulative-% line ============ */
 oku-chart .okc-pareto .okc-pareto-bar {
   cursor: pointer;
-  transition: fill-opacity 0.15s ease;
+  transition: fill-opacity var(--dur-2) var(--ease);
 }
 oku-chart .okc-pareto .okc-pareto-bar:hover,
 oku-chart .okc-pareto .okc-pareto-bar:focus-visible {
@@ -8558,7 +8590,7 @@ oku-chart .okc-pareto .okc-pareto-80-label {
 }
 .okc-tooltip.pinned {
   border-color: var(--accent);
-  box-shadow: 0 0 0 2px var(--accent-soft), 0 6px 16px var(--shadow-strong);
+  box-shadow: 0 0 0 2px var(--accent-soft), var(--shadow-2);
   pointer-events: auto;
 }
 /* When pinned the click-to-pin hint becomes the Esc reminder. The
@@ -8600,7 +8632,7 @@ oku-chart .okc-pareto .okc-pareto-80-label {
   color: var(--text-faint);
   font-size: 16px;
   line-height: 1;
-  border-radius: 4px;
+  border-radius: var(--r-xs);
   align-items: center;
   justify-content: center;
 }
