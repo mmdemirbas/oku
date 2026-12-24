@@ -164,7 +164,7 @@ def test_the_width_control_is_the_pages_own(browser, built) -> None:
         # Max gives the gutter to the text, and the contents go with it.
         assert g["rendered"]["width"] >= g["body"]["width"] - 2 * 24 - 2, g
         assert g["toc"] is None, g
-        assert page.evaluate("localStorage.getItem('htmldoc-content-width')") == "max"
+        assert page.evaluate("localStorage.getItem('oku-content-width')") == "max"
     finally:
         context.close()
 

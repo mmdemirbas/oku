@@ -3547,6 +3547,8 @@ var WIDTH_MODES = ['narrow', 'comfortable', 'max'];
 /* Retired modes → the surviving mode a reader who picked them meant. */
 var WIDTH_ALIASES = { wide: 'comfortable' };
 var DEFAULT_WIDTH = 'comfortable';
+var WIDTH_KEY = 'oku-content-width';
+var WIDTH_KEY_BEFORE_RENAME = 'htmldoc-content-width';
 function contentWidth() {
   return document.body.getAttribute('data-content-width') || DEFAULT_WIDTH;
 }
@@ -3559,14 +3561,25 @@ function contentWidth() {
 function setContentWidth(mode) {
   if (WIDTH_MODES.indexOf(mode) === -1) return;
   document.body.setAttribute('data-content-width', mode);
-  try { localStorage.setItem('htmldoc-content-width', mode); } catch (e) {}
+  try { localStorage.setItem(WIDTH_KEY, mode); } catch (e) {}
   window.dispatchEvent(new CustomEvent('oku:content-width-changed', { detail: { mode: mode } }));
 }
 try {
-  var savedWidth = localStorage.getItem('htmldoc-content-width');
+  var savedWidth = localStorage.getItem(WIDTH_KEY);
+  /* The key carried the kit's former name. A reader who chose a width
+     under it keeps that choice: it moves to the new key once, and the
+     old key goes. */
+  var legacyWidth = localStorage.getItem(WIDTH_KEY_BEFORE_RENAME);
+  if (legacyWidth !== null) {
+    if (savedWidth === null) {
+      savedWidth = legacyWidth;
+      localStorage.setItem(WIDTH_KEY, savedWidth);
+    }
+    localStorage.removeItem(WIDTH_KEY_BEFORE_RENAME);
+  }
   if (savedWidth && WIDTH_ALIASES[savedWidth]) {
     savedWidth = WIDTH_ALIASES[savedWidth];
-    localStorage.setItem('htmldoc-content-width', savedWidth);
+    localStorage.setItem(WIDTH_KEY, savedWidth);
   }
   document.addEventListener('DOMContentLoaded', function () {
     if (savedWidth && WIDTH_MODES.indexOf(savedWidth) !== -1) {

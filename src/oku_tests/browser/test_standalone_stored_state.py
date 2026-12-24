@@ -63,7 +63,10 @@ More prose.
 SEED = {
     "theme-pref": "dark@light",
     "oku-drawer-pinned": "1",
-    "htmldoc-content-width": "narrow",
+    "oku-content-width": "narrow",
+    # The same choice under the kit's former name, which is read once
+    # and moved.
+    "htmldoc-content-width": "comfortable",
     "oku-personalization": '{"env":"prod"}',
     "oku-text-scale": "1.5",
     # A choice that cannot open on this platform must read as no choice.

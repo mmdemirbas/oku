@@ -927,7 +927,7 @@ class TestChromeKitMarkers:
         - a stored 'wide' migrates rather than silently reverting to the
           default, so a reader who had picked it keeps the nearest band
         - chrome.js exposes `setContentWidth` and a boot-time restore
-          path reading `localStorage['htmldoc-content-width']`
+          path reading `localStorage['oku-content-width']`
         - the menu's width row builds one segment per WIDTH_MODES entry
           rather than listing them again
         - the corner is still a flex row with `order`, never a
@@ -974,7 +974,7 @@ class TestChromeKitMarkers:
 
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
         assert "function setContentWidth" in js, "setContentWidth handler missing"
-        assert "htmldoc-content-width" in js, "localStorage key for the width-mode preference missing"
+        assert "'oku-content-width'" in js, "localStorage key for the width-mode preference missing"
         declared = re.search(r"var WIDTH_MODES = \[([^\]]*)\]", js)
         assert declared, "WIDTH_MODES list missing"
         assert [m.strip("' ") for m in declared.group(1).split(",")] == [
@@ -990,6 +990,23 @@ class TestChromeKitMarkers:
             "the menu's width row must build its segments from WIDTH_MODES; a "
             "hand-written list is the second copy that goes stale"
         )
+
+    def test_the_former_name_is_only_the_key_it_migrates_from(self, repo_root: Path) -> None:
+        """CLAUDE.md: nothing should mention the old name. The kit kept it in
+        a storage key and a keyframes name. The key is renamed with a
+        one-time move, which has to name the old key, and that is the one
+        place the name may appear."""
+        hits = []
+        for name in ("chrome.js", "chrome.css", "renderer.js", "chrome-boot.js"):
+            path = repo_root / "kit" / name
+            if not path.exists():
+                continue
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                if "htmldoc" in line.lower():
+                    hits.append(f"{name}:{n}: {line.strip()}")
+        assert len(hits) == 1, hits
+        assert hits[0].startswith("chrome.js:"), hits
+        assert hits[0].endswith("var WIDTH_KEY_BEFORE_RENAME = 'htmldoc-content-width';"), hits
 
     def test_layout_is_edge_anchored_not_centered(self, repo_root: Path) -> None:
         """The `.layout` grid must span the viewport edge-to-edge, with

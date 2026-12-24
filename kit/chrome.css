@@ -396,9 +396,9 @@ body.drawer-modal::before {
   position: fixed; inset: 0;
   background: rgba(0,0,0,0.35);
   z-index: 90;
-  animation: htmldoc-fade-in 0.2s ease;
+  animation: oku-fade-in 0.2s ease;
 }
-@keyframes htmldoc-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes oku-fade-in { from { opacity: 0; } to { opacity: 1; } }
 body.drawer-modal { overflow: hidden; }
 
 /* The pinned inset. The panel is still `position: fixed` — it has to
