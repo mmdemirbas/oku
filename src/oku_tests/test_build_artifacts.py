@@ -748,7 +748,8 @@ class TestPayloadBudget:
     # Then by a diagram waiting for its document to have a layout
     # (`__okuLaidOut`, on both hand-offs to Mermaid): 1,499,699.
     # Then by a move to a page in another language loading it (`m.lang` against <html lang>): 1,502,001.
-    KIT_BUDGET_BYTES = 1_503_600
+    # Then by a sort button inside each column header, the arrow inside it: 1,504,646.
+    KIT_BUDGET_BYTES = 1_506_200
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

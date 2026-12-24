@@ -2963,7 +2963,7 @@ code:not(pre code) {
    rank badge, which is pinned there for real. The badge keeps the edge
    (it is a rank across columns, and ranks line up); only a cell that
    has one reserves the room. */
-.okt-sortable::after {
+.okt-sortable > .okt-sort-btn::after {
   content: '⇅';
   margin-left: 6px;
   font-size: 11px;
@@ -2971,9 +2971,9 @@ code:not(pre code) {
   transition: opacity 0.15s ease, color 0.15s ease;
 }
 .okt-sortable[data-sort-rank] { padding-right: 22px !important; }
-.okt-sortable:hover::after { opacity: 0.65; }
-.okt-sortable.okt-sort-asc::after  { content: '↑'; opacity: 1; color: var(--accent); }
-.okt-sortable.okt-sort-desc::after { content: '↓'; opacity: 1; color: var(--accent); }
+.okt-sortable:hover > .okt-sort-btn::after { opacity: 0.65; }
+.okt-sortable.okt-sort-asc > .okt-sort-btn::after  { content: '↑'; opacity: 1; color: var(--accent); }
+.okt-sortable.okt-sort-desc > .okt-sort-btn::after { content: '↓'; opacity: 1; color: var(--accent); }
 /* Multi-column sort rank badge — only shown when more than one
    column is active. Small accent-coloured numeral after the arrow
    so the reader can see "this is sort #2" at a glance. */
@@ -2995,10 +2995,22 @@ code:not(pre code) {
   pointer-events: none;
 }
 .okt-sortable[data-sort-rank] { padding-right: 36px !important; }
-.okt-sortable:focus-visible {
+.okt-sortable:focus-visible,
+.okt-sortable:has(> .okt-sort-btn:focus-visible) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
+/* The sort control inside a header cell draws nothing of its own: the
+   cell keeps its look and the focus ring is the cell's (rule above).
+   The arrow is drawn INSIDE it, after the label: a button is an atomic
+   inline box, so an arrow drawn after it on the cell could take a line
+   of its own. At 360px that put every header on two lines (41 to 60px)
+   and narrowed the table from 303 to 265px. */
+.okt-sort-btn {
+  all: unset;
+  cursor: inherit;
+}
+.okt-sort-btn:focus-visible { outline: none; }
 /* CSS-driven view switching — the wrapper's data-view attribute selects
    which container is visible. Avoids the [hidden]-attribute vs
    display:grid conflict where cards.hidden was overridden. */
@@ -5294,7 +5306,7 @@ footer {
   .okt-code-lang, .okt-code-bar, .okt-bar, .okt-fold-marker, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
-  .okt-sortable::after { content: none !important; }
+  .okt-sortable > .okt-sort-btn::after { content: none !important; }
   /* page-nav is listed because of the pinned state. Off-canvas it was
      invisible on paper for free; at left: 0 it would print, and its
      inset would print with it. */

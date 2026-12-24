@@ -425,7 +425,7 @@ def test_three_rows_are_still_sortable(rendered):
         const th = document.querySelector('#what .okt-table-wrap th');
         return { sortable: th.classList.contains('okt-sortable'),
                  cursor: getComputedStyle(th).cursor,
-                 arrow: getComputedStyle(th, '::after').content };
+                 arrow: getComputedStyle(th.querySelector('.okt-sort-btn'), '::after').content };
     }"""
     )
     assert got["sortable"], got

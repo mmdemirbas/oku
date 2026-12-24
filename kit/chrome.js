@@ -5885,7 +5885,7 @@ function initReadingAids() {
       var h = getComputedStyle(head).height;
       var clone = head.cloneNode(true);
       Array.prototype.forEach.call(clone.querySelectorAll('[id]'), function (el) { el.removeAttribute('id'); });
-      Array.prototype.forEach.call(clone.querySelectorAll('[tabindex]'), function (el) { el.setAttribute('tabindex', '-1'); });
+      Array.prototype.forEach.call(clone.querySelectorAll('[tabindex], button'), function (el) { el.setAttribute('tabindex', '-1'); });
       var copy = clone.querySelectorAll('th, td');
       for (var i = 0; i < sizes.length && i < copy.length; i++) {
         copy[i].style.width = sizes[i].width;
@@ -6186,6 +6186,12 @@ function initReadingAids() {
     var headers = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {
       var copy = th.cloneNode(true);
       Array.prototype.forEach.call(copy.querySelectorAll('.okt-col-resize'), function (n) { n.remove(); });
+      // A table wired before keeps its label inside the sort button; the
+      // label is what the list and card views repeat, not the control.
+      Array.prototype.forEach.call(copy.querySelectorAll('.okt-sort-btn'), function (b) {
+        while (b.firstChild) b.parentNode.insertBefore(b.firstChild, b);
+        b.remove();
+      });
       return copy.innerHTML;
     });
     var colCount = headers.length || (function () {
@@ -7157,8 +7163,24 @@ function initReadingAids() {
       var ths = table.querySelectorAll('thead th');
       Array.prototype.forEach.call(ths, function (th, idx) {
         th.classList.add('okt-sortable');
-        if (!th.hasAttribute('tabindex')) th.setAttribute('tabindex', '0');
-        if (!th.hasAttribute('role'))     th.setAttribute('role', 'button');
+        /* The cell stays a column header and the control is a button
+           inside it, as the APG sortable table has it. `role="button"`
+           on the <th> replaced the columnheader role, so a screen reader
+           in table mode named no column for any cell, and `aria-sort`,
+           which belongs on the header, is not allowed on a button. The
+           click stays on the cell, so the whole cell is the target; the
+           button carries focus, and the keydown below still owns Enter
+           and Space so Shift keeps adding a secondary sort. */
+        if (!th.querySelector(':scope > .okt-sort-btn')) {
+          var sortBtn = document.createElement('button');
+          sortBtn.type = 'button';
+          sortBtn.className = 'okt-sort-btn';
+          Array.prototype.slice.call(th.childNodes).forEach(function (n) {
+            if (n.nodeType === 1 && n.classList.contains('okt-col-resize')) return;
+            sortBtn.appendChild(n);
+          });
+          th.insertBefore(sortBtn, th.firstChild);
+        }
         function findStackIdx() {
           for (var s = 0; s < sortStack.length; s++) {
             if (sortStack[s].col === idx) return s;
