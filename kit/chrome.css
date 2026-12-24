@@ -755,7 +755,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   color: var(--text-soft);
 }
 .personalize-field input {
-  font: 500 13px 'JetBrains Mono', monospace;
+  font: 500 var(--fs-sm) 'JetBrains Mono', monospace;
   padding: 7px 10px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
@@ -773,7 +773,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   display: flex; justify-content: flex-end;
 }
 .personalize-reset {
-  font: 600 11px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   padding: 5px 10px;
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
@@ -866,7 +866,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 9px;
   border: 0; background: none; cursor: pointer;
-  font: 600 11.5px/1.2 inherit; color: var(--text-soft);
+  font: 600 var(--fs-xs)/1.2 inherit; color: var(--text-soft);
   white-space: nowrap;
   transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
@@ -915,7 +915,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   padding: 0 4px;
   border: 0; border-left: 1px solid var(--border); border-right: 1px solid var(--border);
   background: none; cursor: pointer;
-  font: 600 11.5px/26px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 600 var(--fs-xs)/26px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--text);
   text-align: center;
 }
@@ -981,7 +981,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   -webkit-backdrop-filter: blur(12px) saturate(130%);
   backdrop-filter: blur(12px) saturate(130%);
   box-shadow: var(--shadow-1);
-  font: 500 13px/34px var(--font-ui);
+  font: 500 var(--fs-sm)/34px var(--font-ui);
   color: var(--text-soft);
   z-index: 250;
   transition: padding-bottom var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
@@ -1214,7 +1214,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   box-shadow: var(--shadow-2);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
-  font: 500 11.5px/1.35 var(--font-ui);
+  font: 500 var(--fs-xs)/1.35 var(--font-ui);
   white-space: normal;
   color: var(--text);
   opacity: 0; pointer-events: none;
@@ -1393,7 +1393,7 @@ pre > .okt-code-lang {
   position: absolute;
   top: 0;
   left: 0;
-  font: 500 10.5px 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 var(--fs-xs) 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.04em;
   color: var(--text-faint);
   background: var(--surface-2);
@@ -1454,7 +1454,7 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
 .okt-code-bar > .okt-code-lang {
   margin-right: auto;
   padding-left: 2px;
-  font: 500 11px 'JetBrains Mono', ui-monospace, monospace;
+  font: 500 var(--fs-xs) 'JetBrains Mono', ui-monospace, monospace;
   letter-spacing: 0.04em;
   line-height: 1;
   color: var(--text-faint);
@@ -1646,7 +1646,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   background: none;
   border: none;
   width: 32px; height: 32px;
-  font: 600 16px 'Inter', sans-serif;
+  font: 600 var(--fs-ui) var(--font-ui);
   color: var(--text);
   cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
@@ -1840,7 +1840,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
 }
 .okt-mdview-path {
   min-width: 0;
-  font: 0.76rem 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: var(--fs-xs) 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   background: none;
   padding: 0;
   border: 0;
@@ -2080,7 +2080,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   width: min(15rem, 100%);
   overflow: auto;
   overscroll-behavior: contain;
-  font: 13px/1.4 var(--font-ui);
+  font: var(--fs-sm)/1.4 var(--font-ui);
 }
 .okt-viewer-file[data-toc="on"] > .okt-viewer-toc { display: block; }
 .okt-mdview[data-view="source"] .okt-viewer-file[data-toc="on"] > .okt-viewer-toc { display: none; }
@@ -2349,7 +2349,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   border-radius: var(--r-md);
   box-shadow: var(--shadow-3);
   padding: 12px 14px;
-  font: 13px/1.4 'Inter', sans-serif;
+  font: var(--fs-sm)/1.4 var(--font-ui);
   color: var(--text);
   display: flex;
   flex-direction: column;
@@ -2869,7 +2869,7 @@ code:not(pre code) {
   pointer-events: auto;
 }
 .okt-table-controls button {
-  font: 600 11px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   letter-spacing: 0.02em;
   background: var(--surface);
   color: var(--text-soft);
@@ -2988,7 +2988,7 @@ code:not(pre code) {
   align-items: center;
   gap: 6px;
   margin-right: 6px;
-  font: 500 11px 'Inter', sans-serif;
+  font: 500 var(--fs-xs) var(--font-ui);
   letter-spacing: 0.02em;
   color: var(--text-soft);
 }
@@ -3014,7 +3014,7 @@ code:not(pre code) {
 .okt-filter svg { width: 14px; height: 14px; flex-shrink: 0; }
 .okt-filter input {
   border: none; background: transparent; outline: none;
-  font: 500 12px 'Inter', sans-serif;
+  font: 500 var(--fs-xs) var(--font-ui);
   color: var(--text);
   min-width: 0;
   width: 140px;
@@ -3065,7 +3065,7 @@ code:not(pre code) {
   transform: translateY(-50%);
   background: var(--accent);
   color: var(--bg);
-  font: 700 9px 'Inter', sans-serif;
+  font: 700 9px var(--font-ui);
   border-radius: var(--r-sm);
   min-width: 13px;
   height: 13px;
@@ -3148,7 +3148,7 @@ code:not(pre code) {
 }
 .okt-chip-label {
   text-align: right;
-  font: 600 12px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   color: var(--text-soft);
   overflow-wrap: anywhere;
 }
@@ -3178,7 +3178,7 @@ code:not(pre code) {
   border-radius: var(--r-full);
   background: var(--surface);
   color: var(--text);
-  font: 500 12px 'Inter', sans-serif;
+  font: 500 var(--fs-xs) var(--font-ui);
   cursor: pointer;
   transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease), transform var(--dur-1) var(--ease);
 }
@@ -3197,7 +3197,7 @@ code:not(pre code) {
   border-color: var(--accent);
 }
 .okt-chip-count {
-  font: 600 10.5px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   padding: 0 6px;
   border-radius: var(--r-full);
   background: var(--accent-soft);
@@ -3214,7 +3214,7 @@ code:not(pre code) {
 }
 .okt-chip-clear {
   display: none;
-  font: 600 14px 'Inter', sans-serif;
+  font: 600 var(--fs-ui) var(--font-ui);
   width: 22px;
   height: 22px;
   padding: 0;
@@ -3507,7 +3507,7 @@ a.okt-card:focus-visible,
   color: var(--accent-strong);
 }
 .okt-board-lane-count {
-  font: 700 11px 'JetBrains Mono', monospace;
+  font: 700 var(--fs-xs) 'JetBrains Mono', monospace;
   color: var(--text-soft);
   background: var(--accent-soft);
   border-radius: var(--r-full);
@@ -3603,7 +3603,7 @@ a.okt-card:focus-visible,
    filter or chip set is narrowing the visible rows. */
 .okt-stats {
   margin-left: 8px;
-  font: 500 11px 'Inter', sans-serif;
+  font: 500 var(--fs-xs) var(--font-ui);
   letter-spacing: 0.02em;
   color: var(--text-faint);
   transition: color var(--dur-2) var(--ease);
@@ -3650,7 +3650,7 @@ a.okt-card:focus-visible,
   border-radius: var(--r-full);
   background: var(--accent-soft);
   color: var(--accent-strong);
-  font: 600 10.5px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   letter-spacing: 0.02em;
   text-transform: none;
   vertical-align: baseline;
@@ -4946,7 +4946,7 @@ ol.okt-timeline::before {
    would need one colour per phrase. */
 .okt-tl-chip {
   flex: none;
-  font: 600 11.5px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   letter-spacing: 0.01em;
   padding: 2px 8px;
   border-radius: var(--r-full);
@@ -5155,7 +5155,7 @@ a.compare-card-link:hover {
 }
 .okt-chart-grid-title {
   margin: 0 0 12px 0;
-  font: 600 15px 'Inter', sans-serif;
+  font: 600 var(--fs-ui) var(--font-ui);
   color: var(--text);
 }
 .okt-chart-grid-cells {
@@ -5530,7 +5530,7 @@ footer {
   margin-bottom: 6px;
 }
 .okt-fp-card-name {
-  font: 600 12.5px 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 600 var(--fs-xs) 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--text);
   overflow-wrap: anywhere;
 }
@@ -5566,7 +5566,7 @@ footer {
 /* The line a reference named, in the viewer. */
 .okt-code-line.okt-line-hit { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .okt-fp-card-pre code {
-  font: 400 11px/1.5 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 400 var(--fs-xs)/1.5 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   color: var(--text-soft);
   white-space: pre;
 }
@@ -6250,7 +6250,7 @@ page-nav .page-nav-title { display: block; }
 page-nav .page-nav-file {
   display: block;
   margin-top: 1px;
-  font: 400 10.5px/1.35 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font: 400 var(--fs-xs)/1.35 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   letter-spacing: -0.01em;
   color: var(--text-soft);
   opacity: 0.85;
@@ -7964,7 +7964,7 @@ oku-snippet .okt-snippet-preview {
   flex: 1;
   border: 0;
   background: transparent;
-  font: 500 16px 'Inter', sans-serif;
+  font: 500 var(--fs-ui) var(--font-ui);
   color: var(--text);
   outline: none;
   padding: 4px 0;
@@ -8112,7 +8112,7 @@ oku-snippet .okt-snippet-preview {
 }
 .example-pair .example-title {
   grid-column: 1 / -1;
-  font: 600 13px 'Inter', sans-serif;
+  font: 600 var(--fs-sm) var(--font-ui);
   color: var(--accent-strong);
 }
 .example-pair .example-code,
@@ -8122,7 +8122,7 @@ oku-snippet .okt-snippet-preview {
   min-width: 0;
 }
 .example-pair .example-col-label {
-  font: 600 12px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   color: var(--text-soft);
   margin-bottom: 6px;
 }
@@ -8174,7 +8174,7 @@ oku-snippet .okt-snippet-preview {
 .okt-copy-head {
   padding: 9px 14px;
   border-bottom: 1px solid var(--border);
-  font: 600 12.5px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   color: var(--text-soft);
 }
 .okt-copy-region + .okt-copy-region { border-top: 1px solid var(--border); }
@@ -8194,14 +8194,14 @@ oku-snippet .okt-snippet-preview {
    buttons on the left, under the body text instead of over its edge. */
 .okt-copy-bar > .okt-copy-actions:only-child { margin-left: auto; }
 .okt-copy-role {
-  font: 600 12px 'Inter', sans-serif;
+  font: 600 var(--fs-xs) var(--font-ui);
   color: var(--text-faint);
 }
 .okt-copy-actions { display: inline-flex; gap: 6px; }
 .okt-copy-btn {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 9px;
-  font: 500 11.5px 'Inter', sans-serif;
+  font: 500 var(--fs-xs) var(--font-ui);
   color: var(--text-soft);
   background: var(--surface);
   border: 1px solid var(--border);
