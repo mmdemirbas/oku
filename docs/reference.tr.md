@@ -8,10 +8,10 @@ summary: Proje kurulumu, sayfanın biçimi, JSON şekli ve canlı örneğiyle he
 ---
 
 > [!TLDR]
-> Projeyi bir kez kurun, sonra JSON sayfaları yazın. Her sayfa, tür etiketli bloklardan oluşan bir ağaçtır; bu sayfa o türleri (satır içi, düzyazı, vurgu, yerleşim, görsel), bunların birbirine nasıl bağlandığını, sayfa başına üstveriyi ve derleme çıktılarını anlatır.
+> Projeyi bir kez kurun, sonra markdown sayfaları yazın. Bir sayfa, ön bilgi ile bir markdown gövdesinden oluşur; kitin her yapı taşı, içinde tek bir JSON nesnesi taşıyan `oku-*` türünde bir kod bloğudur. Bu sayfa yapı taşlarını (satır içi, düzyazı, vurgu, yerleşim, görsel) JSON biçimleriyle, sayfa başına üstveriyi ve derleme çıktılarını anlatır.
 >
 > - Kurulum · oku init, _oku sembolik bağını ve bir index.html iskeletini oluşturur. Proje başına bir kez.
-> - Sayfa · kind:"page" → title + meta + blocks; bloklar ya bölümdür (içlerinde içerik blokları taşır) ya da üst düzey tldr / kpi-grid.
+> - Sayfa · ön bilgi (title, summary, order, parent) + bir GFM gövdesi; her `## Başlık {#id}` bir bölüm açar. Eski JSON sayfalar çizilmeye devam eder; oku migrate birini markdown'a çevirir.
 > - Satır içi · glossary-term, ext-ref, code, em, strong, link
 > - Düzyazı · paragraph, heading, list, code, annotated-code
 > - Vurgu · callout, insight, info-tip

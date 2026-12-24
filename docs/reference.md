@@ -8,10 +8,10 @@ summary: Project setup, page shape, every primitive with JSON shape + live examp
 ---
 
 > [!TLDR]
-> Set up a project once, then write JSON pages. Every page is a tree of kind-tagged blocks; this page documents the kinds (inline, prose, emphasis, layout, visual), how to thread them together, per-page metadata, and the build outputs.
+> Set up a project once, then write markdown pages. A page is front matter plus a markdown body, and each kit primitive is a typed `oku-*` fence holding one JSON object. This page documents the primitives (inline, prose, emphasis, layout, visual) with their JSON shapes, per-page metadata, and the build outputs.
 >
 > - Setup · oku init creates _oku symlink + an index.html stub. One-time per project.
-> - Page · kind:"page" → title + meta + blocks; blocks are sections (which contain content blocks) or top-level tldr / kpi-grid.
+> - Page · front matter (title, summary, order, parent) + a GFM body; each `## Heading {#id}` opens a section. Older JSON pages still render, and oku migrate turns one into markdown.
 > - Inline · glossary-term, ext-ref, code, em, strong, link
 > - Prose · paragraph, heading, list, code, annotated-code
 > - Emphasis · callout, insight, info-tip
