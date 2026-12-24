@@ -7898,6 +7898,9 @@ oku-snippet .okt-snippet-preview {
   padding: 4px 0;
 }
 .search-input::placeholder { color: var(--text-faint); }
+/* The browser's own clear cross sat beside the close cross: two crosses
+   a finger apart on a phone, doing different things. */
+.search-input::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
 .search-close {
   flex: none;
   display: inline-flex;
@@ -7973,6 +7976,14 @@ oku-snippet .okt-snippet-preview {
   text-decoration: none;
 }
 .search-subs a:hover { background: var(--surface-2); }
+/* Up and Down move focus through the results; the one in focus reads
+   like the one under the pointer, with a ring for the keyboard. */
+.search-result a:focus-visible,
+.search-subs a:focus-visible {
+  background: var(--surface-2);
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
 .search-sub-title {
   font-size: 14px;
   font-weight: 600;

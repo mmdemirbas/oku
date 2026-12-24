@@ -130,23 +130,28 @@ def _search(page, query, *, settled="li.search-result"):
 IN_VIEW = """(id) => { const e = document.getElementById(id); if (!e) return null;
   const r = e.getBoundingClientRect(); return {top: Math.round(r.top), h: innerHeight}; }"""
 MODAL_OPEN = "() => document.querySelector('.search-modal').classList.contains('open')"
+# The heading lands at its :target scroll margin (80px), clear of the
+# chrome buttons; a hit routed as a pushState skipped it and sat at 18px.
+LANDED = (
+    "() => { const r = document.getElementById('deep').getBoundingClientRect();"
+    " return r.top >= 70 && r.top <= 90; }"
+)
 
 
 @pytest.mark.parametrize("width", [1440, 390])
 def test_a_site_hit_links_to_its_section_and_lands_there(browser, built, site, width):
     context, page = _open(browser, _url("site", built, site, "guide"), width=width, touch=width < 600)
     try:
-        assert page.evaluate("() => scrollY") == 0
+        assert page.evaluate(
+            "() => document.getElementById('deep').getBoundingClientRect().top > innerHeight"
+        )
         _search(page, "zephyrine")
         sub = page.locator(".search-subs a").first
         assert sub.get_attribute("href").endswith("guide.html#deep")
         assert page.text_content(".search-subs .search-sub-title").strip() == "Deep section"
         sub.click()
         page.wait_for_function("() => location.hash === '#deep'")
-        page.wait_for_function(
-            "() => { const r = document.getElementById('deep').getBoundingClientRect();"
-            " return r.top >= 0 && r.top < innerHeight / 2; }"
-        )
+        page.wait_for_function(LANDED)
         assert not page.evaluate(MODAL_OPEN)
         # One element named `deep`: the index's copy is prefixed.
         assert page.evaluate("() => document.querySelectorAll('[id=\"deep\"]').length") == 1
@@ -194,6 +199,14 @@ def test_the_modal_speaks_the_pages_language(browser, built, site, mode):
         status = page.text_content(".search-status").strip()
         assert status.startswith("Sonuç: " if mode == "site" else "Bu sayfada: "), status
         assert page.text_content(".search-close").strip() == "", "the close control is a cross, not a word"
+        # getComputedStyle cannot reach that pseudo-element, so the parsed
+        # sheet is asked instead: the rule is there and Chrome kept it.
+        native = page.evaluate(
+            """() => [...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r =>
+                (r.selectorText || '').includes('.search-input::-webkit-search-cancel-button')
+                && r.style.appearance === 'none'); } catch (e) { return false; } })"""
+        )
+        assert native, "the browser's clear cross is drawn beside the close cross"
     finally:
         context.close()
 
@@ -232,20 +245,57 @@ def test_an_in_page_hit_closes_the_modal_and_lands_on_the_section(browser, built
         assert page.text_content(".search-status").startswith("On this page: 1")
         link = page.locator(".search-results a").first
         assert link.get_attribute("href") == "#deep"
+        # The excerpt is the section's words: its heading is the title
+        # above it, and the heading's `#` permalink is no word at all.
+        excerpt = page.text_content(".search-result-excerpt").strip()
+        assert excerpt.startswith("The word zephyrine"), excerpt
         link.click()
-        page.wait_for_function(
-            "() => { const r = document.getElementById('deep').getBoundingClientRect();"
-            " return r.top >= 0 && r.top < innerHeight / 2; }"
-        )
+        page.wait_for_function(LANDED)
         assert not page.evaluate(MODAL_OPEN)
-        assert page.evaluate("() => location.hash") == "#deep"
-        # Twice: a hash already equal to the target scrolls nowhere by itself.
-        page.evaluate("() => scrollTo(0, 0)")
+        # The page scrolls smoothly and the scroll-spy names the section
+        # under the line as it passes, so the hash is read once it settles.
+        page.wait_for_function("() => location.hash === '#deep'")
+        # A hash already equal to the target scrolls nowhere by itself.
+        page.evaluate("() => scrollTo({top: 0, behavior: 'instant'})")
+        page.evaluate("() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))")
+        page.evaluate("() => history.replaceState(null, '', '#deep')")
+        assert page.evaluate(
+            "() => document.getElementById('deep').getBoundingClientRect().top > innerHeight"
+        )
         _search(page, "zephyrine")
         page.locator(".search-results a").first.click()
-        page.wait_for_function(
-            "() => { const r = document.getElementById('deep').getBoundingClientRect();"
-            " return r.top >= 0 && r.top < innerHeight / 2; }"
-        )
+        page.wait_for_function(LANDED)
+    finally:
+        context.close()
+
+
+def test_the_arrow_keys_walk_the_results_and_enter_follows_the_first(browser, built, site):
+    """The results were reachable by Tab alone; the Contents filter
+    already answers Up and Down, so the two search surfaces disagreed."""
+    context, page = _open(browser, _url("site", built, site, "guide"))
+    try:
+        _search(page, "marshwort")
+        page.wait_for_selector(".search-more button")
+        focused = "() => { const a = document.activeElement; return a.getAttribute('href') || a.className; }"
+        links = page.eval_on_selector_all(".search-results a", "els => els.map(a => a.getAttribute('href'))")
+        page.keyboard.press("ArrowDown")
+        assert page.evaluate(focused) == links[0]
+        page.keyboard.press("ArrowDown")
+        assert page.evaluate(focused) == links[1]
+        page.keyboard.press("ArrowUp")
+        page.keyboard.press("ArrowUp")
+        assert page.evaluate(focused) == "search-input"
+        for _ in range(len(links) + 3):
+            page.keyboard.press("ArrowDown")
+        assert page.evaluate("() => document.activeElement.closest('.search-more') !== null")
+        assert not page.evaluate("() => document.activeElement.closest('.search-modal') === null")
+    finally:
+        context.close()
+    context, page = _open(browser, _url("standalone", built, site, "guide"))
+    try:
+        _search(page, "zephyrine")
+        page.keyboard.press("Enter")
+        page.wait_for_function(LANDED)
+        assert not page.evaluate(MODAL_OPEN)
     finally:
         context.close()

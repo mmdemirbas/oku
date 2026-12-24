@@ -19998,12 +19998,42 @@ var __okuSearch = (function () {
       hide(false);
       while (window.__okuLightbox && __okuLightbox.depth()) __okuLightbox.close();
       var href = a.getAttribute('href') || '';
-      if (href.charAt(0) !== '#') return;  // another page: the browser, or the SPA router, takes it
+      // A site hit on the page already open is an in-page hit too. Left
+      // to the SPA router it is a pushState, which never sets :target,
+      // so the heading skipped its scroll margin and landed under the
+      // chrome buttons at 18px.
+      if (href.charAt(0) !== '#') {
+        var url;
+        try { url = new URL(href, window.location.href); } catch (err) { return; }
+        if (!url.hash || url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+        href = url.hash;
+      }
       e.preventDefault();
       var decode = function (s) { try { return decodeURIComponent(s); } catch (err) { return s; } };
       var id = decode(href.slice(1));
       if (decode(window.location.hash.slice(1)) === id) __okuScrollToAnchor(id);
       else window.location.hash = href;
+    });
+
+    // Up and Down walk the results and the "Show more" row, as they walk
+    // the Contents filter's links; Up from the first goes back to the
+    // box. Enter in the box follows the first result. Before this the
+    // results were reachable by Tab alone.
+    modal.addEventListener('keydown', function (e) {
+      if (!modal.classList.contains('open')) return;
+      var stops = Array.prototype.slice.call(resultsEl.querySelectorAll('a[href], .search-more button'));
+      var at = stops.indexOf(document.activeElement);
+      if (e.key === 'Enter' && document.activeElement === input) {
+        if (!stops.length || !stops[0].matches('a[href]')) return;
+        e.preventDefault();
+        stops[0].click();
+      } else if (e.key === 'ArrowDown' && stops.length && (at >= 0 || document.activeElement === input)) {
+        e.preventDefault();
+        stops[Math.min(at + 1, stops.length - 1)].focus();
+      } else if (e.key === 'ArrowUp' && at >= 0) {
+        e.preventDefault();
+        if (at === 0) input.focus(); else stops[at - 1].focus();
+      }
     });
 
     // Focus trap — keep Tab / Shift-Tab inside the panel while the modal
@@ -20071,7 +20101,16 @@ var __okuSearch = (function () {
             }
             return parts.join(' ');
           })()
-        : (sec.textContent || '');
+        : (function () {
+            // The section without its own heading: the title is shown
+            // above the excerpt already, and the heading also carries
+            // buildTOC's `#` permalink, so the excerpt read
+            // "Deep sectionDeep section#The word…".
+            var copy = sec.cloneNode(true);
+            var own = copy.querySelector(':scope > h2, :scope > h3');
+            if (own) own.remove();
+            return copy.textContent || '';
+          })();
       var body = scopeEl.replace(/\s+/g, ' ').trim();
       var pos = __okuFuzzy.fold(body).indexOf(q);
       var headingMatch = __okuFuzzy.fold(headingText).indexOf(q) >= 0;

@@ -2361,8 +2361,12 @@ looked up on every open. It sits above every overlay (1200), takes
 Escape in the capture phase so one press closes only the search, and a
 chosen result closes the modal and any overlay under it; an in-page
 `#id` hit is navigated by hand, because the browser scrolls nowhere when
-the hash is already that id. Held by `browser/test_site_search.py` in
-both delivery modes, at 1440 and 390.
+the hash is already that id. A site hit on the page already open takes
+that path too: as a pushState it never set `:target`, skipped the 80px
+scroll margin and landed under the chrome buttons at 18px. Up and Down
+walk the results as they walk the Contents filter; Enter follows the
+first. Held by `browser/test_site_search.py` in both delivery modes, at
+1440 and 390.
 
 **A control moved into a popover is not in its toolbar any more.**
 `setView` updated the buttons with `ctrl.querySelectorAll` at click
