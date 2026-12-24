@@ -1132,7 +1132,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 @media (max-width: 600px) {
   .okt-top-veil {
     height: 64px;
-    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
     -webkit-backdrop-filter: blur(10px) saturate(130%);
     backdrop-filter: blur(10px) saturate(130%);
     box-shadow: 0 1px 0 var(--hairline);
@@ -2551,7 +2551,7 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
 header.cover {
   position: relative;
   margin: 0 0 40px 0;
-  padding: 6px 0 26px 0;
+  padding: 6px 0 14px 0;
 }
 header.cover::before {
   content: "";
@@ -3357,18 +3357,36 @@ code:not(pre code) {
    row, so between the viewport's top and the header the rows already
    scrolled past stayed visible beside the capsule ("Plan done 1d"
    above the column labels), and the header read as floating
-   mid-table. A solid shadow in the page colour, offset up by half the
-   park height and spread by the same half, covers exactly [0, top]
-   over the table's own columns: a box-shadow is not clipped by its
-   own element's overflow, which the ghost needs, and the clip-path
-   keeps the spread from overhanging the table's sides. */
+   mid-table. The mask covers exactly [0, top] over the table's own
+   columns, in the page colour, in two spellings because there are two
+   mechanisms. The ghost (a wide table) draws a solid shadow offset up
+   by half the park height and spread by the same half: a box-shadow is
+   not clipped by its own element's overflow, which the ghost needs. A
+   table that fits sticks its real cells, and in the collapsed-border
+   model `box-shadow` has no effect on a table cell (CSS Backgrounds 3,
+   7.1), and a per-cell outline left a seam at every sub-pixel column
+   edge, so the scroller (which a fitting table has given up as a
+   scroll container) carries one sticky block at the viewport's top,
+   the park height tall, cancelled out of the layout by an equal
+   negative margin. It exists only while the header is pinned. */
 .okt-table-ghost[data-stuck="1"],
-.okt-table-wrap[data-stuck="1"] .okt-table-scroll[data-fit="1"] > table > thead th {
+.okt-table-wrap[data-stuck="1"] > .okt-table-scroll[data-fit="1"] {
   --okt-mask: calc(var(--okt-sticky-top, var(--okt-rail-h)) / var(--oku-text-scale, 1) / 2);
-  clip-path: inset(calc(var(--okt-mask) * -2) -1px -14px -1px);
 }
 .okt-table-ghost[data-stuck="1"] {
   box-shadow: 0 calc(var(--okt-mask) * -1) 0 var(--okt-mask) var(--bg);
+  clip-path: inset(calc(var(--okt-mask) * -2) -1px -14px -1px);
+}
+.okt-table-wrap[data-stuck="1"] > .okt-table-scroll[data-fit="1"]::before {
+  content: '';
+  display: block;
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  height: calc(var(--okt-mask) * 2);
+  margin-bottom: calc(var(--okt-mask) * -2);
+  background: var(--bg);
+  pointer-events: none;
 }
 .okt-table-ghost[hidden],
 .okt-table-wrap[data-view]:not([data-view="table"]) > .okt-table-ghost,
@@ -4068,7 +4086,7 @@ pre[class*="language-"] {
   margin-bottom: 10px; display: inline-block;
 }
 .tldr h2 { margin: 0 0 16px 0; border: none; padding-top: 0; font-size: var(--fs-h3); }
-.tldr .one-line { font-size: var(--fs-read); line-height: 1.55; font-weight: 500; color: var(--primary); margin: 0 0 16px 0; }
+.tldr .one-line { font-size: var(--fs-read); line-height: 1.55; font-weight: 450; color: var(--primary); margin: 0 0 16px 0; }
 .tldr ul { margin-bottom: 0; }
 
 /* ============ Callouts ============ */
@@ -4697,10 +4715,6 @@ table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: var(-
 :is(table thead, .okt-table-ghost) th { background: var(--table-head); }
 .okt-table-wrap[data-stuck="1"] :is(table thead, .okt-table-ghost) th {
   box-shadow: 0 6px 10px -8px var(--shadow-strong), 0 1px 0 var(--border);
-}
-.okt-table-wrap[data-stuck="1"] .okt-table-scroll[data-fit="1"] > table > thead th {
-  box-shadow: 0 6px 10px -8px var(--shadow-strong), 0 1px 0 var(--border),
-              0 calc(var(--okt-mask) * -1) 0 var(--okt-mask) var(--bg);
 }
 /* Sticky column headers — only on top-level <thead> rows. Scoped this
    way so row-headers in the list-card view (<th scope="row">) don't
@@ -5337,6 +5351,21 @@ a.compare-card-link:hover {
   opacity: .82;
 }
 .compare-card:hover .okt-compare-preview { opacity: 1; }
+/* In a card the picture is the content, so it takes the card. At a
+   fixed 104px it filled about a quarter of a 220px card and left the
+   rest empty under it. The clone's fit scale reads the box's height,
+   so a taller box draws a bigger picture, both ways inside it. */
+.compare-card.compare-card-link .okt-compare-preview {
+  height: 100%;
+  min-height: 104px;
+  margin: 6px 0 0;
+}
+/* A neutral card's hollow circle carries no verdict, and beside a
+   picture it read as an unchecked radio button. A card with a verdict
+   (good, bad, warn, accent) keeps its glyph. */
+.compare-grid[data-oku-preview] .compare-card:not(.good, .success, .in, .bad, .danger, .warn, .caution, .accent) .compare-card-icon {
+  display: none;
+}
 /* The inert <oku-chart> shell exists only so the chart's own rules match
    (see __okuBuildComparePreview). It is given a real box rather than
    `display: contents`: contents produces no box at all, so anything that

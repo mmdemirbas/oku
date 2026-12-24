@@ -264,10 +264,13 @@ def test_a_phone_has_a_strip_behind_its_corner_row(site, browser) -> None:
 
 def test_a_pinned_header_masks_the_rows_above_it(desk) -> None:
     """Rows already scrolled past showed between the viewport's top and a
-    header parked under the corner row. The mask is a solid shadow in the
-    page colour, and it has to reach from the header to the top edge."""
+    header parked under the corner row. The mask is drawn in the page
+    colour and has to reach from the header to the top edge: a shadow on
+    the ghost, a sticky block on the scroller of a table that fits (a
+    cell's box-shadow does nothing under border-collapse)."""
     desk.evaluate(
-        """() => { const t = document.querySelector('#steps').parentElement.querySelector('table');
+        """() => { document.documentElement.style.scrollBehavior = 'auto';
+        const t = document.querySelector('#steps').parentElement.querySelector('table');
         window.scrollTo(0, t.getBoundingClientRect().top + scrollY + 400); }"""
     )
     got = measured(
@@ -275,15 +278,18 @@ def test_a_pinned_header_masks_the_rows_above_it(desk) -> None:
         """() => { const wrap = document.querySelector('#steps').parentElement.querySelector('.okt-table-wrap');
         if (wrap.getAttribute('data-stuck') !== '1') return { stuck: false };
         const ghost = wrap.querySelector('.okt-table-ghost[data-stuck="1"]');
-        const el = ghost || wrap.querySelector('thead th');
-        const s = getComputedStyle(el);
-        const half = parseFloat(s.getPropertyValue('--okt-mask'));
+        const th = wrap.querySelector('thead th');
         const bg = getComputedStyle(document.body).backgroundColor;
-        return { stuck: true, top: el.getBoundingClientRect().top, reach: 2 * half,
-                 shadow: s.boxShadow, bg, clip: s.clipPath }; }""",
+        if (ghost) {
+          const s = getComputedStyle(ghost);
+          return { stuck: true, ghost: true, top: ghost.getBoundingClientRect().top,
+                   reach: 2 * parseFloat(s.getPropertyValue('--okt-mask')), paint: s.boxShadow, bg };
+        }
+        const m = getComputedStyle(wrap.querySelector('.okt-table-scroll'), '::before');
+        return { stuck: true, ghost: false, top: th.getBoundingClientRect().top,
+                 reach: parseFloat(m.height), paint: m.backgroundColor + ' ' + m.position, bg }; }""",
     )
     desk.evaluate("() => window.scrollTo(0, 0)")
     assert got["stuck"], got
     assert abs(got["reach"] - got["top"]) <= 1.5, f"the mask does not reach the top edge: {got}"
-    assert got["bg"] in got["shadow"], got
-    assert got["clip"] != "none", got
+    assert got["bg"] in got["paint"], got
