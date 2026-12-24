@@ -145,8 +145,13 @@
   --fs-h2: 26px;
   --fs-h1: 44px;
   /* Three elevations, and only overlays use them: in-flow content is
-     separated by space and one surface step, never by a shadow. */
-  --shadow-1: 0 1px 2px var(--shadow-soft);
+     separated by space and one surface step, never by a shadow. A
+     card's hover may raise it to --shadow-2; at rest it sits at
+     --shadow-0, which paints nothing and has the same two layers as
+     every other step, because box-shadow interpolates layer for layer
+     and a missing layer snaps on instead of growing. */
+  --shadow-0: 0 0 0 0 transparent, 0 0 0 0 transparent;
+  --shadow-1: 0 0 0 0 transparent, 0 1px 2px var(--shadow-soft);
   --shadow-2: 0 1px 2px var(--shadow-soft), 0 8px 20px -8px var(--shadow-strong);
   --shadow-3: 0 2px 6px var(--shadow-soft), 0 22px 48px -14px var(--shadow-strong);
   /* One curve, three durations. The reduced-motion block below takes
@@ -2011,7 +2016,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  box-shadow: var(--shadow-strong);
+  box-shadow: var(--shadow-2);
 }
 .okt-mdview-editor-menu[hidden] { display: none; }
 .okt-mdview-editor-item {
@@ -3462,7 +3467,7 @@ code:not(pre code) {
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   padding: 14px 16px;
-  box-shadow: var(--shadow-2);
+  box-shadow: var(--shadow-0);
 }
 /* ============ The raise: light moves, content does not ============ *
  * Every card kind used to answer the pointer with
@@ -3497,14 +3502,14 @@ a.okt-card,
   text-decoration: none;
   color: inherit;
   display: block;
-  box-shadow: var(--okt-ring-off), var(--shadow-2);
+  box-shadow: var(--okt-ring-off), var(--shadow-0);
   transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 a.okt-card:hover,
 .okt-card[onclick]:hover,
 .okt-card[role="button"]:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), var(--shadow-3);
+  box-shadow: var(--okt-ring-on), var(--shadow-2);
 }
 a.okt-card:focus-visible,
 .okt-card[tabindex]:focus-visible {
@@ -3553,7 +3558,7 @@ a.okt-card:focus-visible,
   border: 1px solid var(--line-strong);
   border-radius: var(--r-md);
   overflow: hidden;
-  box-shadow: var(--shadow-2);
+  box-shadow: none;
 }
 
 /* ====== Board (kanban) view ====== *
@@ -3615,7 +3620,7 @@ a.okt-card:focus-visible,
   padding: 10px 12px;
   text-decoration: none;
   color: inherit;
-  box-shadow: var(--okt-ring-off), var(--shadow-1);
+  box-shadow: var(--okt-ring-off), var(--shadow-0);
   transition: box-shadow var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease);
 }
 .okt-board-card:hover {
@@ -4574,12 +4579,12 @@ figure.okt-figure figcaption {
   border-radius: var(--r-md);
   padding: 16px 18px;
   background: var(--surface);
-  box-shadow: var(--okt-ring-off), 0 0 0 var(--shadow-strong);
+  box-shadow: var(--okt-ring-off), var(--shadow-0);
   transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .step-card:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), var(--shadow-3);
+  box-shadow: var(--okt-ring-on), var(--shadow-2);
 }
 .step-card .step-num {
   display: flex;
@@ -4948,12 +4953,12 @@ table tbody tr[tabindex] {
 .kpi {
   text-align: center; padding: 22px 14px;
   background: var(--surface); border-radius: var(--r-md); border: 1px solid var(--border);
-  box-shadow: var(--okt-ring-off), 0 0 0 var(--shadow-strong);
+  box-shadow: var(--okt-ring-off), var(--shadow-0);
   transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .kpi:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), var(--shadow-3);
+  box-shadow: var(--okt-ring-on), var(--shadow-2);
 }
 .kpi .num {
   font-size: var(--fs-h2); font-weight: 800; color: var(--accent);
@@ -5077,12 +5082,12 @@ ol.okt-timeline::before {
 .compare-card {
   padding: 22px; border-radius: var(--r-md);
   border: 1px solid var(--border); background: var(--surface);
-  box-shadow: var(--okt-ring-off), 0 0 0 var(--shadow-strong);
+  box-shadow: var(--okt-ring-off), var(--shadow-0);
   transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .compare-card:hover {
   border-color: var(--accent);
-  box-shadow: var(--okt-ring-on), var(--shadow-3);
+  box-shadow: var(--okt-ring-on), var(--shadow-2);
 }
 /* Clickable variant — whole card is an <a>. Strip default link
    styling so the card reads as a tile, not as a link-coloured
@@ -5391,7 +5396,7 @@ details.card {
   background: var(--surface); border: 1px solid var(--border);
   border-radius: var(--r-md); border-left: 4px solid var(--accent);
 }
-details.card[open] { box-shadow: var(--shadow-2); }
+details.card[open] { box-shadow: none; }
 details.card summary { cursor: pointer; font-weight: 600; list-style: none; position: relative; padding-right: 28px; color: var(--text); }
 details.card summary::after { content: "▾"; position: absolute; right: 4px; top: 2px; color: var(--text-faint); transition: transform var(--dur-2) var(--ease); }
 details.card[open] summary::after { transform: rotate(180deg); }
@@ -8262,7 +8267,7 @@ oku-snippet .okt-snippet-preview {
   border: 1px solid var(--border);
   border-radius: var(--r-md);
   background: var(--surface);
-  box-shadow: var(--shadow-1);
+  box-shadow: none;
   overflow: hidden;
   overflow: clip;
 }
