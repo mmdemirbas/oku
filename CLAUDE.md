@@ -517,15 +517,18 @@ translated page that reuses the original's headings needs nothing.
 
 **No auto-redirect on load.** A reader who opens a URL gets the page at
 that URL; sending them elsewhere breaks the back button and makes a
-shared link mean different things to different people. `oku-lang` stores
-the choice and nothing reads it back yet — the tree still lists base
-pages under base titles. That is the honest state, not a missing step.
+shared link mean different things to different people. Nothing stores
+the choice: the switch is a link to the other variant, and the tree
+still lists base pages under base titles. That is the honest state, not
+a missing step.
 
 Derived values follow the page's language where they are words:
 `read_time` is `~17 dakikalık okuma` on a `.tr` page. A declared
 language with no phrase of its own falls back to English rather than
-guessing. The kit's own chrome (search, viewer, Contents) is still
-English on every page — localizing it is separate work.
+guessing. The kit's own chrome follows the page's language through
+the string table, `kit/i18n/<code>.json` (see the rules on the localize
+walk and on words built on demand below); a declared language with no
+table keeps the English chrome.
 
 **The chrome buttons quiet down when nothing is reaching for them.**
 The fixed 44px boxes float over the top of the reading column at every
