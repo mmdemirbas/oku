@@ -1115,6 +1115,24 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   background: linear-gradient(var(--bg) 30%, transparent);
   pointer-events: none; z-index: 190;
 }
+/* On a phone the corner row spans the whole width — Contents button,
+   capsule, cluster — and the gaps between them are a few pixels each,
+   so a 24px fade left the line scrolling under the row readable
+   between and behind the buttons: a bullet's text beside the capsule,
+   half a word under a button. There the veil is a strip behind the
+   whole row: the page colour, blurred, one hairline below. 64px is
+   the buttons' bottom (16 + 44) plus the 4px chromeFloor() leaves
+   above a parked table header, so a sticky header still parks below
+   the strip, not under it. */
+@media (max-width: 600px) {
+  .okt-top-veil {
+    height: 64px;
+    background: color-mix(in srgb, var(--bg) 88%, transparent);
+    -webkit-backdrop-filter: blur(10px) saturate(130%);
+    backdrop-filter: blur(10px) saturate(130%);
+    box-shadow: 0 1px 0 var(--hairline);
+  }
+}
 /* A landmark is a button with a constant-width box and no visuals of
    its own. Everything visible is the ::before, so the target can be
    comfortably large while the mark stays a hairline.
@@ -3330,6 +3348,23 @@ code:not(pre code) {
 }
 .okt-table-ghost::-webkit-scrollbar { display: none; }
 .okt-table-ghost[data-stuck="1"] { visibility: visible; pointer-events: auto; }
+/* A pinned header masks the band above it. It parks under the corner
+   row, so between the viewport's top and the header the rows already
+   scrolled past stayed visible beside the capsule ("Plan done 1d"
+   above the column labels), and the header read as floating
+   mid-table. A solid shadow in the page colour, offset up by half the
+   park height and spread by the same half, covers exactly [0, top]
+   over the table's own columns: a box-shadow is not clipped by its
+   own element's overflow, which the ghost needs, and the clip-path
+   keeps the spread from overhanging the table's sides. */
+.okt-table-ghost[data-stuck="1"],
+.okt-table-wrap[data-stuck="1"] .okt-table-scroll[data-fit="1"] > table > thead th {
+  --okt-mask: calc(var(--okt-sticky-top, var(--okt-rail-h)) / var(--oku-text-scale, 1) / 2);
+  clip-path: inset(calc(var(--okt-mask) * -2) -1px -14px -1px);
+}
+.okt-table-ghost[data-stuck="1"] {
+  box-shadow: 0 calc(var(--okt-mask) * -1) 0 var(--okt-mask) var(--bg);
+}
 .okt-table-ghost[hidden],
 .okt-table-wrap[data-view]:not([data-view="table"]) > .okt-table-ghost,
 .okt-lightbox-content > .okt-table-wrap > .okt-table-ghost { display: none; }
@@ -4657,6 +4692,10 @@ table { width: 100%; border-collapse: collapse; margin: 18px 0; font-size: var(-
 :is(table thead, .okt-table-ghost) th { background: var(--table-head); }
 .okt-table-wrap[data-stuck="1"] :is(table thead, .okt-table-ghost) th {
   box-shadow: 0 6px 10px -8px var(--shadow-strong), 0 1px 0 var(--border);
+}
+.okt-table-wrap[data-stuck="1"] .okt-table-scroll[data-fit="1"] > table > thead th {
+  box-shadow: 0 6px 10px -8px var(--shadow-strong), 0 1px 0 var(--border),
+              0 calc(var(--okt-mask) * -1) 0 var(--okt-mask) var(--bg);
 }
 /* Sticky column headers — only on top-level <thead> rows. Scoped this
    way so row-headers in the list-card view (<th scope="row">) don't
