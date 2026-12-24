@@ -1257,7 +1257,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   white-space: normal;
   color: var(--text);
   opacity: 0; pointer-events: none;
-  transition: opacity 0.14s var(--ease);
+  transition: opacity var(--dur-1) var(--ease);
 }
 .okt-rail-tip .okt-rail-tip-line {
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
@@ -8184,7 +8184,7 @@ oku-snippet .okt-snippet-preview {
   outline-offset: -2px;
 }
 .search-sub-title {
-  font-size: 14px;
+  font-size: var(--fs-ui);
   font-weight: 600;
   color: var(--text);
   margin-bottom: 2px;
@@ -8193,11 +8193,11 @@ oku-snippet .okt-snippet-preview {
 .search-more button {
   width: 100%;
   min-height: 36px;
-  font: 600 13px var(--font-ui, 'Inter', sans-serif);
+  font: 600 var(--fs-sm) var(--font-ui);
   color: var(--accent-strong);
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--r-sm);
   cursor: pointer;
 }
 .search-more button:hover { background: var(--accent-soft); }
