@@ -151,6 +151,14 @@
   --shadow-3: 0 2px 6px var(--shadow-soft), 0 22px 48px -14px var(--shadow-strong);
   /* One curve, three durations. The reduced-motion block below takes
      every duration to zero, so nothing needs its own opt-out. */
+  /* Neutral state fills: hover and selected are a step of the text
+     colour over whatever is behind, so they read the same on the page,
+     on a card and in a drawer, in both themes. A selection used to be
+     --accent-soft, a mint or lavender fill that spent the accent on
+     every hovered row. The accent marks a state with a 2px edge. */
+  --fill-hover: color-mix(in srgb, var(--text) 5%, transparent);
+  --fill-selected: color-mix(in srgb, var(--text) 8%, transparent);
+  --hairline: color-mix(in srgb, var(--text) 9%, transparent);
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --dur-1: 120ms;
   --dur-2: 180ms;
@@ -581,16 +589,20 @@ nav.toc, page-toc {
   border-radius: var(--r-md);
   background: var(--ctrl-bg);
   color: var(--text);
-  border: 1px solid var(--border);
+  /* One edge, not two: a hairline ring and a contact shadow. A border
+     plus an 18px drop shadow on a small square tile was the 2014
+     "floating button". The border stays transparent so the box keeps
+     its size. */
+  border: 1px solid transparent;
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; padding: 0; font: inherit;
-  box-shadow: 0 0 0 1px var(--shadow-soft), var(--shadow-2);
+  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1);
   -webkit-backdrop-filter: blur(12px) saturate(140%);
   backdrop-filter: blur(12px) saturate(140%);
   isolation: isolate;
   transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
 }
-.ctrl-btn:hover { background: var(--ctrl-bg-hover); border-color: var(--line-strong); }
+.ctrl-btn:hover { background: var(--ctrl-bg-hover); }
 /* Pinch-zoom stability: each fixed-position chrome button follows the
    visual viewport via CSS variables that chrome.js syncs. */
 .ctrl-btn { transform: translate(var(--vv-left, 0), var(--vv-top, 0)); }
@@ -855,12 +867,15 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
    others are one click away. This is the half the corner could not do —
    an icon-only cycler has to be hovered to be read and announces its
    stops in a tooltip nobody opens. */
+/* A segmented control selects with a raised chip on a neutral track,
+   not with a tinted cell. */
 .okt-menu-seg {
   display: flex;
-  border: 1px solid var(--border);
+  gap: 2px;
+  padding: 2px;
   border-radius: var(--r-sm);
   overflow: hidden;
-  background: var(--surface);
+  background: var(--fill-selected);
 }
 .okt-menu-seg button {
   display: inline-flex; align-items: center; gap: 5px;
@@ -870,11 +885,12 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   white-space: nowrap;
   transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
-.okt-menu-seg button + button { border-left: 1px solid var(--border); }
-.okt-menu-seg button:hover { background: var(--ctrl-bg-hover); color: var(--text); }
+.okt-menu-seg button { border-radius: var(--r-xs); }
+.okt-menu-seg button:hover { background: var(--fill-hover); color: var(--text); }
 .okt-menu-seg button[aria-pressed="true"] {
-  background: var(--accent-soft, var(--surface-2));
-  color: var(--accent);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1);
 }
 .okt-menu-seg-code button {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -2720,13 +2736,15 @@ a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
   outline-offset: 2px;
   border-radius: var(--r-xs);
 }
+/* Inline code is a quiet fill in the text's own colour. It was a
+   bordered pill in the accent: three signals on each of 227 spans on
+   reference.md, which spotted every bullet-heavy paragraph. */
 code:not(pre code) {
-  background: var(--surface-2);
-  border: 1px solid var(--border-soft);
+  background: var(--fill-selected);
   border-radius: var(--r-xs);
-  padding: 1px 6px;
-  font-size: 0.88em;
-  color: var(--accent-strong);
+  padding: 0.1em 0.35em;
+  font-size: 0.875em;
+  color: inherit;
 }
 
 /* ============ Wide tables — scroll wrap + view selector + expand ============ *
@@ -4063,8 +4081,13 @@ pre[class*="language-"] {
 .callout.success::before,
 .callout.tip::before     { background-color: var(--success); }
 .callout.neutral::before { background-color: var(--text-soft); }
+/* A note or an info box is neutral: the rule and the glyph in the
+   quiet ink, the colour kept for the types that ask the reader to act
+   (tip, warning, danger) and for `important`, which is the accent.
+   With every note in the accent, a page full of notes spread the
+   accent across a third of its left edge. */
 .callout.info::before,
-.callout.note::before    { background-color: var(--accent-strong); }
+.callout.note::before    { background-color: var(--text-soft); }
 /* Note: schema accepts "warn"; ".warning" kept as alias for legacy HTML. */
 .callout.warn,
 .callout.warning,
@@ -4074,7 +4097,9 @@ pre[class*="language-"] {
 .callout.tip     { border-left-color: var(--success); }
 .callout.neutral { border-left-color: var(--line-strong); }
 .callout.note,
-.callout.info    { border-left-color: var(--accent); }
+.callout.info    { border-left-color: var(--line-strong); }
+.callout.note .callout-title,
+.callout.info .callout-title { color: var(--text); }
 .callout .callout-title { margin: 0 0 8px 0; text-transform: none; letter-spacing: 0; font-size: var(--fs-ui); color: var(--accent-strong); }
 .callout.warn .callout-title,
 .callout.warning .callout-title,
@@ -5866,10 +5891,13 @@ page-nav .page-nav-scroll {
    its own 76px top margin. */
 page-nav .page-nav-panel {
   margin: 14px 14px 12px 14px;
-  padding: 14px 14px;
-  background: var(--surface-2);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
+  padding: 4px 0 12px;
+  /* No inset box: the drawer is the surface, and one hairline below
+     the tree is what separates it from the contents. */
+  background: none;
+  border: 0;
+  border-bottom: 1px solid var(--hairline);
+  border-radius: 0;
   min-width: 0;
   transition: opacity var(--dur-2) var(--ease), margin var(--dur-3) var(--ease), padding var(--dur-3) var(--ease), background var(--dur-3) var(--ease), border-color var(--dur-3) var(--ease);
 }
@@ -5997,15 +6025,17 @@ page-nav .page-nav-item > a {
    nudge this used to carry slid the label out from under the pointer
    on every item the reader passed over. See "The raise" above. */
 page-nav .page-nav-item > a:hover {
-  background: var(--surface-2);
-  color: var(--accent);
-  border-left-color: var(--accent-soft);
+  background: var(--fill-hover);
+  color: var(--text);
 }
+/* The page being read: text colour, 600, a neutral fill and the 2px
+   accent edge. It was mint fill + accent text + bar + bold, four
+   signals for one state. */
 page-nav .page-nav-item.active > a {
-  color: var(--accent);
+  color: var(--text);
   font-weight: 600;
   border-left-color: var(--accent);
-  background: var(--accent-soft);
+  background: var(--fill-selected);
 }
 page-nav .page-nav-folder {
   padding: 4px 8px;
@@ -6282,7 +6312,7 @@ page-nav .page-nav-file {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-page-nav .page-nav-item.active > a .page-nav-file { color: var(--accent); opacity: 0.8; }
+page-nav .page-nav-item.active > a .page-nav-file { color: var(--text-soft); }
 
 /* Filtering: what does not match goes, what holds a match stays as its
    context (dimmed in the tree, so the hit is what the eye lands on), and
@@ -8116,28 +8146,28 @@ oku-snippet .okt-snippet-preview {
  * --------------------------------------------------------------- */
 .example-pair {
   display: grid;
-  /* Output-dominant 2:3. The rendered block is the thing the reader
-     came to see; the JSON beside it is reference. A 50/50 split let the
-     source out-shout its own result (worst on the charts page, where a
-     chart should lead and its payload should footnote). */
-  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  gap: 12px;
-  /* Each column lays out from the top — the rendered block keeps
-     its natural height instead of stretching to match the source
-     column. Was stretch; the visual side ended up edge-anchored
-     (bars / kpi tiles spread far apart vertically). */
+  /* One column: the rendered output first, its source under it, both
+     at the full measure. Side by side at 2:3 the source column was
+     about 290px of a 900px column, so a one-line JSON payload wrapped
+     on nearly every line with line numbers beside the continuations,
+     and a tall output left a block of nothing under a short source.
+     Output first is what kept it "output-dominant" — the rendered
+     block is what the reader came to see, and it now leads. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
   align-items: start;
-  margin: 18px 0 26px 0;
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-md);
-  padding: 12px;
-  background: var(--surface);
-  box-shadow: var(--shadow-1);
+  /* No frame. The pair was a bordered, shadowed card holding a code
+     card and an output card, which for a table held a third card: four
+     nested frames. A hairline above says where the example starts;
+     the source block's own fill says where it ends. */
+  margin: 22px 0 30px 0;
+  padding: 14px 0 0;
+  border-top: 1px solid var(--hairline);
 }
 .example-pair .example-title {
   grid-column: 1 / -1;
   font: 600 var(--fs-sm) var(--font-ui);
-  color: var(--accent-strong);
+  color: var(--text);
 }
 .example-pair .example-code,
 .example-pair .example-output {
@@ -8167,9 +8197,7 @@ oku-snippet .okt-snippet-preview {
   margin-top: 0 !important;
   margin-bottom: 0 !important;
 }
-@media (max-width: 900px) {
-  .example-pair { grid-template-columns: minmax(0, 1fr); }
-}
+
 
 /* ============ Copy region ============
  * A block the reader is meant to take away, optionally paired with the

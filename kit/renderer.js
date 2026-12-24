@@ -2764,8 +2764,10 @@
         const outputEl = this._renderTyped(block.output);
         if (outputEl) outputCol.appendChild(outputEl);
       }
-      wrap.appendChild(codeCol);
+      // Output first: the pair is one column, and the rendered block is
+      // what the reader came to see, so it leads and its source follows.
       wrap.appendChild(outputCol);
+      wrap.appendChild(codeCol);
       return wrap;
     }
 

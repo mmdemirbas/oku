@@ -373,10 +373,12 @@ def test_chart_axis_ticks_are_nice_numbers(page, site_url):
     assert round(mant, 6) in (1.0, 2.0, 2.5, 5.0), f"tick step not nice: {steps[0]}"
 
 
-def test_example_output_outweighs_code(page, site_url):
-    """In a CODE/OUTPUT demo pair the rendered output is the point; it
-    must be the wider column (was a 50/50 split that let source out-shout
-    its own result)."""
+def test_example_output_leads_and_the_source_has_the_measure(page, site_url):
+    """In a CODE/OUTPUT demo pair the rendered output is the point, so it
+    comes first; and the source gets the full measure. Side by side at
+    2:3 the source column was ~290px at desktop, so a JSON payload wrapped
+    on nearly every line. The pair is one column now: output above,
+    source below, both the pair's full width."""
     page.set_viewport_size(DESKTOP)
     _goto(page, f"{site_url}/docs/reference.html")
     page.wait_for_selector(".example-pair .example-output")
@@ -387,14 +389,18 @@ def test_example_output_outweighs_code(page, site_url):
                 const o = p.querySelector('.example-output');
                 if (!c || !o) continue;
                 const cb = c.getBoundingClientRect(), ob = o.getBoundingClientRect();
-                if (cb.width > 0 && ob.width > 0) return {code: cb.width, output: ob.width};
+                const pb = p.getBoundingClientRect();
+                if (cb.width > 0 && ob.width > 0)
+                    return {code: cb.width, output: ob.width, pair: pb.width,
+                            outputBottom: ob.bottom, codeTop: cb.top};
             }
             return null;
         }"""
     )
-    assert boxes is not None, "no two-column example-pair found at desktop width"
-    # 2fr:3fr → output ≈ 1.5× code. Pin the dominance with margin.
-    assert boxes["output"] >= boxes["code"] * 1.3, f"output column must dominate code: {boxes}"
+    assert boxes is not None, "no example-pair found at desktop width"
+    assert boxes["outputBottom"] <= boxes["codeTop"] + 1, f"output must come before its source: {boxes}"
+    assert boxes["code"] >= boxes["pair"] - 1, f"the source must have the full measure: {boxes}"
+    assert boxes["output"] >= boxes["pair"] - 1, f"the output must have the full measure: {boxes}"
 
 
 def test_nav_cards_are_unordered_two_column_grid(page, site_url):
