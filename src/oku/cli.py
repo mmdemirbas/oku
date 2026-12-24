@@ -10377,7 +10377,7 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     failures: list[str] = []
 
-    def check(browser, url: str, rel: str, widths: list[int]) -> None:
+    def check(new_page, url: str, rel: str, sizes: list[tuple[int, int, str]]) -> None:
         """Open one page and record everything a source check cannot see.
 
         A FRESH page per document, deliberately. The listeners below were
@@ -10405,8 +10405,8 @@ def cmd_verify(args: argparse.Namespace) -> int:
         page.on("requestfailed", lambda r: missing.append(r.url))
         page.on("response", lambda r: missing.append(r.url) if r.status == 404 else None)
         try:
-            for width in widths:
-                page.set_viewport_size({"width": width, "height": 900})
+            for width, height, at in sizes:
+                page.set_viewport_size({"width": width, "height": height})
                 page.goto(url)
                 try:
                     # A page that writes its own HTML and uses the kit for
@@ -10421,10 +10421,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
                         timeout=30000,
                     )
                 except Exception:  # noqa: BLE001 - a page that never finishes IS the finding
-                    failures.append(f"{rel} @{width}px: never finished rendering")
+                    failures.append(f"{rel} {at}: never finished rendering")
                     continue
                 for problem in page.evaluate(_VERIFY_PROBE):
-                    failures.append(f"{rel} @{width}px: {problem}")
+                    failures.append(f"{rel} {at}: {problem}")
             for err in dict.fromkeys(errors):
                 failures.append(f"{rel}: console — {err}")
             for url_missing in dict.fromkeys(missing):
@@ -10446,10 +10446,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
         finally:
             page.close()
 
+    desk = [(1440, 900, "@1440px"), (360, 900, "@360px")]
     with sync_playwright() as p:
         browser = p.chromium.launch()
         for html in standalone:
-            check(browser, html.as_uri(), str(html.relative_to(root)), [1440, 360])
+            check(browser.new_page, html.as_uri(), str(html.relative_to(root)), desk)
 
         # dist/site is the OTHER tree the build ships, and this command
         # never opened it. Everything that only breaks there — the shared
@@ -10473,10 +10474,42 @@ def cmd_verify(args: argparse.Namespace) -> int:
                     # One width here: the CSS is the same file in both
                     # trees, so the narrow pass above already covered
                     # layout. What differs is what the page can REACH.
-                    check(browser, f"{base}/{rel}", f"dist/site/{rel}", [1440])
+                    check(browser.new_page, f"{base}/{rel}", f"dist/site/{rel}", [(1440, 900, "@1440px")])
             finally:
                 httpd.shutdown()
         browser.close()
+
+        # The owner reads on an iPhone, and every check above runs in
+        # Chromium: a Safari-only layout or `zoom` difference reached the
+        # reader first. Opt-in, because WebKit is a second large download
+        # and a second engine in memory; the default run is unchanged.
+        if getattr(args, "webkit", False):
+            try:
+                webkit = p.webkit.launch()
+            except Exception as err:  # noqa: BLE001 - playwright raises a bare Error for a missing browser
+                if "Executable doesn't exist" not in str(err):
+                    raise
+                print(
+                    "✗ oku verify --webkit needs the WebKit build this playwright pins: "
+                    f"run `{Path(sys.executable).name} -m playwright install webkit` with the "
+                    f"python that runs oku ({sys.executable})",
+                    file=sys.stderr,
+                )
+                return 2
+            # An iPhone's viewport, touch and DPR: `(pointer: coarse)` and
+            # `(hover: none)` decide which controls are drawn, so a desk
+            # viewport in WebKit would test a layout no phone shows.
+            phone = webkit.new_context(
+                viewport={"width": 390, "height": 664},
+                device_scale_factor=3,
+                is_mobile=True,
+                has_touch=True,
+            )
+            for html in standalone:
+                check(
+                    phone.new_page, html.as_uri(), str(html.relative_to(root)), [(390, 664, "@390px webkit")]
+                )
+            webkit.close()
 
     if failures:
         print(f"✗ {len(failures)} problem(s) a source check cannot see:", file=sys.stderr)
@@ -10486,9 +10519,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
             print(f"  … {len(failures) - 40} more", file=sys.stderr)
         return 1
     site_count = len(sorted(site_dir.rglob("*.html"))) if site_dir.is_dir() else 0
+    on_phone = ", and in WebKit at 390x664 touch" if getattr(args, "webkit", False) else ""
     print(
         f"✓ {len(standalone) + site_count} page(s) render clean: "
-        f"{len(standalone)} standalone at 1440px and 360px, {site_count} in dist/site at 1440px"
+        f"{len(standalone)} standalone at 1440px and 360px, {site_count} in dist/site at 1440px{on_phone}"
     )
     return 0
 
@@ -10625,9 +10659,15 @@ def main() -> int:
         ),
     )
     sub = parser.add_subparsers(dest="cmd")
-    sub.add_parser(
+    verify_parser = sub.add_parser(
         "verify",
         help="open the built pages in a browser and report what a source check cannot see",
+    )
+    verify_parser.add_argument(
+        "--webkit",
+        action="store_true",
+        help="also open every standalone page in WebKit at an iPhone's 390x664 touch viewport "
+        "(needs `python -m playwright install webkit`)",
     )
     vendor_parser = sub.add_parser(
         "vendor",

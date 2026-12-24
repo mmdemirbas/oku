@@ -277,6 +277,14 @@ Uzak bir adrese giden isteğin başarısız olması yok sayılır — bu, sayfan
 değil ağın durumudur ve yazarın düzeltemeyeceği sebeplerle başarısız olan
 bir denetime kimse güvenmez. Yerel dosyaların eksikliği bildirilir.
 
+`oku verify --webkit` her bağımsız sayfayı ayrıca WebKit'te açar —
+iPhone'daki bütün tarayıcıların altındaki motor — 390x664 dokunmatik
+bir görüntü alanında, telefonun piksel yoğunluğuyla. Yalnızca Safari'nin
+bozduğu bir yerleşimi aksi hâlde okur bulur. İsteğe bağlıdır, çünkü
+WebKit ikinci bir tarayıcı indirmesidir: oku'yu çalıştıran python ile
+`python -m playwright install webkit` onu indirir; eksikse komut o
+python'u adıyla söyler. Bayraksız çalıştırma değişmez.
+
 ## oku vendor {#vendor}
 
 Ortak çalışma zamanı dosyalarını bir kez indirir; böylece üretilen

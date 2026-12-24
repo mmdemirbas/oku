@@ -19,6 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from oku import cli
 
 
@@ -87,7 +89,7 @@ def _run(docs: Path, cmd) -> int:
         os.chdir(cwd)
 
 
-def _verify(docs: Path) -> subprocess.CompletedProcess:
+def _verify(docs: Path, *flags: str, env: dict | None = None) -> subprocess.CompletedProcess:
     """`oku verify` starts its own Playwright, and pytest-playwright is
     already holding one by the time the suite reaches this file — nesting
     two sync instances raises "Please use the Async API instead". So the
@@ -100,11 +102,11 @@ def _verify(docs: Path) -> subprocess.CompletedProcess:
     test_spec_examples_render.py, and invisible the same way.
     """
     return subprocess.run(
-        [sys.executable, "-c", "from oku.cli import main; raise SystemExit(main())", "verify"],
+        [sys.executable, "-c", "from oku.cli import main; raise SystemExit(main())", "verify", *flags],
         cwd=docs,
         capture_output=True,
         text=True,
-        env={**os.environ, "PYTHONPATH": str(Path(cli.__file__).resolve().parents[2])},
+        env={**os.environ, "PYTHONPATH": str(Path(cli.__file__).resolve().parents[2]), **(env or {})},
     )
 
 
@@ -157,6 +159,9 @@ def test_a_sound_page_passes(tmp_path: Path) -> None:
     # so each tree's widths are named separately.
     assert "standalone at 1440px and 360px" in proc.stdout, proc.stdout
     assert "dist/site at 1440px" in proc.stdout, proc.stdout
+    # The default run is the one every session already relies on: the
+    # WebKit pass is opt-in and must not creep into it.
+    assert "WebKit" not in proc.stdout, proc.stdout
 
 
 def _own_html(body: str) -> str:
@@ -201,3 +206,54 @@ def test_it_says_what_to_do_when_nothing_is_built(tmp_path: Path) -> None:
 
     assert proc.returncode == 1
     assert "oku build" in proc.stderr, proc.stderr
+
+
+def _webkit_installed() -> bool:
+    root = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / "Library/Caches/ms-playwright")
+    return any(root.glob("webkit-*"))
+
+
+def test_webkit_opens_every_standalone_page_at_a_phone_viewport(tmp_path: Path) -> None:
+    """`--webkit` reports a defect from WebKit at 390x664 touch, labelled
+    so the reader knows which engine and size found it. The island wider
+    than any viewport scrolls sideways there too."""
+    if not _webkit_installed():
+        pytest.skip("webkit not installed (python -m playwright install webkit)")
+    docs = _project(tmp_path, BROKEN_MD)
+    _run(docs, lambda: cli.cmd_build(argparse.Namespace(no_search=True, no_vendor=True)))
+    proc = _verify(docs, "--webkit")
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "@390px webkit: " in proc.stderr and "scrolls sideways" in proc.stderr, proc.stderr
+
+
+def test_a_sound_page_passes_in_webkit_too(tmp_path: Path) -> None:
+    if not _webkit_installed():
+        pytest.skip("webkit not installed (python -m playwright install webkit)")
+    docs = _project(tmp_path, SOUND_MD)
+    _run(docs, lambda: cli.cmd_build(argparse.Namespace(no_search=True, no_vendor=True)))
+    proc = _verify(docs, "--webkit")
+
+    assert proc.returncode == 0, proc.stderr or proc.stdout
+    assert "in WebKit at 390x664 touch" in proc.stdout, proc.stdout
+
+
+def test_a_missing_webkit_names_the_command_that_fetches_it(tmp_path: Path) -> None:
+    """A browser directory holding chromium and no WebKit: the command
+    exits 2 with the install line for the python that runs it, never a
+    pass it did not get and never a playwright traceback."""
+    real = Path(os.environ.get("PLAYWRIGHT_BROWSERS_PATH") or Path.home() / "Library/Caches/ms-playwright")
+    if not real.is_dir():
+        pytest.skip("no playwright browser cache")
+    fake = tmp_path / "browsers"
+    fake.mkdir()
+    for d in real.iterdir():
+        if not d.name.startswith("webkit"):
+            (fake / d.name).symlink_to(d)
+    docs = _project(tmp_path, SOUND_MD)
+    _run(docs, lambda: cli.cmd_build(argparse.Namespace(no_search=True, no_vendor=True)))
+    proc = _verify(docs, "--webkit", env={"PLAYWRIGHT_BROWSERS_PATH": str(fake)})
+
+    assert proc.returncode == 2, proc.stdout + proc.stderr
+    assert "-m playwright install webkit" in proc.stderr, proc.stderr
+    assert "Traceback" not in proc.stderr, proc.stderr

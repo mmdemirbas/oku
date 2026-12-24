@@ -284,6 +284,14 @@ A failing request to a remote origin is ignored — that is the network's
 state, not the page's, and a check that fails for reasons the author
 cannot fix stops being believed. Local files missing IS reported.
 
+`oku verify --webkit` also opens every standalone page in WebKit, the
+engine behind every iPhone browser, at a 390x664 touch viewport with
+the phone's pixel density. A layout that only Safari gets wrong is
+otherwise found by the reader. It is opt-in because WebKit is a second
+browser download: `python -m playwright install webkit`, run with the
+python that runs oku, fetches it, and the command names that python
+when it is missing. The run without the flag is unchanged.
+
 ## oku vendor {#vendor}
 
 Fetch the shared runtime files once so built pages work with no network.
