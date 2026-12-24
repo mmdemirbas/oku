@@ -175,7 +175,7 @@
   --table-head: #e8e7e3;
   --text: #22201c;
   --text-soft: #545049;
-  --text-faint: #87817a;
+  --text-faint: #706a63;  /* 5.1:1 on --bg, 4.6:1 on --code-bg; #87817a was 3.7 and 3.4 */
   --border: #e5e2dc;
   --border-soft: #efede8;
   --primary: #22201c;
@@ -2664,6 +2664,38 @@ section.okt-footnotes ol { padding-left: 20px; }
 section.okt-footnotes li { margin: 6px 0; }
 section.okt-footnotes li:target { background: var(--surface-2); }
 a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
+/* A link in the document is the accent, with a thin underline a step
+   softer than the text so a paragraph full of links is not striped,
+   and a clear answer to the pointer. There was no screen rule at all:
+   every prose link drew in the browser's own #0000EE (rgb 158,158,255
+   in dark) and turned violet once visited, an unrelated hue beside
+   any accent a tree can pick. `:any-link` takes the visited state with
+   it, so a link the reader has followed keeps the page's colour.
+   Unclassed anchors only, and through :where so a component's own
+   link rule (a footnote mark, a card, a chip) still wins on its own
+   specificity. */
+:where(main, .okt-mdview-body) a:where(:any-link):not([class]) {
+  /* --accent, not --accent-strong: the strong step is the darker one in
+     light and the paler one in dark, and either way the closer to body
+     text — slate's strong is #1e293b beside #22201c text. The accent
+     clears 4.5:1 on the page for every family in both themes
+     (test_colour_contrast.py::test_an_accent_is_readable_on_the_page). */
+  color: var(--accent);
+  text-decoration-line: underline;
+  text-decoration-thickness: 1px;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+  text-underline-offset: 0.22em;
+  transition: text-decoration-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+}
+:where(main, .okt-mdview-body) a:where(:any-link):not([class]):hover {
+  text-decoration-color: currentColor;
+  text-decoration-thickness: 2px;
+}
+:where(main, .okt-mdview-body) a:where(:any-link):not([class]):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--r-xs);
+}
 code:not(pre code) {
   background: var(--surface-2);
   border: 1px solid var(--border-soft);

@@ -299,3 +299,26 @@ def test_the_seven_families_share_no_colour(palettes, field) -> None:
     values = {name: p[field] for name, p in palettes.items()}
 
     assert len(set(values.values())) == len(values), f"{field} is shared: {values}"
+
+
+# ---------- the text ramp ----------
+#
+# Body text is held to 7:1 (SC 1.4.6, AAA) because it is what the page is
+# for; the two secondary steps to 4.5:1, because both carry words a reader
+# needs — the meta line, a caption, a code comment, a line number. The
+# faint step was #87817a in light, 3.69:1 on the page and 3.35:1 on a
+# code block, which is how a comment in every code block read as a hint
+# of text rather than as text.
+TEXT_SURFACES = ("--bg", "--surface", "--surface-2", "--code-bg")
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize(("token", "floor"), [("--text", 7.0), ("--text-soft", 4.5), ("--text-faint", 4.5)])
+@pytest.mark.parametrize("surface", TEXT_SURFACES)
+def test_the_text_ramp_is_readable_on_every_surface(css, theme, token, floor, surface) -> None:
+    index = 0 if theme == "light" else 1
+    fg = _hex_tokens(css, token)
+    bg = _hex_tokens(css, surface)
+    assert len(fg) == 2 and len(bg) == 2, (token, fg, surface, bg)
+    ratio = contrast_ratio(fg[index], bg[index])
+    assert ratio >= floor, f"{theme} {token} on {surface} is {ratio:.2f}:1, needs {floor}:1"
