@@ -34,7 +34,7 @@ PARA = (
     "footer before it can prune anything at all."
 )
 CODE_PARA = (
-    "The stub loads the kit through `<script src=\"_oku/chrome.js\" defer>` and the "
+    'The stub loads the kit through `<script src="_oku/chrome.js" defer>` and the '
     "renderer through a second tag, so a page that never calls `OkuRenderer.render()` "
     "still gets the chrome; the runtime reads `window.__okuManifest` before it asks "
     "the server for anything, which is what makes a standalone file work offline."
@@ -131,10 +131,17 @@ FACE = """sel => { const e = document.querySelector(sel); if (!e) return null;
 
 
 def test_headings_are_the_tools_voice_and_prose_the_documents(desk) -> None:
-    got = {k: desk.evaluate(f"({FACE})('{sel}')") for k, sel in {
-        "h1": "header.cover h1", "h2": "#why", "h3": "#short", "p": "#why ~ p",
-        "subtitle": "header.cover .subtitle", "tldr": ".tldr .tldr-label",
-    }.items()}
+    got = {
+        k: desk.evaluate(f"({FACE})('{sel}')")
+        for k, sel in {
+            "h1": "header.cover h1",
+            "h2": "#why",
+            "h3": "#short",
+            "p": "#why ~ p",
+            "subtitle": "header.cover .subtitle",
+            "tldr": ".tldr .tldr-label",
+        }.items()
+    }
     assert all(got.values()), got
     for k in ("h1", "h2", "h3"):
         assert got[k]["family"] == "Inter" and got[k]["weight"] >= 600, got
