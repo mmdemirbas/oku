@@ -764,7 +764,12 @@ class TestPayloadBudget:
     # gantt, packet, edge labels) set from the two ramps, where section
     # labels measured 1.1-2.1:1 and pie slices 1.04-1.18:1 on the page:
     # 1,509,911. With W1 and W5 landed beside it: 1,531,111.
-    KIT_BUDGET_BYTES = 1_532_300
+    # Then by the editorial redesign (W2): a radius, type, shadow and
+    # motion scale in :root, headings in the interface face, prose links,
+    # a code block as one surface, the quiet rail, the opaque band behind
+    # the corner row and the pinned-header mask: 1,547,165, about 16 KB,
+    # most of it chrome.css comments stating why each rule changed.
+    KIT_BUDGET_BYTES = 1_548_300
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
