@@ -285,6 +285,24 @@ def test_every_control_in_the_panel_is_reachable_by_keyboard(page, site_url):
     assert len(reached) >= controls - 1, f"Tab reached {len(reached)} of {controls} controls in the panel"
 
 
+def test_tabbing_out_of_the_panel_puts_it_away(page, site_url):
+    """The panel is not modal, so Tab may leave it, and it used to stay
+    open behind the focus, over the page the reader had moved on to."""
+    _open(page, site_url)
+    open_menu(page)
+    # Backwards from the first control lands on the page; forwards from
+    # the last one may leave the document, which is not the case here.
+    page.focus(f"{MENU} button >> nth=0")
+    page.keyboard.press("Shift+Tab")
+    _wait.until(page, "() => document.querySelector('.okt-chrome-menu').hidden", what="the panel closed")
+    assert page.get_attribute(BUTTON, "aria-expanded") == "false"
+    # Tabbing between its own controls is not leaving it.
+    open_menu(page)
+    page.focus(f"{MENU} button >> nth=0")
+    page.keyboard.press("Tab")
+    assert page.evaluate("() => !document.querySelector('.okt-chrome-menu').hidden")
+
+
 @pytest.mark.parametrize("width", [320, 360, 1280])
 def test_the_panel_and_every_row_fit_the_viewport(page, site_url, width):
     """A row gains a stop and the panel is the thing that has to absorb

@@ -750,7 +750,8 @@ class TestPayloadBudget:
     # Then by a move to a page in another language loading it (`m.lang` against <html lang>): 1,502,001.
     # Then by a sort button inside each column header, the arrow inside it: 1,504,646.
     # Then by the modal drawer as a dialog (inert page behind, focus in and back): 1,507,841.
-    KIT_BUDGET_BYTES = 1_509_400
+    # Then by the presentation menu closing when focus leaves it: 1,509,962.
+    KIT_BUDGET_BYTES = 1_511_500
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

@@ -3844,6 +3844,17 @@ var __okuChromeMenu = (function () {
       // document-level closer below sees every click; this one stops the
       // ones that started in here from reaching it.
       panel.addEventListener('click', function (e) { e.stopPropagation(); });
+      // A panel the reader has tabbed out of is put away. It is a
+      // non-modal dialog, so Tab may leave it; it used to stay open
+      // behind the focus, covering the page the reader had moved on to.
+      // No `relatedTarget` means the window lost focus or a node was
+      // rebuilt under it, and neither is the reader leaving.
+      panel.addEventListener('focusout', function (e) {
+        var to = e.relatedTarget;
+        if (!isOpen || !to) return;
+        if (panel.contains(to) || (btn && btn.contains(to))) return;
+        close(false);
+      });
     }
     panel.innerHTML = rows.map(function (r) { return r.html(); }).join('');
     rows.forEach(function (r) { if (r.wire) r.wire(panel); });
