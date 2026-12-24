@@ -756,8 +756,8 @@ class TestPayloadBudget:
     # words looked up on open, Escape captured, a chosen result closing
     # the overlays under it): 1,508,995. Then by Up and Down through the
     # results, a same-page site hit taking the in-page path, and the
-    # browser's own clear cross hidden: 1,511,491.
-    KIT_BUDGET_BYTES = 1_525_000
+    # browser's own clear cross hidden: 1,511,491. With the language, header, drawer and menu fixes landed beside it: 1,520,888.
+    KIT_BUDGET_BYTES = 1_522_100
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
