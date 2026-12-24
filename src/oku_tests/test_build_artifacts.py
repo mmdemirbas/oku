@@ -771,7 +771,7 @@ class TestPayloadBudget:
     # most of it chrome.css comments stating why each rule changed.
     # Then by a closed drawer made inert: 1,532,406.
     # Then by 44px touch targets in the table toolbar and the contents: 1,534,072.
-    KIT_BUDGET_BYTES = 9_999_999
+    KIT_BUDGET_BYTES = 1_551_200
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
