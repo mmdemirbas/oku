@@ -6069,7 +6069,7 @@ function initReadingAids() {
       var box = scroll.getBoundingClientRect();
       var rail = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--okt-rail-h')) || 0;
       var floor = rail;
-      var chrome = document.querySelectorAll('.ctrl-btn, .okt-chrome-cluster, .okt-rail');
+      var chrome = document.querySelectorAll('.ctrl-btn, .okt-chrome-cluster, .okt-rail, .okt-top-veil');
       for (var pass = 0; pass < 4; pass++) {
         var moved = false;
         for (var i = 0; i < chrome.length; i++) {

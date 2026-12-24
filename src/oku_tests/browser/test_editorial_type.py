@@ -13,7 +13,9 @@ screenshot of the fix is evidence and not the rule.
 from __future__ import annotations
 
 import http.server
+import struct
 import threading
+import zlib
 from pathlib import Path
 
 import pytest
@@ -238,28 +240,82 @@ def test_the_language_label_is_readable(desk) -> None:
     assert got["size"] >= 12 and got["opacity"] >= 0.5, got
 
 
-def test_a_phone_has_a_strip_behind_its_corner_row(site, browser) -> None:
-    """At 390 the row spans the width, and the line scrolling under it
-    showed between and behind the buttons."""
-    page = _open(browser, site, 390, 664)
-    page.evaluate("() => window.scrollTo(0, 600)")
-    got = measured(
-        page,
-        """() => { const v = document.querySelector('.okt-top-veil');
-        const r = v.getBoundingClientRect();
-        const bottoms = [...document.querySelectorAll('.ctrl-btn, .okt-rail')]
-          .filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().top < 100)
-          .map(e => e.getBoundingClientRect().bottom);
-        const bg = getComputedStyle(v).backgroundColor;
-        const a = (bg.match(/[\\d.]+(?=\\)$)/) || ['1'])[0];
-        return { top: r.top, bottom: r.bottom, width: r.width, chrome: Math.max(...bottoms),
-                 alpha: bg.startsWith('rgba') || bg.includes('/') ? parseFloat(a) : 1 }; }""",
+def _png_rows(png: bytes) -> list[list[tuple[int, int, int]]]:
+    """RGB rows of a Playwright screenshot. A dozen lines of zlib rather
+    than a dependency: the question is one colour per pixel."""
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    i, idat = 8, b""
+    while i < len(png):
+        n, kind = struct.unpack(">I4s", png[i : i + 8])
+        data = png[i + 8 : i + 8 + n]
+        i += 12 + n
+        if kind == b"IHDR":
+            w, h, _depth, ctype = struct.unpack(">IIBB", data[:10])
+        elif kind == b"IDAT":
+            idat += data
+    bpp = 4 if ctype == 6 else 3
+    raw, stride, rows, prev = zlib.decompress(idat), w * bpp, [], bytearray(w * bpp)
+    for y in range(h):
+        f = raw[y * (stride + 1)]
+        line = bytearray(raw[y * (stride + 1) + 1 : (y + 1) * (stride + 1)])
+        for x in range(stride):
+            a = line[x - bpp] if x >= bpp else 0
+            b = prev[x]
+            c = prev[x - bpp] if x >= bpp else 0
+            if f == 1:
+                line[x] = (line[x] + a) & 255
+            elif f == 2:
+                line[x] = (line[x] + b) & 255
+            elif f == 3:
+                line[x] = (line[x] + (a + b) // 2) & 255
+            elif f == 4:
+                p = a + b - c
+                pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+                line[x] = (line[x] + (a if pa <= pb and pa <= pc else b if pb <= pc else c)) & 255
+        rows.append([tuple(line[x * bpp : x * bpp + 3]) for x in range(w)])
+        prev = line
+    return rows
+
+
+BAND = """() => {
+  const bg = getComputedStyle(document.body).backgroundColor.match(/\\d+/g).slice(0, 3).map(Number);
+  const boxes = [...document.querySelectorAll('.ctrl-btn, .okt-rail')]
+    .filter(e => getComputedStyle(e).display !== 'none')
+    .map(e => { const r = e.getBoundingClientRect(); return [r.left - 2, r.top - 2, r.right + 2, r.bottom + 2]; })
+    .filter(b => b[1] < 68);
+  const under = [...document.querySelectorAll('main p, main li')]
+    .some(e => { const r = e.getBoundingClientRect(); return r.top < 30 && r.bottom > 40 && r.width > 0; });
+  return { bg, boxes, under };
+}"""
+
+
+@pytest.mark.parametrize(("width", "height"), [(390, 664), (1440, 900)])
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_text_scrolling_under_the_corner_row_is_hidden(site, browser, width, height, theme) -> None:
+    """At 390 the row spans the width, and a bold line scrolling under it
+    stayed legible between the buttons and behind the capsule on a
+    delivered report: the strip was 94% with a blur headless WebKit does
+    not draw. Every pixel of the band (y 0-68) outside the buttons and
+    the capsule must be the page colour while prose is under it."""
+    page = _open(browser, site, width, height, theme)
+    page.evaluate(
+        """() => { document.documentElement.style.scrollBehavior = 'auto';
+        const p = document.querySelector('#after > p');
+        window.scrollTo(0, p.getBoundingClientRect().top + scrollY - 10); }"""
     )
+    info = measured(page, BAND)
+    rows = _png_rows(page.screenshot(clip={"x": 0, "y": 0, "width": width, "height": 68}))
     page.close()
-    assert got["top"] <= 0 and got["width"] >= 389, got
-    assert got["bottom"] >= got["chrome"], f"the strip stops above the buttons: {got}"
-    assert got["bottom"] <= got["chrome"] + 8, f"the strip reaches down into the page: {got}"
-    assert got["alpha"] >= 0.8, got
+    assert info["under"], f"no prose under the band, so nothing was tested: {info}"
+    bg = tuple(info["bg"])
+    off = [
+        (x, y, px)
+        for y, row in enumerate(rows)
+        for x, px in enumerate(row)
+        if not any(b0 <= x <= b2 and b1 <= y <= b3 for b0, b1, b2, b3 in info["boxes"])
+        and max(abs(px[k] - bg[k]) for k in range(3)) > 3
+    ]
+    assert not off, f"{len(off)} band pixels differ from --bg {bg}; first {off[:5]}"
 
 
 def test_a_pinned_header_masks_the_rows_above_it(desk) -> None:

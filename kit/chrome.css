@@ -502,9 +502,10 @@ main {
      for more and the picture got smaller. Compensated it holds at 286.
      Vertically it is the same argument plus one: the top padding is
      what keeps the first heading clear of the 44px chrome buttons, and
-     that clearance is measured in physical pixels too. */
+     that clearance is measured in physical pixels too. 84px clears the
+     opaque band behind the corner row (68px) and its 8px fade. */
   padding:
-    calc(56px  / var(--oku-text-scale, 1))
+    calc(84px  / var(--oku-text-scale, 1))
     calc(64px  / var(--oku-text-scale, 1))
     calc(120px / var(--oku-text-scale, 1))
     calc(64px  / var(--oku-text-scale, 1));
@@ -1110,33 +1111,24 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   transition: width var(--dur-1) linear; pointer-events: none;
 }
 .okt-rail-marks { position: absolute; inset: 0; pointer-events: none; }
-/* The band above the capsule. Text scrolling under the corner row left
-   clipped half-lines above it; a short fade into the page colour lets
-   them go quietly. 24px, the space above the capsule and no more —
-   anything taller would veil a sticky table header parked under the
-   row. Below the buttons and the capsule, above the document. */
+/* The band behind the corner row. It is the page colour, opaque, from
+   the top edge to 8px below the buttons (16 + 44 + 8), with an 8px fade
+   under it. It was a 24px fade, then on a phone a 64px strip at 94%
+   with a blur: headless WebKit draws no blur, and on a delivered report
+   at 390px a bold line scrolling under the row stayed legible between
+   the buttons and behind the capsule. Text under the chrome is either
+   hidden or in the open, never half-read through it. chromeFloor()
+   counts this band, so a pinned table header parks below it, not
+   under it; main's top padding clears band and fade at scroll 0. */
 .okt-top-veil {
-  position: fixed; top: 0; left: 0; right: 0; height: 24px;
-  background: linear-gradient(var(--bg) 30%, transparent);
+  position: fixed; top: 0; left: 0; right: 0; height: 68px;
+  background: var(--bg);
   pointer-events: none; z-index: 190;
 }
-/* On a phone the corner row spans the whole width — Contents button,
-   capsule, cluster — and the gaps between them are a few pixels each,
-   so a 24px fade left the line scrolling under the row readable
-   between and behind the buttons: a bullet's text beside the capsule,
-   half a word under a button. There the veil is a strip behind the
-   whole row: the page colour, blurred, one hairline below. 64px is
-   the buttons' bottom (16 + 44) plus the 4px chromeFloor() leaves
-   above a parked table header, so a sticky header still parks below
-   the strip, not under it. */
-@media (max-width: 600px) {
-  .okt-top-veil {
-    height: 64px;
-    background: color-mix(in srgb, var(--bg) 94%, transparent);
-    -webkit-backdrop-filter: blur(10px) saturate(130%);
-    backdrop-filter: blur(10px) saturate(130%);
-    box-shadow: 0 1px 0 var(--hairline);
-  }
+.okt-top-veil::after {
+  content: '';
+  position: absolute; left: 0; right: 0; top: 100%; height: 8px;
+  background: linear-gradient(var(--bg), transparent);
 }
 /* A landmark is a button with a constant-width box and no visuals of
    its own. Everything visible is the ::before, so the target can be
@@ -5476,7 +5468,7 @@ footer {
      the Contents button (16px inset + 44px tall) before the cover. */
   main {
     padding:
-      calc(76px / var(--oku-text-scale, 1))
+      calc(84px / var(--oku-text-scale, 1))
       calc(22px / var(--oku-text-scale, 1))
       calc(96px / var(--oku-text-scale, 1))
       calc(22px / var(--oku-text-scale, 1));

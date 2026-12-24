@@ -1833,7 +1833,12 @@ the fixed boxes that actually intersect this table's columns and sets
 `--okt-sticky-top` in viewport pixels; the CSS divides by the text scale
 once, for both mechanisms. A breakpoint would have been a guess: which
 buttons overlap depends on the column's width, and the reader sets that
-with the width control. It is re-measured on `oku:rendered` and on
+with the width control. The opaque band behind the corner row (`.okt-top-veil`,
+68px of page colour) is one of those boxes and spans every column, so a
+pinned header parks at 72px at every width: text scrolling under the row
+is hidden, never half-read through a translucent strip (measured on a
+delivered report at 390px, where a 94% strip with a blur headless WebKit
+does not draw left a bold line legible behind the capsule). It is re-measured on `oku:rendered` and on
 `load` as well as on resize, because the cluster is assembled while the
 page renders — search arrives when its subsystem initialises, and adding
 a button resizes nothing the observer watches. Held by
