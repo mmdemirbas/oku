@@ -269,6 +269,17 @@ is a short string pulled to a box edge. Single-line blocks need no
 exception — `justify` leaves a block's LAST line ragged, and a one-line
 paragraph is all last line.
 
+**And never on a line hyphenation cannot help, or on a phone.** A code
+span, a file chip or a path is one unbreakable run, so justify could
+only stretch the word spaces around it: measured on `docs/reference.md`,
+a line holding `<script src="_oku/chrome.js">` spread every gap to about
+four letters, with a dictionary that worked. A paragraph or list item
+containing `code` is ragged-right (`:not(:has(code))` on the selector
+list). Below 601px the whole rule stands down: a 17px line on a 360px
+column holds about 35 characters, too few words to spread the slack,
+and the same gaps opened on plain words. Held by
+`browser/test_editorial_type.py`.
+
 **And only where the browser hyphenates the page's language.** The
 dictionary is the browser's, per language, and it does not have every
 one: measured in Chromium, `hyphens: auto` breaks no Turkish word, so a
@@ -285,11 +296,18 @@ which asks the browser the same question itself instead of trusting the
 kit's probe.
 
 **The page reads in two voices, at a reading measure.** Running prose
-and its headings are set in Literata (`--font-read`), at 18px with 1.7
-leading, 17px on a phone; everything the kit draws AROUND prose —
-tables, charts, cards, controls, labels — stays in Inter
-(`--font-ui`), so a sentence and a datum are told apart before either
-is read. The reading face is a selector list, not `main`, for the reason
+is set in Literata (`--font-read`), at 18px with 1.7 leading, 17px on a
+phone; everything else — headings, the cover's eyebrow, subtitle and
+meta, the TL;DR and callout labels, and everything the kit draws AROUND
+prose (tables, charts, cards, controls) — is Inter (`--font-ui`), so a
+sentence and a datum, and the document and the tool, are told apart
+before either is read. Headings were in Literata too, and the owner
+called the result dated: a serif heading over a serif body differs from
+it only in size, nothing marks it as navigation, and with italic serif
+kickers above and below the title it reads as a 2000s blog template.
+Headings are Inter at 600-650 with tracking that tightens as the size
+grows (-0.025em at h1, -0.018em at h2, -0.012em at h3); no label in the
+chrome is italic. The reading face is a selector list, not `main`, for the reason
 the justify rule is one: a component inheriting a face it was not drawn
 for is the failure, and a new one opts in. Prose before the first
 `##` is a child of `main` (or of the viewer's rendered body) rather than

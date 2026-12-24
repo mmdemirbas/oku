@@ -2017,13 +2017,15 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
 .okt-mdview-title {
   margin: 0;
   font-size: var(--fs-h2);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
+  font-weight: 650;
+  line-height: 1.22;
+  letter-spacing: -0.018em;
 }
 .okt-mdview-summary {
   margin: 6px 0 0;
   color: var(--text-soft);
-  font-size: 1.02rem;
+  font-size: var(--fs-read);
+  line-height: 1.45;
   text-align: left;   /* a one-line subtitle has nothing to justify */
 }
 
@@ -2500,32 +2502,29 @@ header.cover.cover-bare h1 { margin-bottom: 0; }
    one line of colour, set as words rather than as a tracked-out
    capital label. */
 header.cover .eyebrow {
-  font-size: var(--fs-read); font-style: italic; font-weight: 500;
-  color: var(--accent-strong); margin-bottom: 14px; line-height: 1.3;
+  font-size: var(--fs-sm); font-weight: 600;
+  color: var(--accent-strong); margin-bottom: 12px; line-height: 1.3;
 }
 /* The title carries the page on scale: the reading face's display cut
    (optical size follows the font size), heavy enough to anchor the
    page and no heavier. */
 header.cover h1 {
-  font-size: var(--fs-h1); line-height: 1.06; margin: 0 0 14px 0;
-  color: var(--text); font-weight: 620; letter-spacing: -0.02em;
+  font-size: var(--fs-h1); line-height: 1.08; margin: 0 0 14px 0;
+  color: var(--text); font-weight: 650; letter-spacing: -0.025em;
 }
 header.cover .subtitle {
   font-size: var(--fs-h3); color: var(--text-soft); margin: 0;
-  font-weight: 400; font-style: italic; line-height: 1.5;
+  font-weight: 400; line-height: 1.45; letter-spacing: -0.005em;
 }
 header.cover .meta {
   margin-top: 24px;
   font-size: var(--fs-xs);
   color: var(--text-soft);
-  letter-spacing: 0.02em;
 }
 header.cover .meta-updated {
   margin-top: 4px;
   font-size: var(--fs-xs);
   color: var(--text-faint);
-  font-style: italic;
-  letter-spacing: 0.02em;
 }
 @media (max-width: 700px) {
   header.cover { padding: 4px 0 20px 0; margin-bottom: 28px; }
@@ -2534,9 +2533,9 @@ header.cover .meta-updated {
 
 /* ============ Section headings & text ============ */
 h2 {
-  font-size: var(--fs-h2); color: var(--primary); line-height: 1.2;
-  margin: 64px 0 10px 0; padding-top: 16px;
-  font-weight: 620; letter-spacing: -0.014em;
+  font-size: var(--fs-h2); color: var(--primary); line-height: 1.22;
+  margin: 56px 0 12px 0; padding-top: 8px;
+  font-weight: 650; letter-spacing: -0.018em;
 }
 h2 .num {
   display: inline-block; font-size: var(--fs-ui);
@@ -2546,7 +2545,7 @@ h2 .num {
   position: relative; top: -4px;
 }
 .section-lead { font-size: var(--fs-read); color: var(--text-soft); margin: 0 0 28px 0; line-height: 1.6; }
-h3 { font-size: var(--fs-h3); color: var(--text); margin: 38px 0 12px 0; font-weight: 600; letter-spacing: -0.006em; line-height: 1.3; }
+h3 { font-size: var(--fs-h3); color: var(--text); margin: 36px 0 10px 0; font-weight: 620; letter-spacing: -0.012em; line-height: 1.32; }
 /* The fourth level is a label in the interface face, in sentence case:
    a tracked-out capital line is the label every template has. */
 h4 {
@@ -2581,11 +2580,15 @@ main .okt-chart-grid-title {
 }
 p { margin: 0 0 18px 0; }
 
-/* The reading face, and where it stops. Running prose and the headings
-   that organise it are set in --font-read; everything the kit draws
-   AROUND prose — tables, charts, cards, step flows, controls, captions
-   of figures, code — keeps --font-ui, so a reader tells a sentence from
-   a datum before reading either. A list rather than `main`, for the same
+/* The reading face, and where it stops. Running prose is set in
+   --font-read; everything else — the headings that organise it, the
+   cover's labels, and everything the kit draws AROUND prose (tables,
+   charts, cards, step flows, controls, captions of figures, code) —
+   keeps --font-ui, so a reader tells a sentence from a datum, and the
+   document from the tool, before reading either. Headings used to be
+   in the reading face too: a serif heading over a serif body differs
+   from it only in size, so nothing marked it as navigation, and the
+   pair read as a 2000s blog template. A list rather than `main`, for the same
    reason the justify rule is a list: a component inheriting a serif it
    was not drawn for is the failure, and a new component should have to
    opt in. A file opened in the viewer is read the same way as the page,
@@ -2596,16 +2599,22 @@ p { margin: 0 0 18px 0; }
    body) itself, not of a section — a lead under the cover, a README's
    opening, a viewed file's `# title` — which is why every list here
    names both. */
-:is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote, h2, h3),
-:is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote, h1, h2, h3),
-:is(main, .okt-mdview-body) :is(.callout, .tldr, .insight, .footnotes),
-header.cover :is(h1, .subtitle, .eyebrow),
-.okt-mdview-head :is(.okt-mdview-title, .okt-mdview-summary) {
+:is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
+:is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
+:is(main, .okt-mdview-body) :is(.callout, .tldr, .insight, .footnotes) {
   font-family: var(--font-read);
   /* The open digits and single-storey a are Inter's stylistic sets and
      mean nothing to the reading face. */
   font-feature-settings: normal;
   letter-spacing: 0;
+}
+/* The tool's voice inside the reading face's containers: a heading, a
+   callout's or a summary's label. Inter at 600-650 with tracking that
+   tightens as the size grows. */
+:is(main, .okt-mdview-rendered) :is(h1, h2, h3, h4),
+:is(main, .okt-mdview-body) :is(.callout-title, .tldr-label) {
+  font-family: var(--font-ui);
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
 }
 :is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
 :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
@@ -2621,7 +2630,6 @@ header.cover :is(h1, .subtitle, .eyebrow),
   :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
   :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
   :is(main, .okt-mdview-body) .tldr li { line-height: 1.65; }
-  .tldr .one-line { font-size: var(--fs-read); }
 }
 ul, ol { padding-left: 22px; margin: 0 0 18px 0; }
 li { margin: 8px 0; }
@@ -3879,7 +3887,7 @@ pre[class*="language-"] {
   text-shadow: none;
 }
 .token.comment, .token.prolog, .token.doctype, .token.cdata {
-  color: var(--text-faint); font-style: italic;
+  color: var(--text-faint);
 }
 .token.punctuation { color: var(--text-soft); }
 .token.namespace   { opacity: 0.7; }
@@ -3933,12 +3941,12 @@ pre[class*="language-"] {
   overflow: hidden; white-space: nowrap;
 }
 .tldr .tldr-label {
-  font-size: var(--fs-ui); font-weight: 600; font-style: italic;
+  font-size: var(--fs-sm); font-weight: 600;
   color: var(--accent-strong);
   margin-bottom: 10px; display: inline-block;
 }
 .tldr h2 { margin: 0 0 16px 0; border: none; padding-top: 0; font-size: var(--fs-h3); }
-.tldr .one-line { font-size: var(--fs-h3); line-height: 1.5; font-weight: 500; color: var(--primary); margin: 0 0 16px 0; }
+.tldr .one-line { font-size: var(--fs-read); line-height: 1.55; font-weight: 500; color: var(--primary); margin: 0 0 16px 0; }
 .tldr ul { margin-bottom: 0; }
 
 /* ============ Callouts ============ */
@@ -4091,7 +4099,6 @@ figure.okt-figure figcaption {
   margin-top: 8px;
   font-size: var(--fs-sm);
   color: var(--text-soft);
-  font-style: italic;
 }
 
 /* ============ Hand-drawn diagrams: the theme vocabulary ============ *
@@ -8414,18 +8421,29 @@ main .example-pair {
    dictionary, so on a Turkish page justify could only stretch word
    spaces, which is the river this rule exists to prevent. Absent the
    answer, prose stays ragged-right. */
-:root[data-oku-hyphens="on"] main > section > p:not(.okt-card-title),
-:root[data-oku-hyphens="on"] main > section > ul li,
-:root[data-oku-hyphens="on"] main > section > ol li,
-:root[data-oku-hyphens="on"] main > section > blockquote p,
-:root[data-oku-hyphens="on"] main > p,
-:root[data-oku-hyphens="on"] main > :is(ul, ol) li,
-:root[data-oku-hyphens="on"] main > blockquote p,
-:root[data-oku-hyphens="on"] main .callout p:not(.callout-title):not(.okt-card-title),
-:root[data-oku-hyphens="on"] main .callout li,
-:root[data-oku-hyphens="on"] main .tldr li,
-:root[data-oku-hyphens="on"] main .insight p:not(.okt-card-title),
-:root[data-oku-hyphens="on"] main .example-pair p:not(.okt-card-title):not(.callout-title):not(.bar-chart-title) {
+/* And never where the line holds something hyphenation cannot break.
+   A code span, a file chip or a path is one unbreakable run, so a line
+   holding `<script src="_oku/chrome.js">` was stretched to gaps four
+   letters wide on reference.md however good the dictionary was; a
+   paragraph or list item containing code is set ragged-right instead.
+   And not on a phone: at 17px a 360px column holds about 35
+   characters, too few words per line for justify to spread the
+   slack, and the same gaps opened on plain words there. */
+@media (min-width: 601px) {
+:root[data-oku-hyphens="on"] :is(
+  main > section > p:not(.okt-card-title),
+  main > section > ul li,
+  main > section > ol li,
+  main > section > blockquote p,
+  main > p,
+  main > :is(ul, ol) li,
+  main > blockquote p,
+  main .callout p:not(.callout-title):not(.okt-card-title),
+  main .callout li,
+  main .tldr li,
+  main .insight p:not(.okt-card-title),
+  main .example-pair p:not(.okt-card-title):not(.callout-title):not(.bar-chart-title)
+):not(:has(code)) {
   text-align: justify;
   -webkit-hyphens: auto;
   hyphens: auto;
@@ -8433,6 +8451,7 @@ main .example-pair {
      (a URL, an identifier) can still force one over-stretched line, and
      without a limit the browser will take the word spaces anywhere. */
   text-justify: inter-word;
+}
 }
 /* A single-line block needs no exception: `justify` leaves the LAST line
    of a block ragged, and a one-line paragraph is all last line. Nothing
