@@ -63,6 +63,7 @@ op_setup_docs() {
 # --- ship -------------------------------------------------------------------
 
 op_deploy() {
+  if [ "${1:-}" = --from-branch ]; then DEPLOY_FROM_BRANCH=1; shift; fi
   case "${1:-tool}" in
     tool) install_tool ;;
     *)    red "unknown: ./ctl deploy $1  (./ctl deploy --list)"; exit 64 ;;
@@ -104,7 +105,31 @@ global_src_digest() {
 # reports a successful install and then builds other projects with the
 # old kit; the symptom arrives later, somewhere else, as "the kit
 # regressed". Whatever goes wrong, it should go wrong here and loudly.
+# The global tool is every project's oku, so it is installed from main and
+# from the main checkout only. A linked worktree holds unmerged work: on
+# 2026-12-25 an agent's unquoted heredoc ran `./ctl deploy` from one, and
+# for two minutes every project built with an untested CLI. Exit 75 is
+# "preconditions not met". --from-branch is the deliberate exception.
+deploy_guard() {
+  [ "${DEPLOY_FROM_BRANCH:-0}" = 1 ] && return 0
+  local gitdir common
+  gitdir="$(cd "$REPO" && git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  common="$(cd "$REPO" && cd "$(git rev-parse --git-common-dir)" && pwd -P)"
+  if [ "$(cd "$gitdir" && pwd -P)" != "$common" ]; then
+    printf '\033[33m⏸\033[0m refusing: %s is a linked worktree; deploy from the main checkout (%s), or pass --from-branch\n' \
+      "$REPO" "$(dirname "$common")" >&2
+    exit 75
+  fi
+  if git -C "$REPO" rev-parse --verify -q main >/dev/null \
+    && ! git -C "$REPO" merge-base --is-ancestor HEAD main; then
+    printf '\033[33m⏸\033[0m refusing: HEAD %s is not on main; land it on main first, or pass --from-branch\n' \
+      "$(git -C "$REPO" rev-parse --short HEAD)" >&2
+    exit 75
+  fi
+}
+
 install_tool() {
+  deploy_guard
   step "installing the global oku from $REPO"
   # The extras are the tool's capabilities, not options: without `verify`
   # every other project's session finds `oku verify` "not installed" and
