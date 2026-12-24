@@ -7840,8 +7840,20 @@ function _hdtApplyFolds(pre, code, folds) {
     target.setAttribute('aria-expanded', willCollapse ? 'false' : 'true');
     var liveCode = pre.querySelector(':scope > code');
     var liveLines = liveCode ? liveCode.querySelectorAll(':scope > .okt-code-line') : [];
-    for (var i = start + 1; i < end; i++) {
-      if (liveLines[i]) liveLines[i].classList.toggle('okt-line-hidden', willCollapse);
+    // Which lines are hidden is derived from EVERY folded marker, never
+    // toggled over this one's range: a fold inside a fold kept its
+    // `okt-folded` and `aria-expanded="false"` while opening the outer
+    // block showed its lines, and the next press "unfolded" lines that
+    // were already showing.
+    var hidden = [];
+    if (liveCode) {
+      liveCode.querySelectorAll('.okt-fold-marker.okt-folded').forEach(function (m) {
+        var s = +m.dataset.foldStart, e = +m.dataset.foldEnd;
+        for (var j = s + 1; j < e; j++) hidden[j] = true;
+      });
+    }
+    for (var i = 0; i < liveLines.length; i++) {
+      liveLines[i].classList.toggle('okt-line-hidden', !!hidden[i]);
     }
     pre.classList.toggle('okt-has-folds', !!pre.querySelector('.okt-fold-marker.okt-folded'));
   }
