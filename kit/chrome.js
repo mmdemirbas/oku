@@ -17346,6 +17346,49 @@ function __okuDrewBlind(svg) {
   return !!vb && vb.width > 0 && vb.width <= 24 && vb.height <= 24;
 }
 
+/* A gantt draws a line at today's date, and the drawing's width is the
+ * extent of everything drawn: a plan for one week in January read in
+ * December put the line 50 widths to the right, and the chart came out
+ * 66079 units wide in a 738px column — 2px tall, nothing legible. Most
+ * documented plans are past or future, so this was the common case.
+ * A today outside the plan's own span is not on the chart; the line is
+ * dropped and the width measured again without it. A today inside the
+ * span keeps its line. Measured in a scratch box on <body>, as Mermaid
+ * measures, so a diagram inside a closed <details> is handled alike. */
+function __okuTrimGanttToday(markup) {
+  if (markup.indexOf('class="today"') < 0) return markup;
+  var scratch = document.createElement('div');
+  scratch.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;width:1000px';
+  scratch.innerHTML = markup;
+  document.body.appendChild(scratch);
+  try {
+    var svg = scratch.querySelector('svg');
+    var line = svg && svg.querySelector('line.today');
+    var tasks = svg ? svg.querySelectorAll('rect.task') : [];
+    if (!line || !tasks.length) return markup;
+    var lo = Infinity, hi = -Infinity;
+    for (var i = 0; i < tasks.length; i++) {
+      var x = parseFloat(tasks[i].getAttribute('x')), w = parseFloat(tasks[i].getAttribute('width')) || 0;
+      if (isNaN(x)) continue;
+      lo = Math.min(lo, x); hi = Math.max(hi, x + w);
+    }
+    var at = parseFloat(line.getAttribute('x1'));
+    if (!isFinite(lo) || isNaN(at) || (at >= lo - 1 && at <= hi + 1)) return markup;
+    var group = line.closest('g.today') || line;
+    group.parentNode.removeChild(group);
+    var vb = svg.viewBox && svg.viewBox.baseVal;
+    var box = svg.getBBox();
+    if (!vb || !(box.width > 0)) return markup;
+    var pad = 8;  // Mermaid's own diagramPadding around the drawing
+    var width = box.width + 2 * pad;
+    svg.setAttribute('viewBox', (box.x - pad) + ' ' + vb.y + ' ' + width + ' ' + vb.height);
+    svg.style.maxWidth = width + 'px';
+    return svg.outerHTML;
+  } finally {
+    scratch.remove();
+  }
+}
+
 /* Resolve `var(--token)` in a Mermaid source before Mermaid sees it.
  *
  * Mermaid's classDef/style grammar takes CSS *values*, not CSS
@@ -17808,7 +17851,7 @@ class OkuDiagram extends HTMLElement {
           return parsed
             .then(function () { return mermaid.render(id, text); })
             .then(function (out) {
-              var svg = self._place(renderHost, out.svg, id);
+              var svg = self._place(renderHost, __okuTrimGanttToday(out.svg), id);
               if (svg && n < 3 && __okuDrewBlind(svg)) return attempt(n + 1);
               return svg;
             });
