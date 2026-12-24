@@ -2451,6 +2451,16 @@ child of it scrolled sideways with an unwrapped line and took the label
 off the left edge with the first column. A pre with no host (a chart's,
 a snippet's) keeps its label in its corner, inside the 30px band.
 
+**The row is the block's header strip, and the block has no frame.**
+The host carries the code fill and the radius, so the label, the
+buttons and the code read as one surface rather than a faint mono
+caption floating over a bordered box; the pre lost its border. The
+label is Inter 12px in `--text-soft`, and a single-language page dims
+it to 0.55, not 0.18: at 0.18 the label could not be read at all. A
+block of five lines or fewer closes its line-number column (counted in
+CSS, `:not(:has(.okt-code-line:nth-child(6)))`) because nobody refers to
+line 2 of a two-line command; the rows are still numbered underneath.
+
 **The label's word is drawn, not written.** It is an empty span with
 `data-language`, drawn by `.okt-code-lang::before { content:
 attr(data-language) }`: generated content is in no `textContent` and no

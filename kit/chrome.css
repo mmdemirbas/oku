@@ -303,7 +303,7 @@
   --ctrl-bg-hover:  rgba(48, 45, 40, 0.92);
   --line-strong:    #4f4a42;
   --scrim:          rgba(0, 0, 0, 0.55);
-  --code-bg:        #171613;
+  --code-bg:        #1d1c19;  /* a fill with no frame needs a real step off #131210; #171613 was a 1.1 L* step */
   /* Extended chart palette — dark theme. Lighter, more saturated
      versions of the light-theme ramp so contrast against the dark
      surface stays comfortable. */
@@ -1281,7 +1281,10 @@ h2:hover .permalink, h3:hover .permalink, .permalink:focus-visible { opacity: 1;
 pre {
   position: relative;
   background: var(--code-bg);
-  border: 1px solid var(--border);
+  /* A fill, no frame: the block's own surface step says where it starts
+     and ends, and a border around it was a second line saying the
+     same thing. */
+  border: 0;
   border-radius: var(--r-sm);
   /* 30px top band for a hostless pre's label; a pre in an
      .okt-pre-host pads 16px (its row holds label and buttons). */
@@ -1347,6 +1350,20 @@ pre .okt-code-ln {
    re-reads textContent; if numbers leaked in, every line would render
    with a duplicated "1uv …" / "2# …" prefix. */
 pre .okt-code-ln::before { content: attr(data-ln); }
+/* Line numbers earn their gutter when a sentence can say "line 12"; on a
+   block of five lines or fewer nobody refers to a line, and the gutter
+   was 36px of numerals beside a two-line shell command. The block is
+   still numbered underneath (the fold pass and a #f/path:12 reference
+   read the rows), only the column is closed. Counted in CSS: a sixth
+   row exists or it does not. */
+pre.okt-line-numbered:not(:has(.okt-code-line:nth-child(6))) .okt-code-line {
+  grid-template-columns: 0 0 minmax(0, 1fr);
+}
+pre.okt-line-numbered:not(:has(.okt-code-line:nth-child(6))) :is(.okt-code-ln, .okt-fold-marker) {
+  visibility: hidden;
+  overflow: hidden;
+}
+pre.okt-line-numbered:not(:has(.okt-code-line:nth-child(6))) { padding-left: 10px; }
 /* Fold marker column — sits to the RIGHT of the line number (IntelliJ
    convention). Empty for non-foldable lines; shows ▼ (expanded) or
    ▶ (collapsed) for foldable ones. Dim grey at rest; brighter on
@@ -1415,7 +1432,9 @@ pre > .okt-code-lang {
    rest. */
 html[data-okt-single-lang] pre > .okt-code-lang,
 html[data-okt-single-lang] .okt-code-bar > .okt-code-lang {
-  opacity: 0.18;
+  /* Quieter, still readable: at 0.18 over a faint 11px mono the label
+     was invisible, and a label nobody can see is not a label. */
+  opacity: 0.55;
 }
 html[data-okt-single-lang] pre:hover > .okt-code-lang,
 html[data-okt-single-lang] pre:focus-within > .okt-code-lang,
@@ -1438,26 +1457,31 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
    the host's top margin; the pre reserves no band for them. */
 .okt-pre-host {
   position: relative;
-  margin: 4px 0 16px;
+  margin: 16px 0;
+  /* The row is the block's own header strip: one surface holds the
+     label, the buttons and the code, so they read as one thing rather
+     than a mono caption floating above a framed box. */
+  background: var(--code-bg);
+  border-radius: var(--r-sm);
 }
-.okt-pre-host > pre { margin: 0; padding-top: 16px; }
+.okt-pre-host > pre { margin: 0; padding-top: 10px; border-radius: 0 0 var(--r-sm) var(--r-sm); }
 /* Always there, so the pointer bringing the buttons moves nothing.
    44px buttons for a finger. */
 .okt-code-bar {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
-  min-height: 30px;
-  margin-bottom: 4px;
+  gap: 4px;
+  min-height: 34px;
+  margin: 0;
+  padding: 2px 4px 0 12px;
 }
 .okt-code-bar > .okt-code-lang {
   margin-right: auto;
-  padding-left: 2px;
-  font: 500 var(--fs-xs) 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
+  font: 500 var(--fs-xs) var(--font-ui);
+  letter-spacing: 0;
   line-height: 1;
-  color: var(--text-faint);
+  color: var(--text-soft);
   user-select: none;
   -webkit-user-select: none;
   pointer-events: none;
@@ -1474,15 +1498,15 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
 .copy-btn {
   flex: none;
   width: 30px; height: 30px;
-  background: var(--surface); color: var(--text-soft);
-  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: transparent; color: var(--text-soft);
+  border: 1px solid transparent; border-radius: var(--r-sm);
   padding: 0; cursor: pointer; opacity: 0;
   display: inline-flex; align-items: center; justify-content: center;
   transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .copy-btn svg { width: 14px; height: 14px; }
 .okt-pre-host:hover .copy-btn, .copy-btn:focus-visible { opacity: 1; }
-.copy-btn:hover { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
+.copy-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .copy-btn.copied { color: var(--success); border-color: var(--success); background: var(--success-soft); }
 .copy-btn.error  { color: var(--danger);  border-color: var(--danger);  background: var(--danger-soft); }
 
@@ -1492,15 +1516,15 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
 .okt-wrap-btn {
   flex: none;
   width: 30px; height: 30px;
-  background: var(--surface); color: var(--text-soft);
-  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: transparent; color: var(--text-soft);
+  border: 1px solid transparent; border-radius: var(--r-sm);
   padding: 0; cursor: pointer; opacity: 0;
   display: inline-flex; align-items: center; justify-content: center;
   transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), background var(--dur-2) var(--ease);
 }
 .okt-wrap-btn svg { width: 14px; height: 14px; }
 .okt-pre-host:hover .okt-wrap-btn, .okt-wrap-btn:focus-visible, .okt-wrap-btn.active { opacity: 1; }
-.okt-wrap-btn:hover { color: var(--accent-strong); border-color: var(--accent); background: var(--accent-soft); }
+.okt-wrap-btn:hover { color: var(--text); background: color-mix(in srgb, var(--text) 8%, transparent); }
 .okt-wrap-btn.active { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 
 /* Wrap-on state — flip horizontal scroll into wrapping. Apply to the
@@ -2036,7 +2060,7 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
 /* A code file reads edge to edge: its lines are as long as its author
    made them, and the reading measure is for prose. */
 .okt-mdview[data-kind="text"] .okt-mdview-body { --okt-mdview-pad-top: 0px; padding: 0; }
-.okt-mdview[data-kind="text"] .okt-pre-host { margin: 0; }
+.okt-mdview[data-kind="text"] .okt-pre-host { margin: 0; border-radius: 0; }
 .okt-mdview[data-kind="text"] .okt-pre-host pre { border: 0; border-radius: 0; margin: 0; }
 /* Edge to edge too, so the row keeps its words and buttons off the
    frame's edges, and a rule parts it from the code. */

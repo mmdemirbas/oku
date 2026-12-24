@@ -150,7 +150,10 @@ def test_a_single_language_page_dims_the_label_and_hover_shows_it(page):
         what="single-language page",
     )
     opacity = """() => +getComputedStyle(document.getElementById('fenced').closest('section').querySelector('.okt-code-lang')).opacity"""
-    until(page, f"() => ({opacity})() < 0.3", what="the label dimmed at rest")
+    # Dimmed, not hidden: at 0.18 the label could not be read at all, so
+    # the rest state is 0.55 — quieter than a multi-language page's, and
+    # still a word a reader can see.
+    until(page, f"() => {{ const o = ({opacity})(); return o < 0.7 && o > 0.4; }}", what="the label dimmed at rest")
     pre.hover()
     until(page, f"() => ({opacity})() > 0.99", what="the label shown on hover")
 
