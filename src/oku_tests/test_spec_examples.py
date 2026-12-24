@@ -200,6 +200,21 @@ def test_the_printed_fence_round_trips_into_a_page(tmp_path, capsys) -> None:
     assert [i for i in issues if i["severity"] == "error"] == [], issues
 
 
+def test_mermaid_is_answered_with_the_plain_fence_and_it_lifts_to_a_diagram(capsys) -> None:
+    """`mermaid` is the name an author asks for — a measured author did,
+    got "unknown name", and wrote the fence from memory. What it prints
+    must be a fence the converter lifts into a diagram with its caption."""
+    import argparse
+
+    assert cli.cmd_spec(argparse.Namespace(name="mermaid", json=False)) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("```mermaid\n")
+    fence_and_caption = out.split("\n\n", 1)[0]
+    page = cli.md_to_v2_page(f"---\ntitle: P\n---\n\n## A\n\n{fence_and_caption}\n", "p")
+    diagrams = [b for b in page["b"] if isinstance(b, dict) and b.get("k") == "diagram"]
+    assert len(diagrams) == 1 and diagrams[0].get("caption")
+
+
 def test_an_unknown_name_suggests_a_real_one(capsys) -> None:
     """A typo costs one line, not a schema read."""
     import argparse

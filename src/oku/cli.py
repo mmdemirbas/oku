@@ -10730,6 +10730,7 @@ def cmd_spec(args: argparse.Namespace) -> int:
         print("\nalso: front-matter — every page-level key, with what it does")
         print("      kit          — every kit.json key, with what it does")
         print("      data         — a table's or chart's rows from a .csv / .tsv / .json file")
+        print("      mermaid      — a diagram as a plain ```mermaid fence")
         print("\noku spec <name>   one ready-to-paste payload")
         return 0
 
@@ -10812,6 +10813,21 @@ def cmd_spec(args: argparse.Namespace) -> int:
                 width=76,
             )
         )
+        return 0
+
+    # The fence most pages use for a diagram is plain ```mermaid, which
+    # GitHub draws too, and `mermaid` is the name an author asks for: a
+    # measured author got "unknown name" here and wrote the fence from
+    # memory. The diagram example, in the form the briefing teaches.
+    if args.name == "mermaid":
+        diagram = blocks.get("diagram") or {}
+        if args.json:
+            print(json.dumps(diagram, ensure_ascii=False))
+            return 0
+        print(f"```mermaid\n{diagram.get('src', '')}\n```")
+        if diagram.get("caption"):
+            print(f"*{diagram['caption']}*")
+        print("\nAn italic line right after the fence is the caption; ```oku-diagram is the JSON form.")
         return 0
 
     entry = _spec_entry(args.name)
