@@ -3066,7 +3066,9 @@ function canPinDrawer() {
 // the reader set, or widening the window again comes back empty.
 function setDrawerState(state, remember) {
   if (state === __okuDrawerState) return;
+  var wasModal = __okuDrawerState === 'modal';
   __okuDrawerState = state;
+  if (wasModal && state !== 'modal') __okuDrawerModal.leave();
   var body = document.body;
   body.classList.toggle('drawer-open', state !== 'closed');
   body.classList.toggle('drawer-peek', state === 'peek');
@@ -3078,10 +3080,84 @@ function setDrawerState(state, remember) {
   if (remember !== false) {
     try { localStorage.setItem(DRAWER_PIN_KEY, state === 'pinned' ? '1' : '0'); } catch (e) { /* private mode */ }
   }
+  if (state === 'modal' && !wasModal) __okuDrawerModal.enter();
   // Pinning insets the reading column and the rail with it, so every
   // mark's x changes. Nothing fires a window resize for a class change.
   if (window.__okuRebuildRail) window.__okuRebuildRail();
 }
+
+/* The modal drawer is a dialog, so it behaves as one. The scrim alone
+   covered the page for the eye only: Tab walked into the links behind
+   it and a screen reader read the page under the panel. Now the page
+   behind is `inert` (which also keeps Tab inside), the panel says it is
+   a modal dialog, focus moves into it, and closing hands focus back to
+   what opened it. "Behind" is what the scrim covers, so what is drawn
+   above it stays live: the Contents button, which stands over the
+   panel's top row and is how a phone reader closes it, the corner
+   cluster, and any overlay already open. */
+var DRAWER_SCRIM_Z = 90;   // body.drawer-modal::before in chrome.css
+var __okuDrawerModal = (function () {
+  var made = [];
+  var opener = null;
+  function keeps() {
+    var out = [];
+    var nav = document.querySelector('page-nav');
+    if (nav) out.push(nav);
+    document.querySelectorAll('.ctrl-btn.drawer-toggle').forEach(function (b) { out.push(b); });
+    return out;
+  }
+  function aboveScrim(el) {
+    var cs = getComputedStyle(el);
+    if (cs.position === 'static') return false;
+    var z = parseInt(cs.zIndex, 10);
+    return z > DRAWER_SCRIM_Z;
+  }
+  function enter() {
+    var nav = document.querySelector('page-nav');
+    if (!nav) return;
+    opener = document.activeElement;
+    var path = new Set();
+    keeps().forEach(function (k) {
+      for (var n = k; n && n !== document.body && n !== document.documentElement; n = n.parentElement) path.add(n);
+    });
+    path.forEach(function (n) {
+      var p = n.parentElement;
+      if (!p) return;
+      Array.prototype.forEach.call(p.children, function (c) {
+        if (path.has(c) || c.inert || c.tagName === 'SCRIPT' || c.tagName === 'STYLE') return;
+        if (aboveScrim(c)) return;
+        c.inert = true;
+        made.push(c);
+      });
+    });
+    nav.setAttribute('role', 'dialog');
+    nav.setAttribute('aria-modal', 'true');   // named by PageNav's own aria-label
+    if (!nav.hasAttribute('tabindex')) {
+      nav.setAttribute('tabindex', '-1');
+      nav.dataset.okuModalTabindex = '1';
+    }
+    // The panel, not its filter: focusing an input on a phone raises the
+    // keyboard over the list the reader opened the panel to see.
+    try { nav.focus({ preventScroll: true }); } catch (e) { nav.focus(); }
+  }
+  function leave() {
+    made.forEach(function (c) { c.inert = false; });
+    made = [];
+    var nav = document.querySelector('page-nav');
+    if (nav) {
+      nav.removeAttribute('role');
+      nav.removeAttribute('aria-modal');
+      if (nav.dataset.okuModalTabindex) { nav.removeAttribute('tabindex'); delete nav.dataset.okuModalTabindex; }
+    }
+    var active = document.activeElement;
+    var lost = !active || active === document.body || (nav && nav.contains(active));
+    if (lost && opener && opener.isConnected && typeof opener.focus === 'function') {
+      try { opener.focus({ preventScroll: true }); } catch (e) { opener.focus(); }
+    }
+    opener = null;
+  }
+  return { enter: enter, leave: leave };
+})();
 
 // Compatibility with the call sites that only ever wanted "put it away
 // after navigating". A pinned panel is not put away — that is the whole
