@@ -85,7 +85,11 @@ def _read_to(page, section: str) -> None:
     for _ in range(6):
         page.evaluate("id => document.getElementById(id).scrollIntoView({block: 'start'})", section)
         page.wait_for_timeout(250)
-        if 0 <= page.evaluate("id => document.getElementById(id).getBoundingClientRect().top", section) <= 120:
+        if (
+            0
+            <= page.evaluate("id => document.getElementById(id).getBoundingClientRect().top", section)
+            <= 120
+        ):
             break
     page.wait_for_timeout(500)
     page.evaluate("() => __okuResume.save()")
@@ -254,7 +258,10 @@ def test_at_390_the_offer_is_reachable_and_covers_nothing(page, built):
     assert offer is not None and offer["inView"], offer
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     # In flow: no fixed or absolute box, so nothing it could sit on top of.
-    assert page.evaluate("getComputedStyle(document.querySelector('.okt-resume')).position") in ("static", "relative")
+    assert page.evaluate("getComputedStyle(document.querySelector('.okt-resume')).position") in (
+        "static",
+        "relative",
+    )
 
 
 def test_garbage_in_storage_breaks_nothing(page, built):
