@@ -8550,3 +8550,25 @@ oku-chart .okc-pareto .okc-pareto-80-label {
   color: var(--text);
   outline: none;
 }
+
+/* iPhone Safari zooms the page when a field under 16px takes focus, and
+   leaves it zoomed after blur: the reader pinches back out after every
+   filter they type. Every field the kit draws gets 16px on a touch
+   screen (the site search is 16px already). The live snippet's editor
+   and its highlighted shadow change together, because the shadow has to
+   sit glyph for glyph under what the reader types. At the end of the
+   file because every one of these selectors is matched, at the same
+   specificity, by a rule further up that sets a smaller size. */
+@media (pointer: coarse) {
+  .okt-filter input,
+  page-nav .page-nav-filter-input,
+  .okt-cfg-colfilter,
+  .okt-groupby-select,
+  .okt-config-popover .okt-groupby-select,
+  .okc-cfg-select,
+  .okc-cfg-num,
+  .personalize-field input,
+  oku-snippet .okt-snippet-editor,
+  oku-snippet .okt-snippet-editor-shadow { font-size: 16px; }
+  oku-snippet .okt-snippet-editor-shadow code { font-size: inherit; }
+}
