@@ -3076,6 +3076,7 @@ function setDrawerState(state, remember) {
   body.classList.toggle('drawer-peek', state === 'peek');
   body.classList.toggle('drawer-pinned', state === 'pinned');
   body.classList.toggle('drawer-modal', state === 'modal');
+  __okuDrawerClosedInert(state);
   document.querySelectorAll('.ctrl-btn.drawer-toggle, .okt-rail-open').forEach(function (btn) {
     btn.setAttribute('aria-expanded', state === 'closed' ? 'false' : 'true');
   });
@@ -3097,6 +3098,28 @@ function setDrawerState(state, remember) {
    above it stays live: the Contents button, which stands over the
    panel's top row and is how a phone reader closes it, the corner
    cluster, and any overlay already open. */
+/* A closed drawer is parked off-canvas at `left: -100%`, out of sight
+   and still in the tab order: from the Contents button, Tab walked 21
+   links and buttons the reader could not see before it reached the
+   page, and a screen reader read them as page content. Closed, the
+   panel is `inert`. The Contents button is not inside it (it is in
+   page-chrome), so the way in stays where it was, and every state that
+   shows the panel (peek, pinned, modal) lifts the flag in the same call
+   that shows it. */
+function __okuDrawerClosedInert(state) {
+  var nav = document.querySelector('page-nav');
+  if (!nav) return;
+  var closing = state === 'closed';
+  // Focus inside a panel that turns inert would drop to <body>, and the
+  // next Tab would start from the top of the page. It goes back to the
+  // button that opens the panel.
+  if (closing && nav.contains(document.activeElement)) {
+    var btn = document.querySelector('.ctrl-btn.drawer-toggle');
+    if (btn) { try { btn.focus({ preventScroll: true }); } catch (e) { btn.focus(); } }
+  }
+  nav.inert = closing;
+}
+
 var DRAWER_SCRIM_Z = 90;   // body.drawer-modal::before in chrome.css
 var __okuDrawerModal = (function () {
   var made = [];
@@ -19119,6 +19142,9 @@ class PageNav extends HTMLElement {
   connectedCallback() {
     // aria-controls on the Contents button points here.
     if (!this.id) this.id = 'oku-page-nav';
+    // The drawer's state may be decided before the panel exists (a
+    // remembered pin restored at boot); the panel takes it on arrival.
+    __okuDrawerClosedInert(__okuDrawerState);
     this.setAttribute('aria-label', this.getAttribute('aria-label') || 'Contents');
     // DOM shape:
     //   .page-nav-scroll   ← flex-1, scrolls; holds the site-tree panel
