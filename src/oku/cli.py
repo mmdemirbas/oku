@@ -1116,7 +1116,38 @@ def _lift_fence_block(lang: str, body: str) -> dict | None:
     if not isinstance(payload, dict):
         return None
     payload.pop("k", None)
+    if kind == "table":
+        _stringify_table_numbers(payload)
     return {"k": kind, **payload}
+
+
+def _stringify_table_numbers(payload: dict) -> None:
+    """A table cell is text, and a number written as a JSON number is the
+    same text: `412` and `"412"` draw the same cell, sort the same way and
+    filter the same way. The schema takes only the string, so an author
+    pasting a dataset row as `["Aldmoor", "North", 412, 8.1]` was refused
+    once per row — measured on a 40-row data page, a schema error per row
+    and an extra round of edits for a spelling the reader cannot see.
+    Only plain numbers: a boolean or null in a cell is more likely a
+    mistake than a value, and the schema still says so."""
+
+    def text(v: object) -> object:
+        return json.dumps(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else v
+
+    if isinstance(payload.get("headers"), list):
+        payload["headers"] = [text(h) for h in payload["headers"]]
+
+    def rows(rs: object) -> object:
+        return (
+            [[text(c) for c in r] if isinstance(r, list) else r for r in rs] if isinstance(rs, list) else rs
+        )
+
+    payload["rows"] = rows(payload.get("rows"))
+    if payload["rows"] is None:
+        del payload["rows"]
+    for group in payload.get("groups") or []:
+        if isinstance(group, dict) and "rows" in group:
+            group["rows"] = rows(group["rows"])
 
 
 def md_to_v2_page(
