@@ -3228,6 +3228,13 @@ def _why_unresolved(
 
 
 _MD_HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.*?)(?:\s*\{#([\w-]+)\})?\s*$")
+# Elements the renderer already emits for every page. Written into an island
+# they draw a second copy beside the kit's, which follows neither the theme
+# nor the reader's settings: the briefing said "keep the chrome out of it" in
+# prose, and nothing failed when a page ignored it.
+_MD_HAND_CHROME_RE = re.compile(r"<(page-chrome|page-nav|page-toc|main|html|head|body)(?=[\s>/])", re.I)
+# Media that starts on its own takes the reader's pace away from them.
+_MD_AUTOPLAY_RE = re.compile(r"<(video|audio)\b[^>]*?\sautoplay\b", re.I)
 # Registry ids are human-readable keys, spaces included ("Iceberg paper",
 # "Time travel") — a \w-only id silently skipped most real references,
 # so unresolved ones were never reported.
@@ -3770,6 +3777,27 @@ def _lint_md_string(
             # own glossary page does that — and a raw-text body is a
             # sample.
             if not line_is_code:
+                for m in _MD_HAND_CHROME_RE.finditer(code_line):
+                    issues.append(
+                        (
+                            "warning",
+                            "hand-written-chrome",
+                            f"line {lineno}",
+                            f"<{m.group(1).lower()}> in an island draws a second copy of what the kit "
+                            "already renders for every page; delete it and keep the island to content.",
+                        )
+                    )
+                av = _MD_AUTOPLAY_RE.search(code_line)
+                if av:
+                    issues.append(
+                        (
+                            "warning",
+                            "autoplay",
+                            f"line {lineno}",
+                            f"<{av.group(1).lower()} autoplay> starts on its own and takes the reader's "
+                            "pace away; drop `autoplay` and keep `controls`.",
+                        )
+                    )
                 for m in _MD_ELEMENT_REF_RE.finditer(code_line):
                     attrs = {
                         k.lower(): (v if v is not None else w)
@@ -3789,6 +3817,16 @@ def _lint_md_string(
         hlevel = _MD_HEADING_LINE_RE.match(line)
         if hlevel and len(hlevel.group(1)) == 2 and open_els:
             _report_unclosed(f"before the `## {hlevel.group(2)}` heading")
+        if hlevel and len(hlevel.group(1)) > 4:
+            issues.append(
+                (
+                    "warning",
+                    "heading-too-deep",
+                    f"line {lineno}",
+                    f"`{hlevel.group(1)}` heading: the outline stops at `####`. Fold this level into "
+                    "its parent as a bold lead-in, or give the topic a `##` section of its own.",
+                )
+            )
         if _MD_SETEXT_EQ_RE.match(line) and prev_nonblank is not None:
             issues.append(
                 (
