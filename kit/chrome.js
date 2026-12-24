@@ -692,6 +692,10 @@ var __okuI18n = (function () {
      * declares itself and ships no table still 404s, and should: that
      * one is a missing translation, which is worth saying out loud. */
     if (!code || code === KIT_SOURCE_LANG || window.location.protocol === 'file:') {
+      /* No table is the answer, so the previous language's table goes:
+         left in place, every word built after this would be looked up
+         in it, and an English page would draw Turkish controls. */
+      table = null;
       loading = Promise.resolve(null);
       return loading;
     }
@@ -3273,6 +3277,18 @@ function __okuFetchAndRender(pagePath, anchor) {
     .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
     .then(function (page) {
       if (token !== __okuNavSeq) return;   // a later navigation owns the page now
+      // A page in another language is loaded, not rendered in place. The
+      // chrome around the page (the corner buttons, the menu rows, the
+      // rail, the contents) was built and translated once, in this page's
+      // language, and translation only maps English to the target, so a
+      // Turkish control stayed Turkish over an English page. The address
+      // bar already names the target, so a reload lands on it.
+      var nextLang = ((page.m && page.m.lang) || (page.meta && page.meta.lang) || '').toLowerCase();
+      var hereLang = (document.documentElement.lang || '').toLowerCase();
+      if (nextLang && hereLang && nextLang !== hereLang) {
+        window.location.reload();
+        return;
+      }
       // Set BEFORE calling render so the oku:rendered handlers
       // (buildTOC, etc.) see the right "current page" when they fire
       // — they need it to namespace TOC hrefs.
