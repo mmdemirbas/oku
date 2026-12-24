@@ -32,7 +32,6 @@
   "Dismiss for this session": "Bu oturum için kapat",
   "Display settings": "Görünüm ayarları",
   "Editable code · live preview": "Düzenlenebilir kod · canlı önizleme",
-  "Esc": "Esc",
   "Expand image": "Görseli büyüt",
   "Expand to fullscreen": "Tam ekrana geç",
   "Expanded view": "Büyütülmüş görünüm",
@@ -55,7 +54,6 @@
   "No results.": "Sonuç yok.",
   "Nothing to preview — the path is here to copy.": "Önizlenecek bir şey yok — yol yalnızca kopyalamak için burada.",
   "Carried as a file beside the page — it opens in a new tab.": "Sayfanın yanında ayrı bir dosya olarak geldi; yeni sekmede açılır.",
-  "On this page:": "Bu sayfada:",
   "One item was left out: a linked document is rendered, not run.": "Bir öge dışarıda bırakıldı: bağlantı verilen belge işlenir, çalıştırılmaz.",
   "One stylesheet was confined to this document so it cannot restyle the page.": "Bir biçem sayfası bu belgeye sınırlandı; sayfanın biçimini değiştiremez.",
   "Open file": "Dosyayı aç",
@@ -197,5 +195,13 @@
   "menu:Pie": "Pasta",
   "menu:Donut": "Halka",
   "menu:Arc start (deg)": "Yay başlangıcı (derece)",
-  "menu:Arc end (deg)": "Yay sonu (derece)"
+  "menu:Arc end (deg)": "Yay sonu (derece)",
+  "Results: {0}": "Sonuç: {0}",
+  "On this page: {0}": "Bu sayfada: {0}",
+  "this file only": "yalnızca bu dosya",
+  "site index unavailable": "site dizini yok",
+  "No matches in this file.": "Bu dosyada eşleşme yok.",
+  "Open the {0} build for full-site search.": "Site geneli arama için {0} derlemesini açın.",
+  "Site index unavailable and no matches on this page.": "Site dizini yok ve bu sayfada da eşleşme yok.",
+  "menu:Show more": "Daha fazla göster"
 }

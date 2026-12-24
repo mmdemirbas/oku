@@ -15,6 +15,7 @@ import pytest
 
 
 from oku import cli
+from oku.pack import SearchSection, page_search_sections
 
 
 # ---------- find_json_pages / find_html_files ----------
@@ -178,10 +179,14 @@ class TestExtractPageText:
 # ---------- inject_pagefind_body ----------
 
 
+def _opening(text: str) -> list[SearchSection]:
+    return [SearchSection(0, "", "", (text,))]
+
+
 class TestInjectPagefindBody:
     def test_inserts_before_body_close(self) -> None:
         html = "<html><body><h1>Hi</h1></body></html>"
-        out = cli.inject_pagefind_body(html, "indexable text", "Title")
+        out = cli.inject_pagefind_body(html, "Title", _opening("indexable text"))
         assert "data-pagefind-body" in out
         assert "indexable text" in out
         # The block lands before </body>, not after.
@@ -190,7 +195,7 @@ class TestInjectPagefindBody:
         assert idx_block < idx_close
 
     def test_escapes_lt_in_text(self) -> None:
-        out = cli.inject_pagefind_body("<body></body>", "1 < 2", "T")
+        out = cli.inject_pagefind_body("<body></body>", "T", _opening("1 < 2"))
         # The unescaped "<" would close the hidden div or worse.
         assert "1 &lt; 2" in out
         assert "1 < 2" not in out.replace("&lt;", "")
@@ -199,10 +204,63 @@ class TestInjectPagefindBody:
         # Defensive: a malformed input (no </body>) still gets the body
         # appended at the end rather than silently dropping it.
         original = "<div>only</div>"
-        out = cli.inject_pagefind_body(original, "x", "T")
+        out = cli.inject_pagefind_body(original, "T", _opening("x"))
         assert "data-pagefind-body" in out
         # Original content is preserved and the indexable block lands after it.
         assert out.startswith(original)
+
+
+class TestTheIndexIsTheRenderedPageCutAtItsHeadings:
+    """The index was the markdown source in one `<p>`: excerpts read
+    `> [!TLDR] >` and `**`, and with no heading in it Pagefind had no
+    sub-result to deep-link to, so every hit opened at the page top."""
+
+    PAGE = {
+        "k": "page",
+        "t": "Guide",
+        "m": {"summary": "A *short* summary."},
+        "b": [
+            "> [!TLDR]\n> **Bold** lead with [a link](other.md).\n\n"
+            "## Set up {#setup}\n\nRun `oku init` here.\n\n"
+            "### Özet\n\n- a list item\n\n| A | B |\n|---|---|\n| one | two |\n\n"
+            "```python\ndef needle(): pass\n```\n\n```mermaid\nflowchart TB\n  A --> B\n```\n\n"
+            "## Özet\n\nSecond one.",
+            {"k": "insight", "b": "Typed **block** words."},
+            {"k": "table", "headers": ["Col"], "rows": [["`cell`", "two"]], "href": "x.html"},
+        ],
+    }
+
+    def test_sections_carry_the_ids_the_renderer_gives(self) -> None:
+        secs = page_search_sections(self.PAGE)
+        assert [(s.level, s.anchor, s.title) for s in secs] == [
+            (0, "", ""),
+            (2, "setup", "Set up"),
+            (3, "özet", "Özet"),
+            (2, "özet-2", "Özet"),
+        ]
+
+    def test_no_markdown_syntax_reaches_the_index(self) -> None:
+        secs = page_search_sections(self.PAGE)
+        assert secs[0].lines == ("A short summary.", "Bold lead with a link.")
+        assert secs[1].lines == ("Run oku init here.",)
+        assert secs[2].lines == ("a list item", "A\tB", "one\ttwo", "def needle(): pass")
+        assert secs[3].lines == ("Second one.", "Typed block words.", "Col", "cell", "two")
+        text = " ".join(line for s in secs for line in s.lines)
+        for syntax in ("[!TLDR]", "**", "](", "{#", "flowchart", "```", "> "):
+            assert syntax not in text, syntax
+
+    def test_each_anchor_is_a_prefixed_heading_in_the_hidden_body(self) -> None:
+        out = cli.inject_pagefind_body("<body></body>", "Guide", page_search_sections(self.PAGE))
+        prefix = cli.SEARCH_ANCHOR_PREFIX
+        assert f'<h2 id="{prefix}setup">Set up</h2>' in out
+        assert f'<h3 id="{prefix}özet">Özet</h3>' in out
+        assert f'<h2 id="{prefix}özet-2">Özet</h2>' in out
+
+    def test_the_kit_strips_the_same_prefix_the_index_adds(self) -> None:
+        chrome = Path(__file__).resolve().parents[2] / "kit" / "chrome.js"
+        assert f"var SEARCH_ANCHOR_PREFIX = '{cli.SEARCH_ANCHOR_PREFIX}';" in chrome.read_text(
+            encoding="utf-8"
+        )
 
 
 # ---------- serve handler ----------

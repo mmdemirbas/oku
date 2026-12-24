@@ -2343,6 +2343,27 @@ of this family is named, not fixed: a chart reading's field names
 page, and some are the author's own field names, so they cannot simply
 be looked up.
 
+**Search takes the reader to what it found.** The site index was each
+page's markdown source in one hidden `<p>`, so an excerpt read
+`> [!TLDR] > **…**`, and with no heading in it Pagefind had no
+sub-result: every hit opened at the top of the page. `build_site` now
+writes the page's rendered words cut at its headings
+(`pack.page_search_sections`), each heading carrying the id the renderer
+gives it, de-duplicated as `uniqueAnchorId` does, under the prefix
+`SEARCH_ANCHOR_PREFIX` (`oku-idx-`) — unprefixed, the hidden copy would
+be a second element with that id, and at parse time the first. chrome.js
+strips the prefix from each sub-result's URL; the two constants are held
+against each other in `test_build_io.py`. Typed blocks index through
+their compact keys (`t`, `b`, `value`), which `extract_page_text` never
+read. Results come ten at a time with a "Show more" row, never ten and
+stop. The modal was the ninth surface built after localize: its words are
+looked up on every open. It sits above every overlay (1200), takes
+Escape in the capture phase so one press closes only the search, and a
+chosen result closes the modal and any overlay under it; an in-page
+`#id` hit is navigated by hand, because the browser scrolls nowhere when
+the hash is already that id. Held by `browser/test_site_search.py` in
+both delivery modes, at 1440 and 390.
+
 **A control moved into a popover is not in its toolbar any more.**
 `setView` updated the buttons with `ctrl.querySelectorAll` at click
 time, and the popover MOVES them out of `ctrl` while it is open.

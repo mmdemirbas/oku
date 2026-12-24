@@ -13,13 +13,14 @@ import json
 from pathlib import Path
 
 from oku import cli
+from oku.pack import SearchSection
 
 
 # ---------- Unicode ----------
 
 
 def test_inject_pagefind_body_preserves_unicode() -> None:
-    out = cli.inject_pagefind_body("<body></body>", "İstanbul", "Başlık")
+    out = cli.inject_pagefind_body("<body></body>", "Başlık", [SearchSection(0, "", "", ("İstanbul",))])
     assert "İstanbul" in out
     assert "Başlık" in out
 

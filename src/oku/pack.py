@@ -555,24 +555,25 @@ def _strip_inline(s: str) -> str:
     return s
 
 
+def _line_plain(line: str) -> str:
+    """One prose line of markdown as the words a reader sees: a quote or
+    alert marker, a list marker, a heading's `#`s and `{#id}` and every
+    inline mark gone; a table row as its cells, tab-separated."""
+    line = _ADMONITION_RE.sub("", _QUOTE_RE.sub("", line))
+    if _RULE_RE.match(line):
+        return ""
+    if line.lstrip().startswith("|"):
+        cells = [_inline_plain(c) for c in _CELL_SPLIT_RE.split(line.strip().strip("|"))]
+        return "\t".join(c for c in cells if c)
+    heading = _HEADING_RE.match(line)
+    return _inline_plain(heading.group(1) if heading else _LIST_RE.sub("", line))
+
+
 def _markdown_lines(md: str) -> list[str]:
     """Headings, paragraphs, list items and table cells of one markdown
     chunk; fenced code and island scripts are not text a reader reads."""
     prose, _fences = cli._split_md_fences(_SCRIPT_STYLE_RE.sub(" ", md))
-    out = []
-    for _n, line in prose:
-        line = _ADMONITION_RE.sub("", _QUOTE_RE.sub("", line))
-        if _RULE_RE.match(line):
-            continue
-        if line.lstrip().startswith("|"):
-            cells = [_inline_plain(c) for c in _CELL_SPLIT_RE.split(line.strip().strip("|"))]
-            text = "\t".join(c for c in cells if c)
-        else:
-            heading = _HEADING_RE.match(line)
-            text = _inline_plain(heading.group(1) if heading else _LIST_RE.sub("", line))
-        if text:
-            out.append(text)
-    return out
+    return [text for _n, line in prose if (text := _line_plain(line))]
 
 
 def page_plain_text(page: dict) -> str:
@@ -588,6 +589,140 @@ def page_plain_text(page: dict) -> str:
             if text:
                 lines.append(text)
     return "\n".join(lines)
+
+
+# The heading line as renderer.js reads it (`parseMarkdown`): column 0,
+# an optional `{#id}` after a space, a closing run of `#`s dropped from
+# the title. The id is the one the reader lands on, so it is read the
+# same way here, and the same `_md_slug` names a heading that pins none.
+_RENDER_HEADING_RE = re.compile(r"^(#{1,6})\s+(.+?)(?:\s+\{#([\w-]+)\})?\s*$")
+
+
+# The fields of a typed block that hold words the reader sees: the
+# compact v2 names (`t` a title, `b` a markdown body, `value` a cell) and
+# the long ones v1 payloads and charts use, a table's `headers` and
+# `rows` of plain strings. An allow-list, because the rest of a payload
+# is addresses, icons, colours and kinds. `extract_page_text` reads none
+# of the compact names, so an insight or a step-flow was not searchable.
+_TYPED_TEXT_KEYS = frozenset(
+    (
+        "t",
+        "b",
+        "title",
+        "summary",
+        "lead",
+        "caption",
+        "content",
+        "def",
+        "label",
+        "name",
+        "text",
+        "value",
+        "before",
+        "meta",
+        "headers",
+        "rows",
+        "num",
+    )
+)
+
+
+def _typed_lines(node: object, key: str = "") -> list[str]:
+    """The words a typed block draws, one entry per string it holds."""
+    if isinstance(node, str):
+        if key not in _TYPED_TEXT_KEYS:
+            return []
+        return _markdown_lines(node) if key == "b" else [t for t in [_inline_plain(node)] if t]
+    if isinstance(node, list):
+        return [line for n in node for line in _typed_lines(n, key)]
+    if isinstance(node, dict):
+        return [line for k, v in node.items() if k != "k" for line in _typed_lines(v, k)]
+    return []
+
+
+@dataclass(frozen=True)
+class SearchSection:
+    """One stretch of a page between two headings, for the search index.
+
+    `level` 0 and `anchor` "" is the page's opening, before any heading.
+    `anchor` is the id the rendered heading carries, or "" for a heading
+    whose title slugs to nothing (the renderer gives that one a
+    positional id after the fact, which no index can predict)."""
+
+    level: int
+    anchor: str
+    title: str
+    lines: tuple[str, ...]
+
+
+def page_search_sections(page: dict) -> list[SearchSection]:
+    """A page's rendered words, cut at its headings.
+
+    The index used to be the page's markdown source in one paragraph, so
+    a search excerpt read `> [!TLDR] > **…**` and had no heading to hang
+    a deep link from. Each section here carries the id its heading gets
+    in the DOM, de-duplicated the way `uniqueAnchorId` does it (`x`,
+    `x-2`, `x-3` in page order), and its text as a reader sees it.
+    Plain code fences stay, as they did: a reader searching for a name
+    they saw in a sample is searching for real content."""
+    meta = cli._page_meta(page)
+    opening = [meta[k] for k in ("eyebrow", "subtitle", "summary") if isinstance(meta.get(k), str)]
+    sections: list[tuple[int, str, str, list[str]]] = [(0, "", "", [_inline_plain(s) for s in opening])]
+    used: set[str] = set()
+
+    def unique(anchor: str) -> str:
+        if anchor in used:
+            n = 2
+            while f"{anchor}-{n}" in used:
+                n += 1
+            anchor = f"{anchor}-{n}"
+        used.add(anchor)
+        return anchor
+
+    def add(text: str) -> None:
+        if text:
+            sections[-1][3].append(text)
+
+    def typed_text(blk: dict) -> None:
+        for line in _typed_lines(blk):
+            add(line)
+
+    blocks = page.get("b")
+    if blocks is None:
+        # A v1 page: no markdown strings to cut, so the whole of it is
+        # the opening. It still indexes as words rather than source.
+        add(_inline_plain(cli.extract_page_text(page)))
+        blocks = []
+    for blk in blocks:
+        if isinstance(blk, dict):
+            typed_text(blk)
+            continue
+        if not isinstance(blk, str):
+            continue
+        prose, fences = cli._split_md_fences(_SCRIPT_STYLE_RE.sub(" ", blk))
+        events: list[tuple[int, str, str]] = [(n, "line", line) for n, line in prose]
+        events += [(n, lang, body) for n, lang, body, _closed in fences]
+        for _n, kind, value in sorted(events, key=lambda e: e[0]):
+            if kind == "line":
+                head = _RENDER_HEADING_RE.match(value)
+                if head:
+                    title = re.sub(r"\s+#+\s*$", "", head.group(2))
+                    anchor = head.group(3) or cli._md_slug(title)
+                    sections.append(
+                        (len(head.group(1)), unique(anchor) if anchor else "", _inline_plain(title), [])
+                    )
+                else:
+                    add(_line_plain(value))
+            elif kind.startswith("oku-"):
+                try:
+                    payload = json.loads(value)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(payload, dict):
+                    typed_text(payload)
+            elif kind != "mermaid":
+                add(re.sub(r"\s+", " ", value).strip())
+    return [SearchSection(lv, a, t, tuple(ls)) for lv, a, t, ls in sections if lv == 0 or t or ls]
 
 
 # ------------------------------------------------------------------ #

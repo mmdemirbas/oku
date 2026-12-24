@@ -19919,24 +19919,44 @@ var __okuSearch = (function () {
     return pagefindPromise;
   }
 
+  /* The modal's own words, looked up where they are used. The modal is
+     built on first open, after the page's localize pass, and it sits on
+     <body> outside every scope that pass walks — so a Turkish page read
+     an English placeholder over Turkish results. Set again on every
+     open: on a served page the string table is fetched, and the first
+     open can beat it. */
+  function labelModal() {
+    if (!modal) return;
+    modal.setAttribute('aria-label', okuT('Search'));
+    var input = modal.querySelector('.search-input');
+    input.setAttribute('placeholder', okuT('Search the site…'));
+    input.setAttribute('aria-label', okuT('Search query'));
+    var close = modal.querySelector('.search-close');
+    close.setAttribute('aria-label', okuT('Close'));
+    close.setAttribute('title', okuT('Close (Esc)'));
+  }
+
   function ensureModal() {
     if (modal) return modal;
     modal = document.createElement('div');
     modal.className = 'search-modal';
     modal.setAttribute('role', 'dialog');
     modal.setAttribute('aria-modal', 'true');
-    modal.setAttribute('aria-label', 'Search');
+    // The close control is a cross, not the word "Esc": a reader on a
+    // phone has no Escape key, and a label naming one tells them
+    // nothing. The key still works, and the title says so.
     modal.innerHTML =
       '<div class="search-backdrop"></div>' +
       '<div class="search-panel">' +
         '<header class="search-header">' +
-          '<input type="search" class="search-input" placeholder="Search the site…" aria-label="Search query" autocomplete="off">' +
-          '<button type="button" class="search-close" aria-label="Close">Esc</button>' +
+          '<input type="search" class="search-input" autocomplete="off">' +
+          '<button type="button" class="search-close">' + ICON_CROSS + '</button>' +
         '</header>' +
-        '<div class="search-status"></div>' +
+        '<div class="search-status" role="status"></div>' +
         '<ul class="search-results"></ul>' +
       '</div>';
     document.body.appendChild(modal);
+    labelModal();
     var input = modal.querySelector('.search-input');
     var status = modal.querySelector('.search-status');
     var resultsEl = modal.querySelector('.search-results');
@@ -19946,16 +19966,44 @@ var __okuSearch = (function () {
       if (t) clearTimeout(t);
       var query = input.value.trim();
       if (!query) {
+        searchToken++;
         resultsEl.innerHTML = '';
         status.textContent = '';
         return;
       }
       t = setTimeout(function () { runSearch(query, status, resultsEl); }, 180);
     });
-    modal.querySelector('.search-backdrop').addEventListener('click', hide);
-    modal.querySelector('.search-close').addEventListener('click', hide);
-    document.addEventListener('keydown', function (e) {
-      if (e.key === 'Escape' && modal.classList.contains('open')) hide();
+    modal.querySelector('.search-backdrop').addEventListener('click', function () { hide(true); });
+    modal.querySelector('.search-close').addEventListener('click', function () { hide(true); });
+    // Escape closes the search and nothing behind it. Captured on the
+    // window, ahead of every bubbling listener: the lightbox and the
+    // file viewer each take Escape on the document, so one press used
+    // to close the search AND the viewer the reader had opened it over.
+    window.addEventListener('keydown', function (e) {
+      if (e.key !== 'Escape' || !modal.classList.contains('open')) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      hide(true);
+    }, true);
+
+    // A result is a place to go, so choosing one ends the search: the
+    // modal and any overlay it was opened over close, and the reader
+    // sees where they went. An in-page hit is a bare `#id`, which the
+    // browser would scroll to BEHIND the modal and the viewer, and not
+    // at all when the hash was already that id; it is navigated here.
+    resultsEl.addEventListener('click', function (e) {
+      if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+      var a = e.target.closest && e.target.closest('a[href]');
+      if (!a || !resultsEl.contains(a)) return;
+      hide(false);
+      while (window.__okuLightbox && __okuLightbox.depth()) __okuLightbox.close();
+      var href = a.getAttribute('href') || '';
+      if (href.charAt(0) !== '#') return;  // another page: the browser, or the SPA router, takes it
+      e.preventDefault();
+      var decode = function (s) { try { return decodeURIComponent(s); } catch (err) { return s; } };
+      var id = decode(href.slice(1));
+      if (decode(window.location.hash.slice(1)) === id) __okuScrollToAnchor(id);
+      else window.location.hash = href;
     });
 
     // Focus trap — keep Tab / Shift-Tab inside the panel while the modal
@@ -20056,61 +20104,143 @@ var __okuSearch = (function () {
         excerpt: excerpt,
       });
     });
-    return hits.slice(0, 20);
+    // Every match, not the first twenty: the status counts what the
+    // list holds, and the list scrolls.
+    return hits;
+  }
+
+  /* `title` and `url` are text; `excerpt` is HTML the caller already
+     escaped (in-page) or Pagefind built with its <mark>s. `subs` are the
+     sections of one page that matched, each a deep link. */
+  function _hitItem(d) {
+    var li = document.createElement('li');
+    li.className = 'search-result';
+    var subs = d.subs || [];
+    li.innerHTML =
+      '<a href="' + escapeHTML(d.url || '') + '">' +
+        '<div class="search-result-title">' + escapeHTML(d.title || d.url || '') + '</div>' +
+        (subs.length ? '' : '<div class="search-result-excerpt">' + (d.excerpt || '') + '</div>') +
+      '</a>';
+    if (subs.length) {
+      var ul = document.createElement('ul');
+      ul.className = 'search-subs';
+      subs.forEach(function (s) {
+        var sl = document.createElement('li');
+        sl.innerHTML =
+          '<a href="' + escapeHTML(s.url) + '">' +
+            '<div class="search-sub-title">' + escapeHTML(s.title) + '</div>' +
+            '<div class="search-result-excerpt">' + (s.excerpt || '') + '</div>' +
+          '</a>';
+        ul.appendChild(sl);
+      });
+      li.appendChild(ul);
+    }
+    return li;
   }
 
   function _renderHits(hits, resultsEl) {
     resultsEl.innerHTML = '';
-    hits.forEach(function (d) {
+    hits.forEach(function (d) { resultsEl.appendChild(_hitItem(d)); });
+  }
+
+  /* The index names each heading `oku-idx-<id>` (SEARCH_ANCHOR_PREFIX in
+     cli.py) so it never shares an id with the page the renderer draws;
+     the link the reader follows carries the id the section really has. */
+  var SEARCH_ANCHOR_PREFIX = 'oku-idx-';
+  function _landing(url) {
+    return String(url || '').replace('#' + SEARCH_ANCHOR_PREFIX, '#');
+  }
+
+  /* One page of Pagefind's answer as a hit: the page, and up to three of
+     its sections that matched, most matches first. A hit in the page's
+     opening, before any heading, is the page itself. */
+  function _pagefindHit(d) {
+    var subs = (d.sub_results || []).filter(function (s) {
+      return String(s.url || '').indexOf('#' + SEARCH_ANCHOR_PREFIX) >= 0;
+    });
+    subs.sort(function (a, b) {
+      return ((b.weighted_locations || b.locations || []).length) -
+             ((a.weighted_locations || a.locations || []).length);
+    });
+    return {
+      url: d.url || '',
+      title: (d.meta && d.meta.title) ? d.meta.title : (d.url || ''),
+      excerpt: d.excerpt || '',
+      subs: subs.slice(0, 3).map(function (s) {
+        return { url: _landing(s.url), title: s.title || '', excerpt: s.excerpt || '' };
+      }),
+    };
+  }
+
+  var PAGEFIND_PAGE = 10;
+  var searchToken = 0;
+
+  /* Pagefind counts every page that matched and hands each one's data
+     over only when asked, so the list fetches ten at a time and a
+     "Show more" row asks for the next ten. It used to fetch ten and
+     stop, under a status counting all of them. */
+  function _showPagefind(results, from, resultsEl, token) {
+    var batch = results.slice(from, from + PAGEFIND_PAGE);
+    return Promise.all(batch.map(function (r) { return r.data(); })).then(function (datas) {
+      if (token !== searchToken) return;
+      var more = resultsEl.querySelector(':scope > .search-more');
+      if (more) more.remove();
+      datas.forEach(function (d) { resultsEl.appendChild(_hitItem(_pagefindHit(d))); });
+      var next = from + batch.length;
+      if (next >= results.length) return;
       var li = document.createElement('li');
-      li.className = 'search-result';
-      var url = escapeHTML(d.url || '');
-      var title = escapeHTML(d.title || (d.url || ''));
-      var excerpt = d.excerpt || '';
-      li.innerHTML =
-        '<a href="' + url + '">' +
-          '<div class="search-result-title">' + title + '</div>' +
-          '<div class="search-result-excerpt">' + excerpt + '</div>' +
-        '</a>';
+      li.className = 'search-more';
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.textContent = menuWord('Show more') + ' (' + (results.length - next) + ')';
+      btn.addEventListener('click', function () {
+        btn.disabled = true;
+        _showPagefind(results, next, resultsEl, token).then(function () {
+          // Keyboard focus moves to the first new result rather than
+          // falling to <body> with the button that held it.
+          var items = resultsEl.querySelectorAll(':scope > .search-result');
+          var first = items[next] && items[next].querySelector('a');
+          if (first) first.focus();
+        });
+      });
+      li.appendChild(btn);
       resultsEl.appendChild(li);
     });
   }
 
+  /* Counts are bare numerals after a label, in every language — a
+     plural is a grammar the kit would have to carry per language. */
+  function _inPageStatus(status, n, note) {
+    status.textContent = okuT('On this page: {0}', String(n)) + (note ? ' · ' + note : '');
+  }
+
   function runSearch(query, status, resultsEl) {
-    status.textContent = 'Searching…';
+    var token = ++searchToken;
+    status.textContent = okuT('Searching…');
     resultsEl.innerHTML = '';
     loadPagefind()
       .then(function (pagefind) {
         return pagefind.search(query);
       })
       .then(function (search) {
+        if (token !== searchToken) return;
         if (!search.results.length) {
           // Pagefind ran but found nothing. Fall back to in-page so
           // the reader at least sees same-page matches.
           var localHits = _inPageSearch(query);
           if (localHits.length) {
-            status.textContent = 'On this page: ' + localHits.length + ' match' + (localHits.length === 1 ? '' : 'es');
+            _inPageStatus(status, localHits.length, '');
             _renderHits(localHits, resultsEl);
             return;
           }
-          status.textContent = 'No results.';
+          status.textContent = okuT('No results.');
           return;
         }
-        status.textContent = search.results.length + ' result' + (search.results.length === 1 ? '' : 's');
-        // Resolve top 10 results' data
-        return Promise.all(search.results.slice(0, 10).map(function (r) { return r.data(); }))
-          .then(function (datas) {
-            var hits = datas.map(function (d) {
-              return {
-                url: d.url || '',
-                title: (d.meta && d.meta.title) ? d.meta.title : (d.url || ''),
-                excerpt: d.excerpt || '',
-              };
-            });
-            _renderHits(hits, resultsEl);
-          });
+        status.textContent = okuT('Results: {0}', String(search.results.length));
+        return _showPagefind(search.results, 0, resultsEl, token);
       })
       .catch(function (err) {
+        if (token !== searchToken) return;
         // Pagefind index missing (IDE-served, no build yet). Don't
         // dead-end the user — fall back to in-page search so they can
         // at least navigate the current document.
@@ -20121,21 +20251,19 @@ var __okuSearch = (function () {
         var solo = __okuStandalone();
         var localHits = _inPageSearch(query);
         if (localHits.length) {
-          status.innerHTML = 'On this page: <strong>' + localHits.length +
-            '</strong> match' + (localHits.length === 1 ? '' : 'es') +
-            ' &middot; <em>' + (solo ? 'this file only' : 'site index unavailable') + '</em>';
+          _inPageStatus(status, localHits.length, solo ? okuT('this file only') : okuT('site index unavailable'));
           _renderHits(localHits, resultsEl);
           return;
         }
         var msg = String((err && err.message) || err);
         if (solo) {
-          status.innerHTML = 'No matches in this file. ' +
-            'Open the <code>dist/site/</code> build for full-site search.';
+          status.innerHTML = escapeHTML(okuT('No matches in this file.')) + ' ' +
+            okuT('Open the {0} build for full-site search.', '<code>dist/site/</code>');
         } else if (/pagefind|404|Not Found|fetch|standalone/i.test(msg)) {
-          status.innerHTML = 'Site index unavailable and no matches on this page. ' +
+          status.innerHTML = escapeHTML(okuT('Site index unavailable and no matches on this page.')) + ' ' +
             okuT('Run {0} + view from {1} for full-site search.', '<code>oku build</code>', '<code>dist/site/</code>');
         } else {
-          status.textContent = 'Search error: ' + msg;
+          status.textContent = okuT('Search error:') + ' ' + msg;
         }
       });
   }
@@ -20144,16 +20272,22 @@ var __okuSearch = (function () {
   function show() {
     _focusBeforeOpen = document.activeElement;
     var m = ensureModal();
+    labelModal();
+    // Last in <body> as well as above every overlay's layer: an
+    // overlay opened after the modal was built is appended after it.
+    if (m !== document.body.lastElementChild) document.body.appendChild(m);
     m.classList.add('open');
     var input = m.querySelector('.search-input');
     setTimeout(function () { input.focus(); }, 20);
   }
-  function hide() {
+  // `restore` is false when the reader chose a result: handing focus
+  // back to whatever held it before would scroll the page back to it.
+  function hide(restore) {
     if (modal) modal.classList.remove('open');
-    if (_focusBeforeOpen && typeof _focusBeforeOpen.focus === 'function') {
+    if (restore !== false && _focusBeforeOpen && typeof _focusBeforeOpen.focus === 'function') {
       _focusBeforeOpen.focus();
-      _focusBeforeOpen = null;
     }
+    _focusBeforeOpen = null;
   }
 
   function addButton() {

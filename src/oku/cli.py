@@ -29,6 +29,7 @@ import datetime
 import difflib
 import errno
 import hashlib
+import html as html_lib
 import http.server
 import io
 import ipaddress
@@ -6477,22 +6478,38 @@ def extract_page_text(page_json: dict) -> str:
 _BODY_CLOSE_RE = re.compile(r"</body>", re.I)
 
 
-def inject_pagefind_body(html: str, text: str, title: str) -> str:
-    """Embed plain-text content in a hidden element for Pagefind to index.
+# Prefixed onto every heading id in the hidden search index. The index
+# sits in the same document as the page the renderer draws, so an
+# unprefixed copy of `#setup` would be a second element with that id —
+# and at parse time, before the renderer has drawn anything, the FIRST
+# one, which a fragment would scroll to and find hidden. chrome.js strips
+# the prefix from a Pagefind sub-result's URL (`SEARCH_ANCHOR_PREFIX`
+# there); `browser/test_site_search.py` lands on the section both ways.
+SEARCH_ANCHOR_PREFIX = "oku-idx-"
 
-    data-pagefind-body restricts indexing to the marked element; everything
-    else is ignored. data-pagefind-meta carries the title.
+
+def inject_pagefind_body(html: str, title: str, sections: list) -> str:
+    """Embed a page's rendered words in a hidden element for Pagefind.
+
+    data-pagefind-body restricts indexing to the marked element;
+    data-pagefind-meta carries the title. Each `pack.SearchSection` with
+    an anchor becomes a heading with an id, which is what Pagefind turns
+    into a sub-result: a hit deep in a long page links to its section
+    rather than to the top of the page.
     """
-    # Escape just enough for safety; full HTML escape is fine since this
-    # element is hidden from users.
-    safe_text = text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    safe_title = title.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-    block = (
-        "<div hidden data-pagefind-body>"
-        f'<h1 data-pagefind-meta="title">{safe_title}</h1>'
-        f"<p>{safe_text}</p>"
-        "</div>"
-    )
+
+    def esc(s: str) -> str:
+        return html_lib.escape(s, quote=True)
+
+    parts = ["<div hidden data-pagefind-body>", f'<h1 data-pagefind-meta="title">{esc(title)}</h1>']
+    for sec in sections:
+        if sec.level:
+            tag = f"h{min(6, max(2, sec.level))}"
+            id_attr = f' id="{esc(SEARCH_ANCHOR_PREFIX + sec.anchor)}"' if sec.anchor else ""
+            parts.append(f"<{tag}{id_attr}>{esc(sec.title)}</{tag}>")
+        parts.extend(f"<p>{esc(line)}</p>" for line in sec.lines)
+    parts.append("</div>")
+    block = "".join(parts)
     if _BODY_CLOSE_RE.search(html):
         return _BODY_CLOSE_RE.sub(lambda m: block + "\n</body>", html, count=1)
     return html + block
@@ -6571,9 +6588,10 @@ def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = N
                     encoding="utf-8",
                 )
             if _is_page(page):
-                text = extract_page_text(page)
+                from oku.pack import page_search_sections
+
                 title = _page_title(page) or src.stem
-                html = inject_pagefind_body(html, text, title)
+                html = inject_pagefind_body(html, title, page_search_sections(page))
 
         # The .md source travels with the page. It is the canonical
         # authoring surface (llms.txt points readers at it) and it is

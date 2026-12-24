@@ -7843,10 +7843,14 @@ oku-snippet .okt-snippet-preview {
    `:has()` rules that pulled it to 76px when the warning indicator was
    absent — where .width-toggle already was. */
 
+/* Above every overlay the reader can open search over: the lightbox
+   and the file viewer (1000), a chart's reading (1100) and the config
+   popovers (1150). At 400 the box opened UNDER an open viewer and took
+   the reader's typing out of sight. */
 .search-modal {
   position: fixed;
   inset: 0;
-  z-index: 400;
+  z-index: 1200;
   display: none;
   align-items: flex-start;
   justify-content: center;
@@ -7895,13 +7899,22 @@ oku-snippet .okt-snippet-preview {
 }
 .search-input::placeholder { color: var(--text-faint); }
 .search-close {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
   background: var(--surface-2);
   border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 4px 8px;
-  font: 600 11px 'JetBrains Mono', monospace;
+  border-radius: 6px;
   color: var(--text-soft);
   cursor: pointer;
+}
+.search-close svg { width: 14px; height: 14px; }
+@media (pointer: coarse) {
+  .search-close { width: 44px; height: 44px; }
 }
 .search-close:hover { background: var(--accent-soft); color: var(--accent-strong); }
 .search-status {
@@ -7942,6 +7955,44 @@ oku-snippet .okt-snippet-preview {
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-soft);
+}
+/* A page's matching sections, each a link to its heading. Indented
+   under the page title, so the page reads as the group and each section
+   as a place inside it. */
+.search-subs {
+  list-style: none;
+  margin: -6px 0 0;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--border-soft);
+}
+.search-result:has(> .search-subs) > a { border-bottom: 0; padding-bottom: 4px; }
+.search-subs a {
+  display: block;
+  padding: 8px 16px 8px 32px;
+  color: var(--text);
+  text-decoration: none;
+}
+.search-subs a:hover { background: var(--surface-2); }
+.search-sub-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  margin-bottom: 2px;
+}
+.search-more { padding: 10px 16px; }
+.search-more button {
+  width: 100%;
+  min-height: 36px;
+  font: 600 13px var(--font-ui, 'Inter', sans-serif);
+  color: var(--accent-strong);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}
+.search-more button:hover { background: var(--accent-soft); }
+@media (pointer: coarse) {
+  .search-more button { min-height: 44px; }
 }
 .search-result mark {
   background: var(--accent-soft);
