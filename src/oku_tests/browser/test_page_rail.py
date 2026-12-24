@@ -700,7 +700,9 @@ def test_the_marks_are_quiet_at_rest_and_full_when_reached_for(rendered):
     rendered.mouse.move(700, 600)
     rest = measured(rendered, f"() => ({alpha})('{sel}')")
     current = rendered.evaluate(f"() => ({alpha})('.okt-rail-mark.is-current')")
-    rendered.hover(".okt-rail-where")
+    # Over the section name, which is pointer-transparent: the capsule
+    # itself takes the hover, as a reader's pointer does.
+    rendered.hover("#oku-rail", position={"x": 40, "y": 18})
     opened = measured(rendered, f"() => ({alpha})('{sel}')")
     rendered.mouse.move(700, 600)
     assert rest is not None and rest < 0.5, f"a section mark at rest is {rest}"

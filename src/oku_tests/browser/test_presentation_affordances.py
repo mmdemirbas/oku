@@ -366,13 +366,15 @@ def test_cards_sit_on_a_field_darker_than_the_cards(rendered):
         return { field: getComputedStyle(field).backgroundColor,
                  card: getComputedStyle(card).backgroundColor,
                  border: getComputedStyle(card).borderTopColor,
-                 shadow: getComputedStyle(card).boxShadow };
+                 borderWidth: parseFloat(getComputedStyle(card).borderTopWidth) };
     }"""
     )
     field, card = _rgb(got["field"]), _rgb(got["card"])
     assert field != card, f"the card and its field are the same colour: {got}"
     assert sum(card) - sum(field) >= 12, f"field/card separation is too small to see: {got}"
-    assert got["shadow"] != "none", got
+    # In-flow content casts no shadow (direction B): the edge is one
+    # hairline, and it has to be a line the field does not already draw.
+    assert got["borderWidth"] >= 1 and _rgb(got["border"]) != field, got
 
 
 def test_a_card_sizes_to_its_own_content(rendered):
@@ -422,12 +424,13 @@ def test_list_cards_carry_the_same_edge(rendered):
         const card = document.querySelector('#big .okt-list-card');
         return { field: getComputedStyle(field).backgroundColor,
                  card: getComputedStyle(card).backgroundColor,
-                 shadow: getComputedStyle(card).boxShadow };
+                 border: getComputedStyle(card).borderTopColor,
+                 borderWidth: parseFloat(getComputedStyle(card).borderTopWidth) };
     }"""
     )
     rendered.evaluate("() => document.querySelector('#big [data-view=table]').click()")
     assert _rgb(got["field"]) != _rgb(got["card"]), got
-    assert got["shadow"] != "none", got
+    assert got["borderWidth"] >= 1 and _rgb(got["border"]) != _rgb(got["field"]), got
 
 
 # ---------- chrome buttons ----------

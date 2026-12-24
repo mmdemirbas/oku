@@ -192,7 +192,7 @@
   --border: #e5e2dc;
   --border-soft: #efede8;
   --primary: #22201c;
-  --accent: #6366f1;
+  --accent: #5457e0;  /* the link colour on a page with no accent: #6366f1 was 4.28:1 on --bg */
   --accent-soft: #e0e7ff;
   --accent-strong: #4338ca;
   --warning: #b45309;
@@ -1000,7 +1000,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
      they keep their shapes and their places at under half strength;
      opening the rail (hover, focus) brings them up, and the current
      mark and the one under the pointer are always at full. */
-  --okt-mark-rest: 0.45;
+  --okt-mark-rest: 0.35;
   display: flex; align-items: flex-start; gap: 14px;
   min-height: 36px; padding: 0 16px;
   border: 1px solid transparent;
@@ -1067,7 +1067,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 /* A touch pointer has no hover. Expanding on tap would grow the capsule
    under the finger that just committed to a target. */
 @media (hover: none) {
-  .okt-rail:hover { --okt-track-h: 12px; --okt-rail-scale: 1; --okt-mark-rest: 0.45; padding-bottom: 0; box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1); }
+  .okt-rail:hover { --okt-track-h: 12px; --okt-rail-scale: 1; --okt-mark-rest: 0.35; padding-bottom: 0; box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1); }
 }
 /* On a phone the capsule carries no marks, so the whole capsule is one
    target: it opens the contents, which is the map there. A real button

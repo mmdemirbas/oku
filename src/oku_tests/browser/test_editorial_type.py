@@ -135,9 +135,9 @@ def test_headings_are_the_tools_voice_and_prose_the_documents(desk) -> None:
         k: desk.evaluate(f"({FACE})('{sel}')")
         for k, sel in {
             "h1": "header.cover h1",
-            "h2": "#why",
+            "h2": "#why > h2",
             "h3": "#short",
-            "p": "#why ~ p",
+            "p": "#why > p",
             "subtitle": "header.cover .subtitle",
             "tldr": ".tldr .tldr-label",
         }.items()
@@ -186,9 +186,9 @@ ALIGN = """sel => getComputedStyle(document.querySelector(sel)).textAlign"""
 
 def test_a_line_holding_code_is_not_justified(desk) -> None:
     hyph = desk.evaluate("() => document.documentElement.getAttribute('data-oku-hyphens')")
-    plain = desk.evaluate(f"({ALIGN})('#why ~ p')")
+    plain = desk.evaluate(f"({ALIGN})('#why > p')")
     coded = desk.evaluate(
-        "() => getComputedStyle([...document.querySelectorAll('#why ~ p')].find(p => p.querySelector('code'))).textAlign"
+        "() => getComputedStyle([...document.querySelectorAll('#why > p')].find(p => p.querySelector('code'))).textAlign"
     )
     assert coded in ("start", "left"), coded
     if hyph == "on":
@@ -197,7 +197,7 @@ def test_a_line_holding_code_is_not_justified(desk) -> None:
 
 def test_a_phone_sets_prose_ragged_right(site, browser) -> None:
     page = _open(browser, site, 390, 664)
-    got = page.evaluate(f"({ALIGN})('#why ~ p')")
+    got = page.evaluate(f"({ALIGN})('#why > p')")
     page.close()
     assert got in ("start", "left"), got
 
@@ -248,7 +248,7 @@ def test_a_phone_has_a_strip_behind_its_corner_row(site, browser) -> None:
         """() => { const v = document.querySelector('.okt-top-veil');
         const r = v.getBoundingClientRect();
         const bottoms = [...document.querySelectorAll('.ctrl-btn, .okt-rail')]
-          .filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0)
+          .filter(e => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().height > 0 && e.getBoundingClientRect().top < 100)
           .map(e => e.getBoundingClientRect().bottom);
         const bg = getComputedStyle(v).backgroundColor;
         const a = (bg.match(/[\\d.]+(?=\\)$)/) || ['1'])[0];

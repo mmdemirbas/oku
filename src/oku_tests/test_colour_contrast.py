@@ -322,3 +322,15 @@ def test_the_text_ramp_is_readable_on_every_surface(css, theme, token, floor, su
     assert len(fg) == 2 and len(bg) == 2, (token, fg, surface, bg)
     ratio = contrast_ratio(fg[index], bg[index])
     assert ratio >= floor, f"{theme} {token} on {surface} is {ratio:.2f}:1, needs {floor}:1"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_the_default_accent_is_readable_as_a_link(css, surfaces, theme) -> None:
+    """A page that declares no accent draws its links in chrome.css's own
+    `--accent`, which the palette map above never sees. It was #6366f1,
+    4.28:1 on the page — found on a delivered report with no accent."""
+    index = 0 if theme == "light" else 1
+    accent = _hex_tokens(css, "--accent")[index]
+    for surface in ("--bg", "--surface"):
+        ratio = contrast_ratio(accent, surfaces[theme][surface])
+        assert ratio >= MIN_TEXT_RATIO, f"{theme} default --accent on {surface} is {ratio:.2f}:1"

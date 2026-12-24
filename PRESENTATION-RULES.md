@@ -169,7 +169,7 @@ positioned and `pointer-events: none`, so revealing it cannot push
 anything.
 
 **At rest the marks are quiet.** Every mark keeps its shape and its
-place, at under half strength (`--okt-mark-rest`, 0.45, multiplied into
+place, at about a third of their strength (`--okt-mark-rest`, 0.35, multiplied into
 each kind's opacity); opening the rail brings them to full, and the
 current mark and the one under the pointer are always at full. At full
 strength ninety marks on the reference page read as a ruler across the
