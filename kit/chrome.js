@@ -1553,8 +1553,10 @@ var __okuMdViewer = (function () {
   }
 
   function copyText(text, btn) {
-    if (!navigator.clipboard || !navigator.clipboard.writeText) return;
-    navigator.clipboard.writeText(text).then(function () { flash(btn); }, function () {});
+    __okuClipboardWrite(text).then(function () { flash(btn); }, function () {
+      btn.classList.add('failed');
+      setTimeout(function () { btn.classList.remove('failed'); }, 1400);
+    });
   }
 
   function onClick(e) {
@@ -5372,11 +5374,7 @@ function __okuCopyBySelection(html) {
 }
 
 function __okuCopyWrite(format, src) {
-  var writeText = function (text) {
-    return navigator.clipboard && navigator.clipboard.writeText
-      ? navigator.clipboard.writeText(text)
-      : Promise.reject(new Error('no clipboard'));
-  };
+  var writeText = __okuClipboardWrite;
   // The author's source, verbatim. Re-serialising the DOM would give
   // back A markdown, not THE markdown, and the round trip is the whole
   // reason to offer this format.
@@ -5618,22 +5616,40 @@ function __okuTableCopy(btn, text) {
     btn.classList.add(cls);
     window.setTimeout(function () { btn.classList.remove(cls); }, 1200);
   };
+  __okuClipboardWrite(text).then(
+    function () { flash('okt-flash-ok'); },
+    function () { flash('okt-flash-fail'); }
+  );
+}
+
+/* Every plain-text copy in the kit goes through here. `navigator.clipboard`
+   exists only in a secure context, so a site served over plain http on a
+   LAN name or address has none: the code blocks drew no copy button at
+   all, and the path, chip, chart and rebuild buttons drew one that did
+   nothing when pressed. A selected textarea and `execCommand('copy')`
+   still work there. Resolves when one of the two copied, rejects when
+   neither did, so every caller can show the reader which it was. */
+function __okuClipboardWrite(text) {
+  var bySelection = function () {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;top:0;';
+    document.body.appendChild(ta);
+    var active = document.activeElement;
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+    document.body.removeChild(ta);
+    if (active && active !== document.body && typeof active.focus === 'function') {
+      try { active.focus({ preventScroll: true }); } catch (e2) { /* gone */ }
+    }
+    return ok ? Promise.resolve() : Promise.reject(new Error('copy refused'));
+  };
   if (navigator.clipboard && navigator.clipboard.writeText) {
-    navigator.clipboard.writeText(text).then(
-      function () { flash('okt-flash-ok'); },
-      function () { flash('okt-flash-fail'); }
-    );
-    return;
+    return navigator.clipboard.writeText(text).catch(bySelection);
   }
-  var ta = document.createElement('textarea');
-  ta.value = text;
-  ta.style.cssText = 'position:fixed;opacity:0;left:-9999px;';
-  document.body.appendChild(ta);
-  ta.select();
-  var ok = false;
-  try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
-  document.body.removeChild(ta);
-  flash(ok ? 'okt-flash-ok' : 'okt-flash-fail');
+  return bySelection();
 }
 
 /* ============ Reading aids: progress, back-to-top, copy-btn, glossary ============ */
@@ -5728,7 +5744,6 @@ function initReadingAids() {
      guarded by `if (pre.querySelector('.copy-btn')) return`. Icon-only
      (clipboard → checkmark on success → cross on failure). */
   (function () {
-    if (!navigator.clipboard) return;
     document.querySelectorAll('pre').forEach(function (pre) {
       // Skip pres inside Custom Elements that render their own
       // toolbar (charts, diagrams, snippets, tooltip popovers). The
@@ -5760,7 +5775,7 @@ function initReadingAids() {
         var text = (owner && typeof owner._okuCopyText === 'string')
           ? owner._okuCopyText
           : (code ? code.textContent : pre.textContent);
-        navigator.clipboard.writeText(text).then(function () {
+        __okuClipboardWrite(text).then(function () {
           btn.innerHTML = ICON_CHECK;
           btn.classList.add('copied'); btn.classList.remove('error');
           setTimeout(function () {
@@ -9335,8 +9350,7 @@ class OkuFilePath extends HTMLElement {
       // reader just clicked.
       e.stopPropagation();
       e.preventDefault();
-      if (!navigator.clipboard || !navigator.clipboard.writeText) return;
-      navigator.clipboard.writeText(path).then(function () {
+      __okuClipboardWrite(path).then(function () {
         copy.classList.add('okt-flash-ok');
         setTimeout(function () { copy.classList.remove('okt-flash-ok'); }, 1200);
       }, function () {
@@ -15624,12 +15638,10 @@ function __okuEnhanceBarCharts(root) {
           }
         });
         var tsv = lines.join('\n');
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(tsv).then(
-            function () { btns[0].classList.add('okt-flash-ok'); setTimeout(function () { btns[0].classList.remove('okt-flash-ok'); }, 1200); },
-            function () { btns[0].classList.add('okt-flash-fail'); setTimeout(function () { btns[0].classList.remove('okt-flash-fail'); }, 1200); }
-          );
-        }
+        __okuClipboardWrite(tsv).then(
+          function () { btns[0].classList.add('okt-flash-ok'); setTimeout(function () { btns[0].classList.remove('okt-flash-ok'); }, 1200); },
+          function () { btns[0].classList.add('okt-flash-fail'); setTimeout(function () { btns[0].classList.remove('okt-flash-fail'); }, 1200); }
+        );
       });
       // Expand → lightbox. Move-not-clone so legend chip handlers
       // continue to fire inside the lightbox.
@@ -16604,8 +16616,7 @@ var __okuVisualTools = (function () {
   }
 
   function copyText(btn, text, restoreIcon) {
-    if (!navigator.clipboard) return;
-    navigator.clipboard.writeText(text)
+    __okuClipboardWrite(text)
       .then(function () { flash(btn, 'ok', restoreIcon); })
       .catch(function () { flash(btn, 'fail', restoreIcon); });
   }
@@ -19350,8 +19361,7 @@ class PageNav extends HTMLElement {
       // and it is what the reader falls back to when the copy does.
       cmd.hidden = false;
       btn.setAttribute('aria-expanded', 'true');
-      if (!navigator.clipboard || !navigator.clipboard.writeText) return;
-      navigator.clipboard.writeText(build.cmd).then(function () {
+      __okuClipboardWrite(build.cmd).then(function () {
         // Restore to the captured label, never to whatever the button
         // reads now — a second click during the flash would otherwise
         // make "Copied" permanent.

@@ -2310,11 +2310,13 @@ class TestTableCopyTSV:
     def test_table_renders_copy_button(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
         assert 'title="Copy data (TSV)"' in js, "Table toolbar must include a Copy data (TSV) button"
-        # Click handler must write headers + visible rows as TSV
-        # via navigator.clipboard.writeText.
-        assert "navigator.clipboard.writeText(tsv)" in js, (
-            "Copy button must use navigator.clipboard.writeText to send the TSV to the clipboard"
+        # Click handler must write headers + visible rows as TSV through
+        # the one clipboard writer, which falls back where
+        # navigator.clipboard is missing (any plain-http origin).
+        assert "__okuTableCopy(copyBtn, __okuTableTsv(table))" in js, (
+            "Copy button must send the table's TSV through __okuTableCopy"
         )
+        assert "__okuClipboardWrite(text)" in js, "__okuTableCopy must write through __okuClipboardWrite"
 
 
 class TestMermaidUniversalHover:
@@ -2734,8 +2736,9 @@ class TestBarChartToolbar:
         navigator.clipboard.writeText."""
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
         assert 'title="Copy data (TSV)"' in js, "Bar toolbar must include a Copy data (TSV) button"
-        assert "navigator.clipboard.writeText(tsv)" in js, (
-            "Copy button must call navigator.clipboard.writeText"
+        assert "__okuClipboardWrite(tsv)" in js, (
+            "Copy button must write through __okuClipboardWrite, which falls back where "
+            "navigator.clipboard is missing"
         )
 
     def test_bar_toolbar_expand_button_moves_into_lightbox(self, repo_root: Path) -> None:

@@ -1879,6 +1879,8 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   background: var(--accent-soft);
 }
 .okt-mdview-copy.copied { color: var(--success); border-color: currentColor; }
+.okt-viewer-copypath.failed { color: var(--danger); }
+.okt-mdview-copy.failed { color: var(--danger); border-color: currentColor; }
 /* Open in the reader's editor: the chosen editor and a caret joined into
    one control, and the list under the caret. Before a choice there is
    only the caret's half, labelled. */
