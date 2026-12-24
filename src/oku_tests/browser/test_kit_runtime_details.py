@@ -80,8 +80,11 @@ def _mindmap_fills(pg) -> dict:
     return pg.evaluate("""() => {
       const svg = document.querySelector('oku-diagram .okd-render svg');
       if (!svg) return null;
-      const circle = svg.querySelector('circle.node-bkg');
-      const branch = svg.querySelector('path.node-bkg');
+      // Mermaid 12 dropped the `node-bkg` class these used to name, and
+      // both tests skipped — measuring nothing — until the selectors
+      // followed. The root is section -1, the first branch section 0.
+      const circle = svg.querySelector('.section--1 :is(circle, rect, path, polygon)');
+      const branch = svg.querySelector('.section-0 :is(circle, rect, path, polygon)');
       if (!circle || !branch) return null;
       return { root: getComputedStyle(circle).fill, branch: getComputedStyle(branch).fill,
                page: getComputedStyle(document.body).backgroundColor };
@@ -95,8 +98,7 @@ def test_a_mindmap_changes_colour_with_the_theme(browser, served) -> None:
     pg = _page(browser, served)
     try:
         light = _mindmap_fills(pg)
-        if light is None:
-            pytest.skip("this mermaid build did not draw a mindmap node to measure")
+        assert light is not None, "no mindmap node to measure"
         # Through the kit's own control: `applyTheme` sets the attribute,
         # `announceTheme` is what tells the diagram to re-render, and only
         # the path a reader takes does both. That path is a segment in the
@@ -118,8 +120,7 @@ def test_a_mindmap_root_node_is_not_black_on_a_dark_page(browser, served) -> Non
     try:
         _wait.after_rerender(pg, lambda: flip_theme(pg))
         fills = _mindmap_fills(pg)
-        if fills is None:
-            pytest.skip("this mermaid build did not draw a mindmap node to measure")
+        assert fills is not None, "no mindmap node to measure"
         assert fills["root"] != "rgb(0, 0, 0)", "the root node is painted black on a dark page"
         assert contrast(fills["root"], fills["page"]) >= 1.6, f"root {fills['root']} on page {fills['page']}"
     finally:

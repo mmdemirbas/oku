@@ -759,6 +759,11 @@ class TestPayloadBudget:
     # browser's own clear cross hidden: 1,511,491. With the language, header, drawer and menu fixes landed beside it: 1,520,888.
     # Then by `__okuTrimGanttToday`, which keeps a plan that is not now
     # from drawing 2px tall in its column: 1,503,178.
+    # Then by `mermaidPalette()`: every per-type palette variable Mermaid
+    # reads (sections, pie, git, journey, quadrant, xychart, radar,
+    # gantt, packet, edge labels) set from the two ramps, where section
+    # labels measured 1.1-2.1:1 and pie slices 1.04-1.18:1 on the page:
+    # 1,509,911.
     KIT_BUDGET_BYTES = 1_540_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit

@@ -17102,6 +17102,117 @@ var __mermaidLoader = (function () {
     var v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
     return v || fallback;
   }
+  /* Mermaid's per-type palette variables from the kit's two ramps.
+     Pure — resolved colours in, { themeVariables, css } out — so the
+     re-render on a theme flip recomputes all of it from the new tokens.
+
+     Where Mermaid reads one variable as a plate AND as a line, the
+     plate wins the variable and `css` gives the line back its mark:
+     cScaleN fills a mindmap node and also strokes the edge into it, and
+     fills a radar curve. A pale plate as an edge vanishes on a light
+     page, a saturated mark under --text fails 4.5:1 — so neither value
+     can serve both. Mermaid appends themeCSS after its own rules. */
+  var MERMAID_COLOR_LIMIT = 12;  // Mermaid's THEME_COLOR_LIMIT
+  function mermaidPalette(series, soft, t) {
+    function mark(i) { return series[i % series.length]; }
+    function plate(i) { return soft[i % soft.length]; }
+    var v = {}, css = '';
+    // Section colours: mindmap, timeline, kanban, treemap, radar.
+    // Section N is cScale N+1 (Mermaid's `.section-${N-1}`); every one
+    // is a plate under --text, cScale0 the accent's.
+    for (var i = 0; i < MERMAID_COLOR_LIMIT; i++) {
+      var m = i === 0 ? t.accent : mark(i - 1);
+      v['cScale' + i] = i === 0 ? t.accentSoft : plate(i - 1);
+      v['cScaleLabel' + i] = t.text;
+      v['cScalePeer' + i] = m;
+      v['cScaleInv' + i] = m;
+      css += '.section-edge-' + (i - 1) + '{stroke:' + m + ';}'
+        + '.section-' + (i - 1) + ' rect,.section-' + (i - 1) + ' path,.section-' + (i - 1) + ' circle,.section-' + (i - 1) + ' polygon{stroke:' + m + ';}'
+        + '.radarCurve-' + i + ',.radarLegendBox-' + i + '{fill:' + mark(i) + ';stroke:' + mark(i) + ';color:' + mark(i) + ';}';
+    }
+    // A mindmap's root (`.section--1`) is the one node drawn solid, in
+    // --accent-strong with the page colour on it (7.6:1 light, 12.6:1
+    // dark), so the centre of the figure reads as its centre. Said here
+    // and not through cScale0, which a treemap also reads for a section.
+    css += '.section--1 rect,.section--1 path,.section--1 circle,.section--1 polygon{fill:' + t.accentStrong + ';stroke:' + t.accentStrong + ';}'
+      + '.section--1 text{fill:' + t.bg + ';}.section--1 span{color:' + t.bg + ';}';
+    // A treemap picks a label's colour from an ordinal scale fed in a
+    // different order from the fill's, so a label lands on another
+    // section's plate: measured, the page colour on a pale plate at
+    // 1.03:1. Every treemap fill is a plate, so every label is --text.
+    // Mermaid writes that fill inline, hence !important — inside the
+    // diagram's own stylesheet, not the kit's cascade.
+    css += '.treemapLabel,.treemapValue,.treemapSectionLabel,.treemapSectionValue{fill:' + t.text + ' !important;}';
+    // Pie: slices are marks, opaque, parted by the page's own colour;
+    // the percentage written on a slice is the page colour too, which
+    // clears 4.5:1 on every mark in both themes.
+    for (var p = 1; p <= MERMAID_COLOR_LIMIT; p++) v['pie' + p] = mark(p - 1);
+    v.pieOpacity = '1';
+    v.pieStrokeColor = t.bg;
+    v.pieOuterStrokeColor = t.border;
+    v.pieSectionTextColor = t.bg;
+    v.pieTitleTextColor = t.text;
+    v.pieLegendTextColor = t.text;
+    // Journey: section and task plates.
+    for (var j = 0; j < 8; j++) v['fillType' + j] = plate(j);
+    // gitGraph: a branch is a line, so its colour is a mark; its name is
+    // written on a plate of that colour, in the page colour.
+    for (var g = 0; g < 8; g++) {
+      v['git' + g] = mark(g);
+      v['gitBranchLabel' + g] = t.bg;
+    }
+    v.commitLabelColor = t.text;
+    v.commitLabelBackground = t.surface2;
+    v.tagLabelColor = t.text;
+    v.tagLabelBackground = t.accentSoft;
+    v.tagLabelBorder = t.accent;
+    // Quadrant chart: four plates, the points and every word in --text.
+    for (var q = 1; q <= 4; q++) {
+      v['quadrant' + q + 'Fill'] = plate(q - 1);
+      v['quadrant' + q + 'TextFill'] = t.text;
+    }
+    v.quadrantPointFill = t.text;
+    v.quadrantPointTextFill = t.text;
+    v.quadrantXAxisTextFill = t.text;
+    v.quadrantYAxisTextFill = t.text;
+    v.quadrantTitleFill = t.text;
+    v.quadrantInternalBorderStrokeFill = t.border;
+    v.quadrantExternalBorderStrokeFill = t.textSoft;
+    // Gantt's alternate band is Mermaid's literal white at 0.2 opacity,
+    // a pale stripe on a dark page under light task text (measured
+    // 1.43:1). --text-soft at the same opacity is a quiet stripe in both.
+    v.altSectionBkgColor = t.textSoft;
+    // `excludes weekends` paints Mermaid's literal #eeeeee: a bright
+    // band under light task text on a dark page (measured 1.43:1).
+    v.excludeBkgColor = t.border;
+    // An active task was the accent with --text on it: 2.97:1 light,
+    // 1.51:1 dark. A plate like every other task, in its own hue.
+    v.activeTaskBkgColor = plate(1);
+    v.activeTaskBorderColor = mark(1);
+    // Packet: Mermaid's defaults are black on whatever the page is.
+    v.packet = {
+      startByteColor: t.text, endByteColor: t.text, labelColor: t.text, titleColor: t.text,
+      blockStrokeColor: t.textSoft, blockFillColor: t.surface2,
+    };
+    // XY chart: bars and lines are marks.
+    v.xyChart = {
+      backgroundColor: 'transparent',
+      titleColor: t.text, dataLabelColor: t.text, legendTextColor: t.text,
+      xAxisTitleColor: t.text, xAxisLabelColor: t.text, xAxisTickColor: t.textSoft, xAxisLineColor: t.textSoft,
+      yAxisTitleColor: t.text, yAxisLabelColor: t.text, yAxisTickColor: t.textSoft, yAxisLineColor: t.textSoft,
+      plotColorPalette: series.join(','),
+    };
+    // Edge labels. An oku-diagram is drawn on --surface, and Mermaid
+    // gives an HTML label half the edge-label colour (`.labelBkg`) and
+    // an ER label box 0.7 opacity, so the line ran visibly through the
+    // words. Opaque, in the diagram's own colour: the line breaks
+    // around the label instead.
+    v.edgeLabelBackground = t.surface;
+    css += '.labelBkg,.edgeLabel,.edgeLabel p,.edgeLabel span{background-color:' + t.surface + ';}'
+      + '.edgeLabel rect,.edgeLabel .label rect{fill:' + t.surface + ';opacity:1;}'
+      + '.relationshipLabelBox{fill:' + t.surface + ';opacity:1;}';
+    return { themeVariables: v, css: css };
+  }
   function buildConfig() {
     var accent       = token('--accent',         '#0f766e');
     var accentSoft   = token('--accent-soft',    '#ccfbf1');
@@ -17116,11 +17227,27 @@ var __mermaidLoader = (function () {
     var danger       = token('--danger',         '#b91c1c');
     var dangerSoft   = token('--danger-soft',    '#fee2e2');
     var isDark       = document.documentElement.getAttribute('data-theme') === 'dark';
-    var series2      = token('--series-2',       '#b45309');
-    var series3      = token('--series-3',       '#4338ca');
-    var series5      = token('--series-5',       '#15803d');
-    var series6      = token('--series-6',       '#be185d');
-    var series7      = token('--series-7',       '#0369a1');
+    /* The two ramps, as the rest of the kit uses them: `--series-N` is
+       for a MARK (a slice, a bar, a line, a commit) and clears 3:1 on
+       the page in both themes, and `--series-N-soft` is a PLATE, a fill
+       with a label written on it in `--text` (CLAUDE.md, the Mermaid
+       colour rule). Mermaid's own palette variables are derived from
+       primaryColor by hue rotation and a fixed darken, which is what
+       left section labels at 1.1-2.1:1 and the first pie slices at the
+       page's own colour; every one it reads is set from these. */
+    var SERIES_FALLBACK = ['#0f766e', '#b45309', '#4338ca', '#c2410c', '#15803d',
+      '#be185d', '#0369a1', '#4d7c0f', '#7c2d12', '#4b5563'];
+    var SOFT_FALLBACK = ['#ccfbf1', '#fef3c7', '#e0e7ff', '#ffedd5', '#dcfce7',
+      '#fce7f3', '#e0f2fe', '#ecfccb', '#fed7aa', '#e5e7eb'];
+    var series = [], soft = [];
+    for (var si = 0; si < 10; si++) {
+      series.push(token('--series-' + (si + 1), SERIES_FALLBACK[si]));
+      soft.push(token('--series-' + (si + 1) + '-soft', SOFT_FALLBACK[si]));
+    }
+    var vars = mermaidPalette(series, soft, {
+      text: text, textSoft: textSoft, bg: bg, border: border,
+      accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2,
+    });
     return {
       startOnLoad: false,
       // Diagram text is not always trusted (agents write it, a board
@@ -17149,7 +17276,7 @@ var __mermaidLoader = (function () {
       // Flowchart geometry: curved edges + generous spacing read far
       // less "boring boxes-and-lines" than the sharp default.
       flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, padding: 14, nodeSpacing: 46, rankSpacing: 54, diagramPadding: 8 },
-      themeVariables: {
+      themeVariables: Object.assign({
         /* Mermaid derives the colours it is not given by lightening or
            darkening the ones it is, and `darkMode` is the flag that
            decides which direction. Left at its default (false) on a
@@ -17176,7 +17303,6 @@ var __mermaidLoader = (function () {
         lineColor:        accent,
         textColor:        text,
         titleColor:       text,
-        edgeLabelBackground: bg,
         // Sequence
         actorBkg:         surface,
         actorBorder:      accent,
@@ -17214,27 +17340,9 @@ var __mermaidLoader = (function () {
         classText:        text,
         relationColor:    textSoft,
         relationLabelColor: text,
-        // Mindmap / timeline / journey. Every other value here is
-        // resolved from a token; these five were literals, and the
-        // literals are the LIGHT theme's values — so a mindmap node
-        // stayed #b45309 after the reader switched to dark, on a page
-        // where everything around it had inverted. The re-render on
-        // `oku:theme-changed` was working the whole time; there was
-        // nothing theme-dependent left in these six lines for it to
-        // pick up. `--series-*` exists for exactly this and inverts
-        // per theme.
-        cScale0: accent,
-        cScale1: series2,
-        cScale2: series3,
-        cScale3: series5,
-        cScale4: series6,
-        cScale5: series7,
-        cScaleLabel0: text,
-        cScaleLabel1: text,
-        cScaleLabel2: text,
-        cScaleLabel3: text,
-        cScaleLabel4: text,
-        cScaleLabel5: text,
+        // Mindmap / timeline / journey / pie / xychart / quadrant /
+        // gitGraph / kanban / treemap / radar: from mermaidPalette(),
+        // merged below, so the two ramps are read in one place.
         // Gantt
         gridColor:        border,
         sectionBkgColor:  surface2,
@@ -17245,13 +17353,16 @@ var __mermaidLoader = (function () {
         taskTextLightColor: text,
         taskTextOutsideColor: text,
         taskTextClickableColor: accentStrong,
-        activeTaskBkgColor: accent,
-        activeTaskBorderColor: accentStrong,
         doneTaskBkgColor: surface,
         doneTaskBorderColor: textFaint,
         critBkgColor:     dangerSoft,
         critBorderColor:  danger,
-      },
+      }, vars.themeVariables),
+      // Mermaid appends this after each diagram's own rules, scoped to
+      // the svg, so it wins at equal specificity. It carries what the
+      // palette variables cannot say: where one variable is both a
+      // plate and a line (see mermaidPalette).
+      themeCSS: vars.css,
     };
   }
   function load() {
