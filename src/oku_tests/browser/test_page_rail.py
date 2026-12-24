@@ -688,6 +688,26 @@ def test_heading_depth_is_visible_in_the_rail(rendered):
     assert got["sub"]["w"] < got["section"]["w"] < got["title"]["w"], got
 
 
+def test_the_marks_are_quiet_at_rest_and_full_when_reached_for(rendered):
+    """At full strength the marks read as a ruler across the top of every
+    page, ahead of the title. At rest a section, sub-heading or figure
+    mark is under half strength — its shape and place unchanged, which
+    the silhouette and depth tests above hold — and opening the rail
+    brings it up. The current mark is always at full."""
+    alpha = """sel => { const m = document.querySelector(sel);
+        return m ? +getComputedStyle(m, '::before').opacity : null; }"""
+    sel = '.okt-rail-mark[data-kind="section"]:not(.is-current)'
+    rendered.mouse.move(700, 600)
+    rest = measured(rendered, f"() => ({alpha})('{sel}')")
+    current = rendered.evaluate(f"() => ({alpha})('.okt-rail-mark.is-current')")
+    rendered.hover(".okt-rail-where")
+    opened = measured(rendered, f"() => ({alpha})('{sel}')")
+    rendered.mouse.move(700, 600)
+    assert rest is not None and rest < 0.5, f"a section mark at rest is {rest}"
+    assert opened is not None and opened > 0.85, f"a section mark in the open rail is {opened}"
+    assert current is None or current > 0.99, f"the current mark is {current}"
+
+
 # ---------- the swell ----------
 
 

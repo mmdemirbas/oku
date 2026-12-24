@@ -168,6 +168,18 @@ inside 32. Change one, re-check the other two. The label is absolutely
 positioned and `pointer-events: none`, so revealing it cannot push
 anything.
 
+**At rest the marks are quiet.** Every mark keeps its shape and its
+place, at under half strength (`--okt-mark-rest`, 0.45, multiplied into
+each kind's opacity); opening the rail brings them to full, and the
+current mark and the one under the pointer are always at full. At full
+strength ninety marks on the reference page read as a ruler across the
+top of every page — the busiest texture on the first screen, ahead of
+the title, and one of the reasons the owner called the kit dated. The
+shapes still say what each mark points at; they say it once a reader
+reaches for the rail. The capsule's edge is a hairline ring rather than
+a border plus a shadow. Held by
+`test_page_rail.py::test_the_marks_are_quiet_at_rest_and_full_when_reached_for`.
+
 It was a 12px strip along the top edge of the window, above the buttons
 rather than among them, with ticks and no number — and a reader said it
 looked as if the file were broken, which is what a band of scattered

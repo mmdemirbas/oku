@@ -989,14 +989,21 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
      thing on the rail, inside a rail that has already grown. */
   --okt-rail-scale: 1;
   --okt-track-h: 12px;
+  /* The marks are quiet until the rail is reached for. At full strength
+     ninety of them read as a ruler across the top of every page, the
+     busiest texture on the first screen, ahead of the title. At rest
+     they keep their shapes and their places at under half strength;
+     opening the rail (hover, focus) brings them up, and the current
+     mark and the one under the pointer are always at full. */
+  --okt-mark-rest: 0.45;
   display: flex; align-items: flex-start; gap: 14px;
   min-height: 36px; padding: 0 16px;
-  border: 1px solid var(--border);
+  border: 1px solid transparent;
   border-radius: var(--r-full);
   background: color-mix(in srgb, var(--surface) 86%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(130%);
   backdrop-filter: blur(12px) saturate(130%);
-  box-shadow: var(--shadow-1);
+  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1);
   font: 500 var(--fs-sm)/34px var(--font-ui);
   color: var(--text-soft);
   z-index: 250;
@@ -1047,14 +1054,15 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okt-rail:focus-within {
   --okt-track-h: 32px;
   --okt-rail-scale: 2;
+  --okt-mark-rest: 1;
   padding-bottom: 10px;
   background: var(--surface);
-  box-shadow: var(--shadow-2);
+  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-2);
 }
 /* A touch pointer has no hover. Expanding on tap would grow the capsule
    under the finger that just committed to a target. */
 @media (hover: none) {
-  .okt-rail:hover { --okt-track-h: 12px; --okt-rail-scale: 1; padding-bottom: 0; box-shadow: var(--shadow-1); }
+  .okt-rail:hover { --okt-track-h: 12px; --okt-rail-scale: 1; --okt-mark-rest: 0.45; padding-bottom: 0; box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1); }
 }
 /* On a phone the capsule carries no marks, so the whole capsule is one
    target: it opens the contents, which is the map there. A real button
@@ -1151,17 +1159,17 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 }
 .okt-rail-mark[data-kind="section"]::before {
   width: 2px; height: 7px; border-radius: 0 0 1px 1px;
-  background: var(--text-soft); opacity: 0.9;
+  background: var(--text-soft); opacity: calc(0.9 * var(--okt-mark-rest, 1));
 }
 .okt-rail-mark[data-kind="sub"]::before {
   width: 1.5px; height: 4px; border-radius: 0 0 1px 1px;
-  background: var(--text-soft); opacity: 0.5;
+  background: var(--text-soft); opacity: calc(0.5 * var(--okt-mark-rest, 1));
 }
 /* Figures sit below the track, quieter than any heading — the shape of
    the page is its headings; figures are the things you go back for. */
 .okt-rail-mark[data-kind="figure"]::before {
   top: calc(5px * var(--okt-rail-scale, 1));
-  background: var(--text-faint); opacity: 0.62;
+  background: var(--text-faint); opacity: calc(0.62 * var(--okt-mark-rest, 1));
 }
 /* The three kinds a reader actually hunts for by name get a silhouette
    of their own, and none of them is shared with anything else:
