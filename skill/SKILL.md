@@ -70,7 +70,10 @@ flowchart LR
   `oku-table` inline only for chip-filter columns or titled row groups.
 - A figure with a `caption` or an `id` is numbered; `[](#id)` writes
   "Figure 2" / "Table 1" and stays right when figures move.
-- Formulas: a ```` ```math ```` fence for display, `$…$` inline.
+- Formulas: a ```` ```math ```` fence for display, `$…$` inline;
+  ```` ```math {#eq-x} ```` numbers it and `[](#eq-x)` writes "(N)".
+- Sources: `[@id]` cites as "[N]"; one `oku-references` fence lists
+  them (`oku spec references`).
 - Admonitions: `> [!NOTE]`, `TIP`, `IMPORTANT`, `WARNING`, `CAUTION`,
   `TLDR` — text, not visuals.
 - A file the page talks about is a chip: `[cli.py](#f/src/cli.py:120)`,
