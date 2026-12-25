@@ -132,7 +132,10 @@ width, light/dark theming that follows the OS until the reader overrides
 it, language, placeholders), search, scroll-spy, section permalinks, the
 top rail, back-to-top, code line numbers with a language pill and brace
 folds, glossary tooltips, the lightbox with pan and zoom, figure and
-table numbers, and the print stylesheet.
+table numbers, and the print stylesheet. A long page also offers to
+continue where the reader left off and, on a return visit, marks the
+blocks that changed since their last one — never write "updated" or
+"new" notes into the prose for a returning reader.
 
 There is no stylesheet to write and no `:root` block to define. Two
 complete CSS variable sets ship in the kit, light and dark, and every

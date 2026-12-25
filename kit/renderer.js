@@ -2086,6 +2086,41 @@
     return out;
   }
 
+  /* A unit's identity across visits, for "since you last read" in
+   * chrome.js: a hash of the words it was BUILT with, whitespace
+   * collapsed. Read here, detached, for the reason a signature is: once
+   * connected, a chart draws axis labels sized to the screen and a table
+   * gains its toolbar, so the same source would give another text on a
+   * phone. The words the kit adds are left out — anything carrying
+   * `data-oku-t` ("Figure 3", a cross-reference's number, "Footnotes"),
+   * which is in English or the page's language depending on whether the
+   * string table had arrived — so a block is the same block while its
+   * author's text is the same, on any rebuild, in either tree. A unit
+   * with no words of its own has no identity and is never marked. */
+  function unitDigest(node) {
+    if (node.nodeType !== 1 || node.hasAttribute('data-oku-t')) return null;
+    let text = '';
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+      acceptNode(n) {
+        if (n.nodeType === 1) return n.hasAttribute('data-oku-t') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+        return NodeFilter.FILTER_ACCEPT;
+      },
+    });
+    while (walk.nextNode()) text += walk.currentNode.nodeValue + ' ';
+    text = text.replace(/\s+/g, ' ').trim();
+    if (!text) return null;
+    // cyrb53 (public domain): 53 bits, 9-11 base-36 characters.
+    let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+    for (let i = 0; i < text.length; i++) {
+      const c = text.charCodeAt(i);
+      h1 = Math.imul(h1 ^ c, 2654435761);
+      h2 = Math.imul(h2 ^ c, 1597334677);
+    }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+  }
+
   /* The node that holds `node`'s place in the page now. Enhancement may
    * have wrapped it (a table goes inside .okt-table-wrap), so climb to the
    * node whose parent is main or one of main's sections. Null when it has
@@ -2276,7 +2311,10 @@
       if (!page) return;
       const built = this._build(page);
       const lines = this._unitLines;
-      mountedUnits = unitsOf(built).map((node) => ({ node: node, sig: node.outerHTML, line: lines.get(node) }));
+      // An editor's preview re-renders on every edit and has no "last
+      // visit", so the digests are not computed there.
+      const digest = window.__okuHost ? () => null : unitDigest;
+      mountedUnits = unitsOf(built).map((node) => ({ node: node, sig: node.outerHTML, line: lines.get(node), hash: digest(node) }));
       this.host.replaceChildren(...built.childNodes);
       this._announce(page);
     }
@@ -2516,7 +2554,10 @@
       // becomes load-dependent. The flag makes the state readable at any
       // time; the event still fires for anyone who wants the moment.
       window.__okuRendered = true;
-      window.dispatchEvent(new CustomEvent('oku:rendered', { detail: { page: page } }));
+      // `units`: each block on the page with its digest (unitDigest), for
+      // the "since you last read" marks. update() carries none.
+      const units = mountedUnits.filter((u) => u.hash).map((u) => ({ node: u.node, hash: u.hash }));
+      window.dispatchEvent(new CustomEvent('oku:rendered', { detail: { page: page, units: units } }));
     }
 
     /* -------------------------------------------------------------- *

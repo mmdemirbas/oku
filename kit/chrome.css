@@ -9073,10 +9073,14 @@ a.okt-xref.okt-xref-missing {
  * against (`oku build --changes-since`) gets a quiet rule in the margin
  * beside it: the accent at reduced strength, outside the text column so
  * no line moves. The reader hides them from the presentation menu. */
-main [data-oku-changed] {
+main [data-oku-changed],
+main [data-oku-unread] {
   position: relative;
 }
-main [data-oku-changed]::before {
+/* "Since you last read" (chrome.js __okuSinceRead) draws the same rule:
+   a block that changed since the reader's last visit. */
+main [data-oku-changed]::before,
+main [data-oku-unread]::before {
   content: '';
   position: absolute;
   left: -14px;
@@ -9088,9 +9092,13 @@ main [data-oku-changed]::before {
   opacity: 0.6;
   pointer-events: none;
 }
-html[data-oku-changes-hidden] main [data-oku-changed]::before {
+html[data-oku-changes-hidden] main [data-oku-changed]:not([data-oku-unread])::before,
+html[data-oku-unread-hidden] main [data-oku-unread]:not([data-oku-changed])::before,
+html[data-oku-changes-hidden][data-oku-unread-hidden] main [data-oku-changed]::before {
   content: none;
 }
 @media print {
   main [data-oku-changed]::before { opacity: 1; }
+  /* A reader's own last visit is not the document's business on paper. */
+  main [data-oku-unread]:not([data-oku-changed])::before { content: none; }
 }

@@ -567,6 +567,12 @@ It is a build option because the history is only there. A built page is opened o
 
 A block is a run of source lines between blank lines; a fenced block is one run, whatever blank lines it holds. Two blocks are the same when their text is the same with every run of whitespace collapsed, so a reflowed paragraph or a re-padded table is not a change. A block of the current file is marked when no block of the old file matches it. A removed block has no place left on the page to be marked at, so the page counts it (`m._changes.removed`) and does not draw it. A file that did not exist at `<rev>` is new throughout, so every block of it is marked. A revision that is not a commit, or a tree outside a git repository, stops the build with a message.
 
+### Since you last read {#since-last-read}
+
+A reader who comes back to a long page sees which blocks changed since their last visit: each one gets the change marks' rule in the left margin. The presentation menu gains a *Since last visit* row on such a page, which names the count and hides the marks. Nothing to write: every long page has it.
+
+The browser keeps, per page, a list of block digests and nothing else, never a word of the page. A block's digest is a hash of the words it was built with, whitespace collapsed, read before the kit draws anything around it, and leaving out the words the kit adds ("Figure 3", "Footnotes"). So a block is the same block on every rebuild while its text is the same, in either tree and in either language of the chrome. A block whose digest was not in the last visit's list is new or edited. A block that only moved keeps its digest and is not marked; a removed block has nowhere to be marked. A reload in the same tab still compares with the visit before it. The marks stay off on a first visit, on a page of fewer than 8 blocks or 3,000 characters, in an editor's preview, and when more than half the page differs, because a rule beside every block says nothing. They are not printed. The list is kept for the 40 pages read most recently, keyed by the page's path.
+
 ### Last-updated line {#meta-updated}
 
 `meta.updated` renders as a quiet italic line under the cover meta row. Pure trust signal — readers learn at a glance how fresh a page is.

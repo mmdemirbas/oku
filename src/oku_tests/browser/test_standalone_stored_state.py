@@ -74,6 +74,9 @@ SEED = {
     # A kept reading place for this very page, pointing at a section the
     # page does not have: the offer must decline it, not throw.
     "oku-resume": '{"/x/page.html":{"id":"gone","frac":0.5,"sig":"0:0","at":1}}',
+    # Block digests from a last visit of a page that is not this one, and
+    # one entry of the wrong shape: neither may stop the chrome.
+    "oku-seen": '{"/x/page.html":{"prev":null,"cur":["a1","b2"],"at":1},"/y.html":"junk"}',
 }
 
 CHROME = """() => ({

@@ -18261,6 +18261,122 @@ var __mermaidLoader = (function () {
   window.addEventListener('oku:rendered', sync);
 })();
 
+/* ============ Since you last read ============ *
+ * On a return visit, the blocks that changed since the reader's last one
+ * get the change marks' margin rule. What is kept is a list of block
+ * digests per page (renderer.js `unitDigest`: a hash of the words a block
+ * was built with), never a word of the page. A block whose digest was not
+ * in the last visit's list is new or changed; a moved block keeps its
+ * digest and is not marked, and a removed one has nowhere to be marked.
+ *
+ * One localStorage key holds a map keyed by `location.pathname`, as the
+ * resume offer's does, and for its reason: over file:// one storage
+ * serves the whole tree. Each entry holds this visit's digests and the
+ * previous visit's, and the tab remembers (sessionStorage) that it has
+ * started a visit to the page, so a reload in the same tab still compares
+ * with the visit before it rather than with itself a second ago.
+ *
+ * Quiet by rule: not on a short page (fewer than MIN_UNITS blocks or
+ * MIN_CHARS of text), not in an editor's preview, not on a first visit,
+ * and not when more than half the page differs — that is a rewrite, or a
+ * kit that builds the words differently, and a rule beside every block
+ * says nothing. The reader hides the marks from the presentation menu,
+ * which is also where the row says what the rule means. */
+var SEEN_KEY = 'oku-seen';
+var __okuSinceRead = (function () {
+  var MAX_ENTRIES = 40;
+  var MIN_UNITS = 8;
+  var MIN_CHARS = 3000;
+  var MAX_CHANGED_SHARE = 0.5;
+  var SESSION_KEY = 'oku-seen-visit';
+  var decidedFor = null;
+
+  function readAll() {
+    try {
+      var all = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}');
+      return all && typeof all === 'object' && !Array.isArray(all) ? all : {};
+    } catch (e) { return {}; }
+  }
+  function writeAll(all) {
+    var paths = Object.keys(all).sort(function (a, b) { return ((all[b] || {}).at || 0) - ((all[a] || {}).at || 0); });
+    var kept = {};
+    paths.slice(0, MAX_ENTRIES).forEach(function (p) { kept[p] = all[p]; });
+    try { localStorage.setItem(SEEN_KEY, JSON.stringify(kept)); } catch (e) { /* private mode, or full */ }
+  }
+  function visitStarted(path) {
+    try {
+      var seen = JSON.parse(sessionStorage.getItem(SESSION_KEY) || '[]');
+      if (Array.isArray(seen) && seen.indexOf(path) >= 0) return true;
+      seen = Array.isArray(seen) ? seen.concat([path]).slice(-MAX_ENTRIES) : [path];
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(seen));
+    } catch (e) { /* no session storage: every load is a visit */ }
+    return false;
+  }
+  function list(x) { return Array.isArray(x) ? x.filter(function (h) { return typeof h === 'string'; }) : null; }
+  function setHidden(hidden) {
+    document.documentElement.toggleAttribute('data-oku-unread-hidden', hidden);
+  }
+
+  function decide(e) {
+    var detail = (e && e.detail) || {};
+    var units = Array.isArray(detail.units) ? detail.units : null;
+    if (!units || window.__okuHost) return;
+    var path = location.pathname;
+    if (decidedFor === path) return;
+    decidedFor = path;
+    setHidden(false);
+    __okuChromeMenu.unregister('since-read');
+    var main = document.getElementById('main-content') || document.querySelector('main');
+    var hashes = units.map(function (u) { return u.hash; });
+    if (!main || hashes.length < MIN_UNITS || (main.textContent || '').length < MIN_CHARS) return;
+
+    var all = readAll();
+    var entry = all[path] && typeof all[path] === 'object' ? all[path] : null;
+    var again = visitStarted(path);
+    var base = entry ? list(again ? entry.prev : entry.cur) : null;
+    all[path] = { prev: entry ? list(again ? entry.prev : entry.cur) : null, cur: hashes, at: Date.now() };
+    writeAll(all);
+    if (!base || !base.length) return;
+
+    var known = new Set(base);
+    var changed = units.filter(function (u) { return !known.has(u.hash); });
+    if (!changed.length || changed.length > hashes.length * MAX_CHANGED_SHARE) return;
+    changed.forEach(function (u) { if (u.node && u.node.isConnected) u.node.setAttribute('data-oku-unread', ''); });
+    var count = changed.length;
+    __okuChromeMenu.register({
+      id: 'since-read', order: 46,
+      html: function () {
+        return '<div class="okt-menu-row" data-row="since-read">' +
+          '<span class="okt-menu-label" title="' + escapeHTML(okuT('Blocks changed since your last visit: {0}', String(count))) + '">' +
+            menuWord('Since last visit') + '</span>' +
+          '<div class="okt-menu-seg" role="group">' +
+            '<button type="button" data-unread="shown" aria-pressed="false">' + menuWord('Show') + '</button>' +
+            '<button type="button" data-unread="hidden" aria-pressed="false">' + menuWord('Hide') + '</button>' +
+          '</div>' +
+        '</div>';
+      },
+      wire: function (root) {
+        root.querySelectorAll('[data-unread]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            setHidden(b.getAttribute('data-unread') === 'hidden');
+            root.querySelectorAll('[data-unread]').forEach(function (x) {
+              x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+            });
+          });
+        });
+      },
+      sync: function (root) {
+        var hidden = document.documentElement.hasAttribute('data-oku-unread-hidden');
+        root.querySelectorAll('[data-unread]').forEach(function (b) {
+          b.setAttribute('aria-pressed', (b.getAttribute('data-unread') === 'hidden') === hidden ? 'true' : 'false');
+        });
+      }
+    });
+  }
+  window.addEventListener('oku:rendered', decide);
+  return { key: SEEN_KEY };
+})();
+
 /* ============ Math: KaTeX, loaded only where a formula is ============ *
  * `<oku-math>` is what renderer.js makes of a ```math fence and of a
  * `$…$` in a sentence; its text is the TeX. KaTeX (about 270 KB of

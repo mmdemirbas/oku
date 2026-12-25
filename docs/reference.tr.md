@@ -567,6 +567,12 @@ Bu bir derleme seçeneğidir, çünkü geçmiş yalnızca orada bulunur. Derlenm
 
 Blok, boş satırlar arasındaki kaynak satırları dizisidir; çitli blok, içinde kaç boş satır olursa olsun tek dizidir. Her boşluk dizisi tek boşluğa indirildiğinde metinleri aynı olan iki blok aynıdır; böylece yeniden kırılmış bir paragraf ya da yeniden hizalanmış bir tablo değişiklik sayılmaz. Güncel dosyanın bir bloğu, eski dosyada onunla eşleşen blok yoksa imlenir. Silinmiş bloğun sayfada imlenecek yeri kalmadığından sayfa onu sayar (`m._changes.removed`), çizmez. `<rev>` sürümünde hiç bulunmayan dosya baştan sona yenidir, bu yüzden bütün blokları imlenir. Commit olmayan bir sürüm ya da git deposu dışındaki bir ağaç, derlemeyi bir iletiyle durdurur.
 
+### Son okumanızdan beri {#since-last-read}
+
+Uzun bir sayfaya geri dönen okur, son ziyaretinden bu yana hangi blokların değiştiğini görür: her birinin sol kenar boşluğunda değişiklik imlerindeki çizgi belirir. Böyle bir sayfada sunum menüsüne bir *Son ziyaretten beri* satırı eklenir; satır sayıyı söyler ve imleri gizler. Yazılacak bir şey yok: her uzun sayfada vardır.
+
+Tarayıcı her sayfa için yalnızca blok özetlerinden oluşan bir liste tutar; sayfanın tek bir sözcüğünü tutmaz. Bir bloğun özeti, kit çevresine bir şey çizmeden önce okunan, boşlukları daraltılmış sözcüklerinin karmasıdır; kitin eklediği sözcükler ("Şekil 3", "Dipnotlar") buna girmez. Böylece metni aynı kaldıkça blok her yeniden derlemede, iki ağaçta da, arayüzün iki dilinde de aynı bloktur. Özeti son ziyaretin listesinde olmayan blok yenidir ya da düzenlenmiştir. Yalnızca yeri değişen blok özetini korur ve imlenmez; kaldırılan bloğun imlenecek bir yeri kalmaz. Aynı sekmede yeniden yüklemek yine önceki ziyaretle karşılaştırır. İmler ilk ziyarette, 8 bloktan ya da 3.000 karakterden kısa sayfada, bir düzenleyicinin önizlemesinde ve sayfanın yarısından fazlası değiştiğinde çizilmez; her bloğun yanındaki bir çizgi hiçbir şey söylemez. Baskıya da çıkmazlar. Liste, en son okunan 40 sayfa için, sayfanın yoluna göre tutulur.
+
 ### Son güncelleme satırı {#meta-updated}
 
 `meta.updated`, kapak üstveri satırının altında sessiz, eğik bir satır olarak işlenir. Salt güven işareti — okuyucu sayfanın ne kadar taze olduğunu bir bakışta anlar.

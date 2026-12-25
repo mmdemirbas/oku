@@ -806,6 +806,8 @@ class TestPayloadBudget:
     # Then by numbered equations (```math {#id}, "(N)", `.okt-equation`): 1,606,870.
     # Then by collected references (`[@id]`, the `references` block, the
     # citation card wiring): 1,617,247.
+    # Then by "since you last read" (`unitDigest`, `__okuSinceRead`, the
+    # shared margin rule): 1,625,756.
     KIT_BUDGET_BYTES = 9_999_999
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
