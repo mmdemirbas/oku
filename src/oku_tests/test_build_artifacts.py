@@ -815,7 +815,8 @@ class TestPayloadBudget:
     # With those four landed beside the readings in the page's language: 1,635,323.
     # Then by a label too short to read hidden rather than drawn as a stub
     # (`OKU_MIN_LABEL_CHARS`, `__okuFitHide`, row thinning): 1,640,502.
-    KIT_BUDGET_BYTES = 1_641_000
+    # Then by hexbin and horizon marks kept inside the plot: 1,641,700.
+    KIT_BUDGET_BYTES = 1_642_200
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

@@ -14948,9 +14948,15 @@ class OkuChart extends HTMLElement {
       }
       // Hover-payload rects sit on top of each x slice so the cursor
       // tooltip pulls the right value per category.
+      // Each slice runs halfway to its neighbours and stops at the plot's
+      // edges. A slice `plotW / n` wide centred on every point hung half
+      // a slice past both ends — over the lane labels on the left and
+      // past the viewBox on the right, 33.7px at 1440 on the shipped
+      // example.
       values.forEach(function (v, i) {
-        var w = plotW / categories.length;
-        var rectX = xOf(i) - w / 2;
+        var x0 = i === 0 ? pad.left : (xOf(i - 1) + xOf(i)) / 2;
+        var x1 = i === categories.length - 1 ? W - pad.right : (xOf(i) + xOf(i + 1)) / 2;
+        var rectX = x0, w = markSize(x1 - x0);
         var payload = JSON.stringify({
           label: (s.label || '') + ' · ' + categories[i],
           kv: [{ kit: 'value', v: fmtReading(v) }]
@@ -15024,18 +15030,30 @@ class OkuChart extends HTMLElement {
     // Hex geometry — pointy-top.
     var hexW = Math.sqrt(3) * radius;
     var hexH = 2 * radius;
+    // The grid starts half a cell in, and a point is binned into the
+    // nearest cell that lies WHOLLY inside the plot. A grid anchored on the
+    // plot's corner put every edge cell's centre on the edge, so a point at
+    // the extreme of its range drew a hexagon reaching a radius past the
+    // axis, over the tick labels and past the viewBox. Clamping moves an
+    // edge point by less than one cell, which is the resolution a hexbin
+    // claims anyway.
+    var ox = pad.left + hexW / 2, oy = pad.top + radius;
+    var rowMax = Math.max(0, Math.floor((plotH - hexH) / (hexH * 0.75)));
+    function colMax(row) {
+      return Math.max(0, Math.floor((plotW - hexW - (row % 2 ? hexW / 2 : 0)) / hexW));
+    }
     function hexAt(col, row) {
-      var hx = pad.left + col * hexW + (row % 2 ? hexW / 2 : 0);
-      var hy = pad.top + row * (hexH * 0.75);
+      var hx = ox + col * hexW + (row % 2 ? hexW / 2 : 0);
+      var hy = oy + row * (hexH * 0.75);
       return {hx: hx, hy: hy};
     }
     // Map each point to its containing hex by inverse transform.
     var bins = {};
     points.forEach(function (p) {
       var px = sx(+p.x), py = sy(+p.y);
-      var row = Math.round((py - pad.top) / (hexH * 0.75));
+      var row = Math.min(rowMax, Math.max(0, Math.round((py - oy) / (hexH * 0.75))));
       var rowOffset = row % 2 ? hexW / 2 : 0;
-      var col = Math.round((px - pad.left - rowOffset) / hexW);
+      var col = Math.min(colMax(row), Math.max(0, Math.round((px - ox - rowOffset) / hexW)));
       var key = col + '|' + row;
       bins[key] = (bins[key] || 0) + 1;
     });
