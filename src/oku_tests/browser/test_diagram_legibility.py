@@ -110,8 +110,7 @@ def test_a_frame_hidden_while_mermaid_loads_still_gets_a_measured_diagram(built,
     page.goto(host.as_uri())
     frame = page.wait_for_selector("#f", state="attached").content_frame()
     until(page, "() => document.getElementById('f').style.display === 'none'", what="the host hid the frame")
-    page.wait_for_timeout(1700)
-    assert page.evaluate("() => document.getElementById('f').style.display") == ""
+    until(page, "() => document.getElementById('f').style.display === ''", what="the host showed the frame")
     until(frame, DRAWN, timeout=30000, what="the diagram drew after the frame was shown")
 
     got = frame.evaluate(BLIND)
@@ -156,3 +155,38 @@ def test_verify_fails_a_diagram_whose_text_is_too_small_at_desk_width(tmp_path):
     assert "draws its text at" in err, err
     # Judged at desk width only: the 360px pass fits it to the column by design.
     assert "@360px: diagram 1 draws its text" not in err, err
+
+
+def test_verify_finishes_on_a_diagram_that_fails_and_names_it(tmp_path):
+    """End to end through the kit's count: a diagram Mermaid refuses ends
+    the wait and is named by the probe, not timed out. (Mermaid's message
+    here says "Parse error", so the old wait passed this too; the case
+    that tells the two waits apart is the one below.)"""
+    docs = _build(tmp_path / "proj", {"index": "notadiagram\n  A --> B"})
+    run = _verify(docs)
+    said = run.stdout + run.stderr
+    assert run.returncode == 1, said
+    assert "never finished rendering" not in said, said
+    assert "@1440px: diagram 1 failed to" in said, said
+
+
+def test_verify_asks_the_old_question_of_a_kit_with_no_count(page):
+    """`_VERIFY_SETTLED` asks the kit's count where there is one: work in
+    flight holds the wait whatever the diagrams say, which the old
+    question (`_rendered` or "Parse error") did not see. A page built by
+    a kit older than the count is judged as before."""
+    page.set_content("<oku-diagram id='d'></oku-diagram>")
+    settled = lambda: page.evaluate(cli._VERIFY_SETTLED)  # noqa: E731
+    assert settled() is False, "a diagram neither drawn nor failed is not finished"
+    page.evaluate("() => { document.getElementById('d')._rendered = true; }")
+    assert settled() is True
+    page.evaluate(
+        "() => { const d = document.getElementById('d'); d._rendered = false; d.textContent = 'Parse error on line 2'; }"
+    )
+    assert settled() is True
+
+    # Where the count exists it decides, whatever the diagrams say.
+    page.evaluate("() => { window.__okuBusy = () => 1; }")
+    assert settled() is False
+    page.evaluate("() => { window.__okuBusy = () => 0; document.getElementById('d').textContent = ''; }")
+    assert settled() is True

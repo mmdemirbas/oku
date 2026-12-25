@@ -11061,6 +11061,20 @@ def cmd_spec(args: argparse.Namespace) -> int:
 # nothing, a figure that overflows the column, a diagram whose source
 # parsed and whose renderer then failed, a block the renderer replaced
 # with an error card, a disclosure that opens onto nothing.
+# When a page has finished drawing. The kit counts the work its walk
+# leaves running (a Mermaid draw, Prism, KaTeX) and `__okuBusy()` is that
+# count, so a diagram that fails with ANY error is finished, and the probe
+# then says what went wrong. Waiting for `_rendered` or "Parse error"
+# instead held every other failure for the whole timeout and reported it
+# as "never finished rendering", hiding the reason. A page built by a kit
+# older than the counter still gets the old question.
+_VERIFY_SETTLED = (
+    "() => typeof window.__okuBusy === 'function'"
+    " ? window.__okuBusy() === 0"
+    " : [...document.querySelectorAll('oku-diagram')]"
+    ".every((d) => d._rendered || /Parse error/i.test(d.textContent))"
+)
+
 _VERIFY_PROBE = """() => {
   const bad = [];
   // A diagram that drew is not yet a diagram the reader can read. Mermaid
@@ -11121,7 +11135,9 @@ _VERIFY_PROBE = """() => {
     return out;
   }
   document.querySelectorAll('oku-diagram').forEach((d, i) => {
+    const failed = d.querySelector('.okd-error-msg');
     if (/Parse error|Syntax error/i.test(d.textContent)) bad.push('diagram ' + (i + 1) + ' failed to parse');
+    else if (failed) bad.push('diagram ' + (i + 1) + ' failed to render: ' + failed.textContent.trim().slice(0, 120));
     else if (!d.querySelector('svg')) bad.push('diagram ' + (i + 1) + ' drew no svg');
     else bad.push(...diagramLegibility(d, 'diagram ' + (i + 1)));
   });
@@ -11233,11 +11249,7 @@ def _verify_one(new_page, url: str, rel: str, sizes: list[tuple[int, int, str]])
                 # (`data-oku-lazy-figures`) is checked whole: every
                 # figure drawn now, as print does.
                 page.evaluate("() => window.__okuFigures && window.__okuFigures.renderAll()")
-                page.wait_for_function(
-                    "() => [...document.querySelectorAll('oku-diagram')]"
-                    ".every((d) => d._rendered || /Parse error/i.test(d.textContent))",
-                    timeout=30000,
-                )
+                page.wait_for_function(_VERIFY_SETTLED, timeout=30000)
             except Exception:  # noqa: BLE001 - a page that never finishes IS the finding
                 failures.append(f"{rel} {at}: never finished rendering")
                 continue
