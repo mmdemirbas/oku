@@ -432,6 +432,45 @@ def test_a_rebuild_replaces_the_rails_listeners_rather_than_adding_them(rail_url
     assert got["once"] > 0 and got["after"] == got["once"], got
 
 
+def test_a_body_that_grows_moves_the_marks_it_already_has(rendered):
+    """Every figure that draws, every font that lands, resizes the body,
+    and the rail used to tear down its marks and their listeners and
+    build them again, once per frame in which something arrived. When
+    the marks the track would show are the ones it shows, they are moved:
+    the same buttons, at new positions, and a mark set that really
+    changes is still rebuilt."""
+    got = rendered.evaluate(
+        """async () => {
+        const frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const marks = () => [...document.querySelectorAll('.okt-rail-mark')];
+        const before = marks();
+        const left = before.map(b => b.style.left);
+        // Taller content above every mark but the title's moves them all.
+        const pad = document.createElement('div');
+        pad.style.height = '400px';
+        const first = document.querySelector('main > section');
+        first.parentNode.insertBefore(pad, first);
+        await frames(); await frames();
+        const moved = marks();
+        const same = moved.length === before.length && moved.every((b, i) => b === before[i]);
+        const shifted = moved.filter((b, i) => b.style.left !== left[i]).length;
+        pad.remove();
+        const gone = document.querySelector('main > section:last-of-type');
+        const parent = gone.parentNode, next = gone.nextSibling;
+        gone.remove();
+        await frames(); await frames();
+        const rebuilt = marks();
+        const reused = rebuilt.some((b) => before.includes(b));
+        parent.insertBefore(gone, next);
+        await frames(); await frames();
+        return { n: before.length, same, shifted, reused, after: rebuilt.length };
+    }"""
+    )
+    assert got["same"], f"the marks were rebuilt on a body resize: {got}"
+    assert got["shifted"] >= got["n"] - 1, f"the marks did not move with the page: {got}"
+    assert not got["reused"] and got["after"] < got["n"], f"a changed set of marks was not rebuilt: {got}"
+
+
 # ---------- it does not move ----------
 
 

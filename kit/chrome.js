@@ -4882,71 +4882,10 @@ function placeRail(rail) {
   if (rail.style.getPropertyValue('--okt-rail-right') !== r) rail.style.setProperty('--okt-rail-right', r);
 }
 
-function buildRail() {
-  var rail = document.getElementById('oku-rail');
-  if (!rail) return;
-  placeRail(rail);
-  // The rail is rebuilt on every resize, render, text-scale step and
-  // body resize, and the rail and its mark host outlive each build. Every
-  // build used to add its nine listeners on top of the last build's, so
-  // after a few rebuilds one ArrowRight was handled once per build and
-  // moved focus that many marks, and one click jumped once per build.
-  // The previous build's listeners go first, whatever this build does.
-  if (rail._okuWiring) rail._okuWiring.abort();
-  var wiring = rail._okuWiring = new AbortController();
-  var on = { signal: wiring.signal };
-  var onPassive = { passive: true, signal: wiring.signal };
-  var host = rail.querySelector('.okt-rail-marks');
-  var tip = rail.querySelector('.okt-rail-tip');
-  if (!host || !tip) return;
-
-  var doc = document.documentElement;
-  var maxScroll = doc.scrollHeight - doc.clientHeight;
-  rail.setAttribute('data-scrollable', maxScroll > 40 ? '1' : '0');
-  var opener = rail.querySelector('.okt-rail-open');
-  if (opener) opener.hidden = true;
-  host.innerHTML = '';
-  __okuRailOnScroll = null;
-  if (maxScroll <= 40) return;
-
-  var h1 = document.querySelector('main h1');
-  // The name in the capsule is the SECTION being read, whatever mark is
-  // current: a figure is a place in a section, not a place of its own.
-  // The section list is every one the page has, not only the marks that
-  // survived thinning, so a narrow track does not lose a name.
-  var where = rail.querySelector('.okt-rail-where');
-  var sections = [];
-  document.querySelectorAll('main > section').forEach(function (sec) {
-    var h2 = sec.querySelector('h2');
-    if (!h2 || h2.classList.contains('okt-sr-only')) return;
-    var t = _okuHeadingText(h2);
-    if (t) sections.push({ top: sec.getBoundingClientRect().top + window.scrollY, label: t });
-  });
-  var title = h1 ? _okuHeadingText(h1) : '';
-  var shown = null;
-  function showWhere(pct) {
-    // A section is the one being read once its heading is in the top
-    // band of the window — the line the contents panel's scroll-spy
-    // uses — not once it has scrolled off the top.
-    var y = (pct / 100) * maxScroll + 150;
-    var name = title;
-    for (var k = 0; k < sections.length; k++) {
-      if (sections[k].top <= y) name = sections[k].label; else break;
-    }
-    if (where && name !== shown) { where.textContent = name; shown = name; }
-  }
-  __okuRailOnScroll = showWhere;
-  showWhere(maxScroll > 0 ? (doc.scrollTop / maxScroll) * 100 : 0);
-
-  // A track narrower than this is a phone's: twelve ticks in a thumb's
-  // width read as a barcode and no finger can pick one, so it carries
-  // the fill and the number and no marks. The contents panel is the map
-  // there.
-  var compact = host.getBoundingClientRect().width < 200;
-  rail.toggleAttribute('data-compact', compact);
-  if (opener) opener.hidden = !compact;
-  if (compact) return;
-
+/* The rail's landmarks in document order, measured and thinned to what
+   the track can separate: reads only, so a rebuild can compare what it
+   would draw with what is drawn before it touches anything. */
+function railLandmarks(host, h1, maxScroll) {
   // Landmarks in document order. A figure is labelled by its kind plus
   // the section holding it — "Table · C5" is what the reader is
   // actually looking for, and a caption is not always there.
@@ -5015,7 +4954,7 @@ function buildRail() {
       });
     });
   });
-  if (!marks.length) return;
+  if (!marks.length) return null;
 
   marks.forEach(function (m) {
     m.top = m.el.getBoundingClientRect().top + window.scrollY;
@@ -5059,9 +4998,90 @@ function buildRail() {
     });
   });
   placed.sort(function (a, b) { return a.top - b.top; });
-  rail.setAttribute('data-marks', placed.length);
-  rail.setAttribute('data-dropped', marks.length - placed.length);
-  marks = placed;
+  return { placed: placed, total: marks.length };
+}
+
+function buildRail() {
+  var rail = document.getElementById('oku-rail');
+  if (!rail) return;
+  placeRail(rail);
+  var host = rail.querySelector('.okt-rail-marks');
+  var tip = rail.querySelector('.okt-rail-tip');
+  if (!host || !tip) return;
+
+  var doc = document.documentElement;
+  var maxScroll = doc.scrollHeight - doc.clientHeight;
+  var scrollable = maxScroll > 40 ? '1' : '0';
+  if (rail.getAttribute('data-scrollable') !== scrollable) rail.setAttribute('data-scrollable', scrollable);
+  var opener = rail.querySelector('.okt-rail-open');
+  var h1 = document.querySelector('main h1');
+  // The name in the capsule is the SECTION being read, whatever mark is
+  // current: a figure is a place in a section, not a place of its own.
+  // The section list is every one the page has, not only the marks that
+  // survived thinning, so a narrow track does not lose a name.
+  var where = rail.querySelector('.okt-rail-where');
+  var sections = [];
+  document.querySelectorAll('main > section').forEach(function (sec) {
+    var h2 = sec.querySelector('h2');
+    if (!h2 || h2.classList.contains('okt-sr-only')) return;
+    var t = _okuHeadingText(h2);
+    if (t) sections.push({ top: sec.getBoundingClientRect().top + window.scrollY, label: t });
+  });
+  // A track narrower than this is a phone's: twelve ticks in a thumb's
+  // width read as a barcode and no finger can pick one, so it carries
+  // the fill and the number and no marks. The contents panel is the map
+  // there.
+  var compact = maxScroll > 40 && host.getBoundingClientRect().width < 200;
+  var found = maxScroll > 40 && !compact ? railLandmarks(host, h1, maxScroll) : null;
+
+  // Figures arriving, a font landing, a table changing view: the body
+  // resizes and every mark moves, but they are the same marks. Tearing
+  // the rail down and building it again re-made every button and every
+  // listener once per frame in which a figure drew. When the marks the
+  // track would show are the ones it shows, they are moved instead.
+  if (found && rail._okuLast && rail._okuLast.same(found.placed)) {
+    rail._okuLast.move(maxScroll, sections, found);
+    return;
+  }
+  rail._okuLast = null;
+  // The rail is rebuilt on every resize, render, text-scale step and
+  // body resize, and the rail and its mark host outlive each build. Every
+  // build used to add its nine listeners on top of the last build's, so
+  // after a few rebuilds one ArrowRight was handled once per build and
+  // moved focus that many marks, and one click jumped once per build.
+  // The previous build's listeners go first, whatever this build does.
+  if (rail._okuWiring) rail._okuWiring.abort();
+  var wiring = rail._okuWiring = new AbortController();
+  var on = { signal: wiring.signal };
+  var onPassive = { passive: true, signal: wiring.signal };
+  if (opener) opener.hidden = true;
+  host.innerHTML = '';
+  __okuRailOnScroll = null;
+  if (maxScroll <= 40) return;
+
+  var title = h1 ? _okuHeadingText(h1) : '';
+  var shown = null;
+  function showWhere(pct) {
+    // A section is the one being read once its heading is in the top
+    // band of the window — the line the contents panel's scroll-spy
+    // uses — not once it has scrolled off the top.
+    var y = (pct / 100) * maxScroll + 150;
+    var name = title;
+    for (var k = 0; k < sections.length; k++) {
+      if (sections[k].top <= y) name = sections[k].label; else break;
+    }
+    if (where && name !== shown) { where.textContent = name; shown = name; }
+  }
+  __okuRailOnScroll = showWhere;
+  showWhere(maxScroll > 0 ? (doc.scrollTop / maxScroll) * 100 : 0);
+
+  rail.toggleAttribute('data-compact', compact);
+  if (opener) opener.hidden = !compact;
+  if (compact || !found) return;
+
+  rail.setAttribute('data-marks', found.placed.length);
+  rail.setAttribute('data-dropped', found.total - found.placed.length);
+  var marks = found.placed;
 
   marks.forEach(function (m, i) {
     var pct = m.pct;
@@ -5327,6 +5347,36 @@ function buildRail() {
     currentBtn = found;
   };
   __okuRailOnScroll(maxScroll > 0 ? (doc.scrollTop / maxScroll) * 100 : 0);
+
+  // What a later build calls when its marks are these, in this order:
+  // new geometry for the same buttons. One write per mark that moved,
+  // and the closures above read the new heights and sections.
+  rail._okuLast = {
+    same: function (next) {
+      if (next.length !== buttons.length) return false;
+      for (var i = 0; i < next.length; i++) {
+        var was = buttons[i]._okuMark, now = next[i];
+        if (was.el !== now.el || was.kind !== now.kind || was.shape !== now.shape
+          || was.label !== now.label || was.tipKind !== now.tipKind) return false;
+      }
+      return true;
+    },
+    move: function (nextMax, nextSections, next) {
+      maxScroll = nextMax;
+      sections = nextSections;
+      shown = null;
+      next.placed.forEach(function (m, i) {
+        var b = buttons[i];
+        b._okuMark = m;
+        if (b._okuPct !== m.pct) { b.style.left = m.pct + '%'; b._okuPct = m.pct; }
+      });
+      var dropped = String(next.total - next.placed.length);
+      if (rail.getAttribute('data-dropped') !== dropped) rail.setAttribute('data-dropped', dropped);
+      if (currentBtn) currentBtn.classList.remove('is-current');
+      currentBtn = null;
+      __okuRailOnScroll(maxScroll > 0 ? (doc.scrollTop / maxScroll) * 100 : 0);
+    },
+  };
 }
 
 // Document height moves after the rail is built — mermaid renders
