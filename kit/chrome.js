@@ -10387,33 +10387,64 @@ var LEADER_MIN = 6;
  * For row-per-item horizontal bars, use the bar-chart block instead
  * (handled directly by the renderer for layout-stability reasons).
  * --------------------------------------------------------------- */
-/* ---- Figures drawn when they are near, behind an opt-in ----
+/* ---- Figures drawn when they are near, and kept from moving the reader ----
    A chart draws synchronously the moment it is connected and a diagram
    asks Mermaid at once, so a page of many figures draws every one of
    them before the reader can scroll: measured on a 40-chart, 20-diagram
    page, a 2.5 s task for the diagrams after a 1.3 s one for the page.
-   With `<html data-oku-lazy-figures>` (or `window.__okuLazyFigures =
-   true` before the page renders) a figure is drawn when it comes within
-   one and a half screens, and the rest one per idle slot in page order,
-   so each is its own task and the page is whole a moment later.
+   Lazy, a figure is drawn when it comes within one and a half screens,
+   and the rest one per idle slot in page order, so each is its own task
+   and the page is whole a moment later.
 
-   Opt-in, not the default, for named reasons: a figure drawn after the
-   reader jumped below it moves what they are reading on a browser
-   without scroll anchoring (iPhone Safari); print and the rail see a
-   figure's final size only once it is drawn; and code that reads a
-   chart right after `oku:rendered` finds an empty host. `renderAll()`
-   draws every waiting figure at once: `beforeprint` calls it, and so
-   does `oku verify`. */
+   Who decides: `window.__okuLazyFigures` (true / false) when a script
+   sets it before the page renders, else `<html data-oku-lazy-figures>`
+   ("false" turns it off, any other value or none on), which the build
+   stamps from front-matter `lazy_figures` or kit.json's, and the renderer
+   sets from `m.lazy_figures` on every render; with neither, the default
+   below.
+
+   What keeps a late figure from moving what the reader is reading:
+   - Before the first paint, the figures the reader will see first are
+     drawn: those within the margin of the top of the screen, or of the
+     deep-link target when the address names one. One read of every
+     figure's box, then the draws, so the reads force no layout each.
+   - While the reader is still landing on a deep link (no scroll, tap or
+     key since the page or the hash arrived), any resize of the body or
+     a figure puts the target back where the fragment scroll puts it.
+     The page's `scroll-behavior: smooth` fixes that scroll's
+     destination before the figures above it draw: measured on a page of
+     58 figures, the target ended 1,900 px below the screen, and on
+     docs/charts.md code blocks gaining their line numbers left it
+     150 px off with no figure involved. The target is the one the
+     reader ASKED for, captured on arrival, because the scroll-spy
+     rewrites the hash with replaceState while sections pass.
+   - After that, where the browser has no scroll anchoring (iPhone
+     Safari), a figure that grows above the top of the screen scrolls the
+     page by what it grew, in the ResizeObserver callback, before the
+     paint. Where it does anchor, the figure hosts are not anchor
+     candidates (chrome.css), so its anchor is the text below a growing
+     figure rather than the figure itself.
+   Every adjustment is instant (see `instantly`). Eager pages get all of
+   it too: their Mermaid diagrams draw after a fetch, like a late figure.
+   `renderAll()` draws every waiting figure at once: `beforeprint` calls
+   it, and so does `oku verify`. */
 var OKU_LAZY_FIGURES_DEFAULT = false;
 var __okuFigures = (function () {
   var queue = [];
   var io = null;
   var idleQueued = false;
-  /* `window.__okuLazyFigures` (true / false) when a script sets it, else
-     `<html data-oku-lazy-figures>` — "false" turns it off, any other
-     value or none on — which the build stamps from front-matter or
-     kit.json `lazy_figures` and the renderer sets from `m.lazy_figures`;
-     with neither, the default above. */
+  var batch = null;
+  var heights = new WeakMap();
+  var owed = 0;
+  var ro = null;
+  var landing = true;
+  // The address the reader arrived with, read now and on `hashchange`:
+  // the scroll-spy rewrites the hash with replaceState as sections pass
+  // during a long smooth scroll, so the live hash stops naming the
+  // target while the reader is still on the way to it.
+  var askedFor = window.location.hash || '';
+  var manual = !(window.CSS && typeof CSS.supports === 'function' && CSS.supports('overflow-anchor', 'auto')) ||
+    window.__okuManualAnchor === true;
   function lazy() {
     var v = window.__okuLazyFigures;
     if (v === true || v === false) return v;
@@ -10421,6 +10452,18 @@ var __okuFigures = (function () {
     if (a === null) return OKU_LAZY_FIGURES_DEFAULT;
     return a !== 'false';
   }
+  /* The element the reader's address named, legacy `#page.html:anchor`
+     included. */
+  function deepTarget() {
+    var h = askedFor;
+    if (h.length < 2) return null;
+    var id = h.slice(1);
+    try { id = decodeURIComponent(id); } catch (e) { /* keep it raw */ }
+    var c = id.indexOf(':');
+    if (/\.html$/.test(c >= 0 ? id.slice(0, c) : id)) id = c >= 0 ? id.slice(c + 1) : '';
+    return id ? document.getElementById(id) : null;
+  }
+  function height(el) { return el.getBoundingClientRect().height; }
   function run(item) {
     var i = queue.indexOf(item);
     if (i < 0) return;
@@ -10441,10 +10484,116 @@ var __okuFigures = (function () {
       drainSoon();
     });
   }
+  /* Put the deep-link target where the browser's fragment scroll puts
+     it, at once: absolute, so it cannot add to an adjustment native
+     anchoring already made, and instant, so it replaces a smooth scroll
+     whose destination was fixed before the figures above it drew. */
+  function land(target) { instantly(function () { target.scrollIntoView(true); }); }
+  /* The page sets `scroll-behavior: smooth`, which every scroll call
+     follows unless told otherwise, and a smooth adjustment is no
+     adjustment: the next one cancels it mid-way (measured: 17 figures
+     drawn above the reader moved the page 439 px of the 3,531 they
+     added). An inline `auto` on the root wins over the stylesheet in
+     every browser, where `behavior: 'instant'` is a newer value. */
+  function instantly(fn) {
+    var root = document.documentElement;
+    var was = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    try { fn(); } finally { root.style.scrollBehavior = was; }
+  }
+  function keep(entries) {
+    var target = landing ? deepTarget() : null;
+    var add = 0;
+    for (var i = 0; i < entries.length; i++) {
+      var el = entries[i].target;
+      if (el === document.body) continue;
+      if (!el.isConnected || el.closest('.okt-lightbox')) { heights.delete(el); continue; }
+      var h = height(el);
+      var was = heights.get(el);
+      heights.set(el, h);
+      if (was === undefined) continue;
+      var d = h - was;
+      if (Math.abs(d) < 0.5) continue;
+      if (target) continue;
+      // Its top as it will be once the figures before it are answered.
+      if (manual && window.scrollY > 0 && el.getBoundingClientRect().top - add < 0) add += d;
+    }
+    // One adjustment per frame, and the fraction a scroll offset could
+    // not take (offsets snap to device pixels) is owed to the next: 17
+    // separate adjustments drifted 3.6 px.
+    if (add) {
+      var want = window.scrollY + add + owed;
+      instantly(function () { window.scrollBy(0, add + owed); });
+      owed = want - window.scrollY;
+      if (Math.abs(owed) >= 1) owed = 0;
+    }
+    // Still landing: wherever the growth was (a figure, a code block
+    // whose line numbers arrived), the target is put back where the
+    // fragment scroll puts it. Absolute, so a repeat is a no-op.
+    if (target) {
+      var want = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
+      if (Math.abs(target.getBoundingClientRect().top - want) >= 1) land(target);
+    }
+  }
+  /* Runs once per task in which figures were connected, before paint. */
+  function settle() {
+    var items = batch;
+    batch = null;
+    var target = deepTarget();
+    var vh = window.innerHeight || 800;
+    var base = target ? target.getBoundingClientRect().top : 0;
+    var lo = base - 1.5 * vh, hi = base + 2.5 * vh;
+    var near = [];
+    for (var i = 0; i < items.length; i++) {
+      var it = items[i];
+      var r = it.el.getBoundingClientRect();
+      heights.set(it.el, r.height);
+      if (it.waiting && r.bottom >= lo && r.top <= hi) near.push(it);
+    }
+    for (var j = 0; j < near.length; j++) run(near[j]);
+  }
+  ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (type) {
+    window.addEventListener(type, function () { landing = false; }, { passive: true, capture: true });
+  });
+  // Dragging the scrollbar sends none of those. Once the target has been
+  // on screen, a scroll that takes it more than a screen away is the
+  // reader leaving it, not the fragment scroll arriving.
+  var seen = false;
+  window.addEventListener('scroll', function () {
+    if (!landing) return;
+    var t = deepTarget();
+    if (!t) return;
+    var top = t.getBoundingClientRect().top, vh = window.innerHeight;
+    if (top >= 0 && top < vh) seen = true;
+    else if (seen && (top < -vh || top > 2 * vh)) landing = false;
+  }, { passive: true });
+  window.addEventListener('hashchange', function () { landing = true; seen = false; askedFor = window.location.hash || ''; });
+  // A page reached in place (pushState, no hashchange) is a new arrival.
+  var renderedAt = window.location.pathname;
+  window.addEventListener('oku:rendered', function () {
+    if (window.location.pathname === renderedAt) return;
+    renderedAt = window.location.pathname;
+    landing = true;
+    seen = false;
+    askedFor = window.location.hash || '';
+  });
   return {
     defer: function (el, fn) {
+      var item = { el: el, fn: fn, waiting: false };
+      if (typeof ResizeObserver === 'function') {
+        if (!ro) {
+          ro = new ResizeObserver(keep);
+          ro.observe(document.body);
+        }
+        ro.observe(el);
+      }
+      if (!batch) {
+        batch = [];
+        Promise.resolve().then(settle);
+      }
+      batch.push(item);
       if (!lazy() || typeof IntersectionObserver !== 'function') { fn(); return; }
-      var item = { el: el, fn: fn };
+      item.waiting = true;
       queue.push(item);
       if (!io) {
         io = new IntersectionObserver(function (entries) {
@@ -10460,10 +10609,17 @@ var __okuFigures = (function () {
     pending: function () { return queue.length; },
     renderAll: function () { while (queue.length) run(queue[0]); },
     lazy: lazy,
+    manualAnchor: function () { return manual; },
   };
 })();
 window.__okuFigures = __okuFigures;
 window.addEventListener('beforeprint', function () { __okuFigures.renderAll(); });
+/* A figure has its picture: what was built from figures at `oku:rendered`
+   (a compare card's preview) is built again for the ones that drew after
+   it — a lazy figure, and any diagram, which draws after a fetch. */
+function __okuFigureDrawn(el) {
+  window.dispatchEvent(new CustomEvent('oku:figure-drawn', { detail: { el: el } }));
+}
 
 /* ---- What the kit is still drawing after the walk ----
    `__okuRendered` says the renderer's walk finished. Three things the
@@ -10502,7 +10658,7 @@ class OkuChart extends HTMLElement {
     if (this._initialized) return;
     this._initialized = true;
     var self = this;
-    __okuFigures.defer(this, function () { self._drawChart(); });
+    __okuFigures.defer(this, function () { self._drawChart(); self._drawn = true; __okuFigureDrawn(self); });
   }
   _drawChart() {
     var dataNode = this.querySelector('script[type="application/json"]:not([data-extras])');
@@ -17502,9 +17658,15 @@ function __okuFigureForAnchor(anchor, scope) {
     // querySelector('svg') on this page finds 288 of them against 43
     // plots. The rail's thumbnail carries the same scar.
     if (e.matches('svg.okc-svg, .bar-chart.okt-host')) return e;
+    // A figure that has not drawn yet (lazy, or a diagram waiting on
+    // Mermaid) owns the card all the same: wait for it rather than walk
+    // on to the next figure, which belongs to the card in name only.
+    // `oku:figure-drawn` asks again.
+    if (e.matches('oku-chart:not([data-oku-preview-shell])') && !e._drawn) return null;
     if (e.matches('oku-diagram, .mermaid')) {
       var inner = e.querySelector('svg:not(.okt-bar *)');
       if (inner) return inner;
+      if (e.matches('oku-diagram')) return null;
     }
   }
   return null;
@@ -17677,6 +17839,14 @@ function wireComparePreviews(root) {
 window.addEventListener('oku:rendered', function () {
   wireComparePreviews(document);
 });
+(function () {
+  var queued = false;
+  window.addEventListener('oku:figure-drawn', function () {
+    if (queued || !window.__okuRendered) return;
+    queued = true;
+    requestAnimationFrame(function () { queued = false; wireComparePreviews(document); });
+  });
+})();
 
 class OkuDiagram extends HTMLElement {
   /* The number renderer.js gave this diagram (numberFigure), drawn here
@@ -17754,6 +17924,7 @@ class OkuDiagram extends HTMLElement {
       .then(function () {
         self._rendered = true;
         self._attachToolbar();
+        __okuFigureDrawn(self);
       })
       .catch(function (err) {
         // Stable id so the warning panel can jump-link back here.

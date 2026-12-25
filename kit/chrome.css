@@ -6500,6 +6500,12 @@ oku-chart.okc-fullscreen .okc-title { font-size: 22px; }
 oku-chart.okc-fullscreen .okc-sparkline-row { display: block; }
 oku-chart.okc-fullscreen .okc-sparkline-row svg.okc-sparkline { width: 100% !important; min-height: 320px; flex: none; }
 
+/* A figure is never the browser's scroll anchor: one that grows as it
+   draws would hold its own top still and push the text under it, which
+   is what the reader is reading. With the figure excluded, the anchor is
+   that text, and the growth is scrolled away. See __okuFigures. */
+oku-chart, oku-diagram { overflow-anchor: none; }
+
 /* ---- Text: three voices. A name, a number on a scale, a value. ---- */
 oku-chart :is(.okc-row-label, .okc-legend, .okc-boxplot-label, .okc-bullet-label, .okc-funnel-label,
   .okc-sankey-label, .okc-network-label, .okc-chord-label, .okc-radar-label, .okc-radar-legend-label,
