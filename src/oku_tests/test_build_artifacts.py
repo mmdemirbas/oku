@@ -793,6 +793,8 @@ class TestPayloadBudget:
     # the page included (`__okuReadingIndex`): 1,595,924.
     # Then by one number style per axis (fmtTicks) and C4's fills and
     # relationship words taken from the kit's ramps: 1,595,739.
+    # Then by `__okuGeoInk`, each choropleth cell's words in the ink its
+    # fill can carry, again on a theme flip: 1,598,783.
     KIT_BUDGET_BYTES = 9_999_999
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit

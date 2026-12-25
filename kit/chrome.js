@@ -9855,6 +9855,65 @@ var __okuChartPalette = {
   success: 'var(--success)',
   muted: 'var(--text-soft)'
 };
+/* The words on a choropleth cell, in the ink its fill can carry.
+ *
+ * A geo or tile-map cell is the accent at an opacity that encodes the
+ * value, so one cell is near the page colour and the next near the
+ * accent, and which end is dark depends on the theme. One label colour
+ * for all of them measured 1.62:1 on a dark page's strongest cell. So
+ * each cell's fill is composited over what is behind the figure and its
+ * words take --text or the page's --surface, whichever clears 4.5:1 —
+ * and black or white where neither does, which happens: in the middle
+ * of the ramp --text and --surface both stop near 4:1, and only the
+ * ends of the scale clear it there. Run after the chart draws and again
+ * on every theme flip, because the fills follow the theme through CSS
+ * variables and a chart is not drawn again. */
+function __okuRgb(css) {
+  var m = /rgba?\(\s*([\d.]+)[,\s]+([\d.]+)[,\s]+([\d.]+)(?:[,\s/]+([\d.]+))?/.exec(css || '');
+  return m ? [+m[1], +m[2], +m[3], m[4] === undefined ? 1 : +m[4]] : null;
+}
+function __okuContrastOf(a, b) {
+  function lum(c) {
+    var l = c.slice(0, 3).map(function (v) { v /= 255; return v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+    return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2];
+  }
+  var x = lum(a), y = lum(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+function __okuGeoInk(host) {
+  var svg = host && host.querySelector('svg.okc-geo');
+  if (!svg || !svg.isConnected) return;
+  var probe = document.createElement('span');
+  probe.style.display = 'none';
+  host.appendChild(probe);
+  function resolve(v) { probe.style.color = ''; probe.style.color = v; return __okuRgb(getComputedStyle(probe).color); }
+  var inks = ['var(--text)', 'var(--surface)', '#000', '#fff'].map(function (v) { return { css: v, rgb: resolve(v) }; });
+  probe.remove();
+  var page = null;
+  for (var n = svg; n && n.nodeType === 1 && !page; n = n.parentElement) {
+    var bgc = __okuRgb(getComputedStyle(n).backgroundColor);
+    if (bgc && bgc[3] > 0.99) page = bgc;
+  }
+  page = page || inks[1].rgb || [255, 255, 255, 1];
+  svg.querySelectorAll('.okc-geo-cell-on').forEach(function (g) {
+    var rect = g.querySelector('rect');
+    var cs = rect && getComputedStyle(rect);
+    var f = cs && __okuRgb(cs.fill);
+    if (!f) return;
+    var a = f[3] * (parseFloat(cs.fillOpacity) || 1);
+    var fill = [0, 1, 2].map(function (i) { return f[i] * a + page[i] * (1 - a); });
+    var pick = null;
+    for (var i = 0; i < 2 && !pick; i++) if (inks[i].rgb && __okuContrastOf(inks[i].rgb, fill) >= 4.5) pick = inks[i];
+    if (!pick) pick = __okuContrastOf(inks[2].rgb, fill) >= __okuContrastOf(inks[3].rgb, fill) ? inks[2] : inks[3];
+    g.querySelectorAll('text').forEach(function (t) { t.style.fill = pick.css; });
+  });
+}
+window.addEventListener('oku:theme-changed', function () {
+  requestAnimationFrame(function () {
+    document.querySelectorAll('svg.okc-geo').forEach(function (svg) { __okuGeoInk(svg.closest('oku-chart')); });
+  });
+});
+
 function __okuPickColor(name, idx) {
   if (name && __okuChartPalette[name]) return __okuChartPalette[name];
   // Rotate through the 10-series ramp; CSS variables resolve to
@@ -13199,6 +13258,7 @@ class OkuChart extends HTMLElement {
     parts.push('<text x="' + (lgX + lgW) + '" y="' + (legendY + lgH + 14) + '" text-anchor="end" class="okc-geo-legend-tick">' + escapeXml(fmtTicks([vMin, vMax])[1]) + '</text>');
     parts.push('</svg>');
     this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    __okuGeoInk(this);
   }
 
   /* ---------------- Dot plot ----------------
