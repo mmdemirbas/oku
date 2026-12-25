@@ -779,6 +779,8 @@ class TestPayloadBudget:
     # Then by a chip's file fetched from beside the site when it is
     # opened (`hydrateCarried`, `__okuFileStore.load`, the waiting line in
     # the viewer and on the card): 1,552,048.
+    # Then by one shared scroll pass for every stuck table header
+    # (`__okuStuckHeads`, reads then writes): 1,554,036.
     KIT_BUDGET_BYTES = 9_999_999
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit

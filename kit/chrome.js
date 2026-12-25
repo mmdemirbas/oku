@@ -5922,6 +5922,46 @@ function __okuClipboardWrite(text) {
 // for new <pre> blocks needing copy buttons. Without this guard, every
 // renderer-rendered event would attach a duplicate scroll + keydown
 // closure that can't be removed.
+/* Every wide table's stuck state, from ONE scroll listener. One
+   document listener per table ran N handlers per scroll event, each
+   reading two rects after the previous one had written an attribute,
+   which made the browser lay the page out again per table — the
+   read-after-write the table wiring was cleared of. Now a scroll asks
+   for one frame; in it every table is read, then every change is
+   written. Capture: the page scrolls on the document, the markdown
+   viewer on its own box, and a scroll event does not bubble. The
+   listener goes when the last table does. Held by
+   browser/test_table_scroll_cost.py. */
+var __okuStuckHeads = (function () {
+  var entries = [];
+  var queued = false;
+  function flush() {
+    queued = false;
+    var all = entries.slice();
+    var seen = all.map(function (e) { return e.read(); });
+    all.forEach(function (e, i) { if (seen[i] !== null) e.write(seen[i]); });
+  }
+  function onScroll() {
+    if (queued) return;
+    queued = true;
+    requestAnimationFrame(flush);
+  }
+  return {
+    add: function (e) {
+      if (!entries.length) document.addEventListener('scroll', onScroll, { capture: true, passive: true });
+      entries.push(e);
+    },
+    remove: function (e) {
+      var i = entries.indexOf(e);
+      if (i < 0) return;
+      entries.splice(i, 1);
+      if (!entries.length) document.removeEventListener('scroll', onScroll, { capture: true });
+    },
+    size: function () { return entries.length; },
+  };
+})();
+window.__okuStuckHeads = __okuStuckHeads;
+
 var __okuAidsInited = false;
 
 // Monotonic counter behind every per-instance SVG id the kit mints.
@@ -6256,12 +6296,18 @@ function initReadingAids() {
       syncStuck();
     }
     function syncStuck() {
+      var stuck = readStuck();
+      if (stuck !== null) writeStuck(stuck);
+    }
+    /* Read and write apart, so the shared scroll pass (__okuStuckHeads)
+       reads every table before it writes any. `null`: nothing to say. */
+    function readStuck() {
       // A table in a viewed markdown file goes away with the file, and a
       // listener on the document would not. Released on the first scroll
       // after — the same rule the column grabber follows for its pair.
-      if (!wrap.isConnected) { release(); return; }
+      if (!wrap.isConnected) { release(); return null; }
       var head = table.tHead;
-      if (!head) return;
+      if (!head) return null;
       var stuck;
       if (ghost.hidden) {
         // The fitting table's own header is stuck to the viewport. At
@@ -6277,13 +6323,20 @@ function initReadingAids() {
         // In flow the ghost sits exactly over the real thead; stuck, it
         // is below it. No offset or zoom to know — any scrollport.
         stuck = ghost.getBoundingClientRect().top > head.getBoundingClientRect().top + 0.5;
-        if (stuck) ghost.dataset.stuck = '1'; else delete ghost.dataset.stuck;
       }
+      return stuck;
+    }
+    function writeStuck(stuck) {
+      // Only what changed: an attribute write invalidates style, and
+      // every scrolled frame would otherwise rewrite every table's.
+      var g = !ghost.hidden && stuck ? '1' : undefined;
+      if (ghost.dataset.stuck !== g) { if (g) ghost.dataset.stuck = g; else delete ghost.dataset.stuck; }
       // Both mechanisms raise the same shadow, off one flag on the wrap:
       // a header floating over rows that look like it needs to say so,
       // and which of the two is doing the floating is not the reader's
       // business. Held by browser/test_sticky_table_header.py.
-      if (stuck) wrap.dataset.stuck = '1'; else delete wrap.dataset.stuck;
+      var w = stuck ? '1' : undefined;
+      if (wrap.dataset.stuck !== w) { if (w) wrap.dataset.stuck = w; else delete wrap.dataset.stuck; }
     }
     var queued = false;
     function queueSync() {
@@ -6394,7 +6447,7 @@ function initReadingAids() {
     function release() {
       ro.disconnect();
       if (mo) mo.disconnect();
-      document.removeEventListener('scroll', syncStuck, { capture: true });
+      __okuStuckHeads.remove(stuckEntry);
       document.removeEventListener('oku:rendered', measureFit);
       window.removeEventListener('load', measureFit);
     }
@@ -6406,9 +6459,8 @@ function initReadingAids() {
     ghost.addEventListener('scroll', function () {
       scroll.scrollLeft = ghost.scrollLeft;
     }, { passive: true });
-    // Capture: the page scrolls on the document, the markdown viewer
-    // on its own box, and a scroll event does not bubble.
-    document.addEventListener('scroll', syncStuck, { capture: true, passive: true });
+    var stuckEntry = { read: readStuck, write: writeStuck };
+    __okuStuckHeads.add(stuckEntry);
     ghost.addEventListener('click', function (e) {
       var cell = e.target.closest('th');
       if (!cell) return;
