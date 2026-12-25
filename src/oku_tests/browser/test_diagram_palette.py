@@ -66,6 +66,16 @@ SOURCES = {
         "  section Kurulum\n    Yayın :crit, d, after c, 3d\n"
     ),
     "packet": 'packet-beta\n  0-15: "Kaynak bağlantı noktası"\n  16-31: "Hedef bağlantı noktası"\n',
+    # C4 writes every element's words in white, inline and !important:
+    # the kit can only choose the fills. Relationship and boundary words
+    # are literal #444444 / black attributes.
+    "c4": (
+        'C4Context\n  title Sistem\n  Person(a, "Okur", "belge okur")\n'
+        '  Enterprise_Boundary(eb, "Kurum") {\n'
+        '    System(b, "Kit", "sayfa çizer")\n    SystemDb(d, "Dizin", "arama")\n  }\n'
+        '  System_Ext(c, "CDN", "dağıtır")\n  Person_Ext(p, "Yazar", "yazar")\n'
+        '  Rel(a, b, "kullanır")\n  Rel(b, c, "yükler", "HTTPS")\n'
+    ),
     "radar": (
         'radar-beta\n  axis a["Hız"], b["Bellek"], c["Boyut"], d["Bakım"]\n'
         '  curve x["Bir"]{4, 3, 2, 5}\n  curve y["İki"]{2, 5, 4, 3}\n  max 5\n'

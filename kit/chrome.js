@@ -17752,7 +17752,31 @@ var __mermaidLoader = (function () {
     css += '.labelBkg,.edgeLabel,.edgeLabel p,.edgeLabel span{background-color:' + t.surface + ';}'
       + '.edgeLabel rect,.edgeLabel .label rect{fill:' + t.surface + ';opacity:1;}'
       + '.relationshipLabelBox{fill:' + t.surface + ';opacity:1;}';
-    return { themeVariables: v, css: css };
+    // C4 draws every element's words in white, written inline with
+    // !important unless the source restyles that element, on fills from
+    // its own `c4` config (#999999 under white: 2.85:1). White is the one
+    // constant, so the fill is chosen to carry it: the mark in light, the
+    // deep plate in dark, both >= 4.8:1 under white. A relationship's
+    // label and line are a literal #444444 attribute, and a boundary's
+    // label the same literal — on a dark page 1.77:1 — so those take
+    // --text / --text-soft. Only C4's code writes #444444 in Mermaid
+    // 12.4.1, so the attribute selector is C4's alone (Mermaid prefixes
+    // every themeCSS rule with the svg id, so `&` cannot scope it).
+    var c4 = {}, C4_HUE = { person: 2, system: 6, container: 0, component: 4 };
+    Object.keys(C4_HUE).forEach(function (kind) {
+      ['', '_db', '_queue'].forEach(function (sub) {
+        if (kind === 'person' && sub) return;
+        var own = t.dark ? plate(C4_HUE[kind]) : mark(C4_HUE[kind]);
+        var ext = t.dark ? plate(9) : mark(9);
+        c4[kind + sub + '_bg_color'] = own;
+        c4[kind + sub + '_border_color'] = mark(C4_HUE[kind]);
+        c4['external_' + kind + sub + '_bg_color'] = ext;
+        c4['external_' + kind + sub + '_border_color'] = mark(9);
+      });
+    });
+    css += 'text[fill="#444444"]{fill:' + t.text + ';}'
+      + 'line[stroke="#444444"],path[stroke="#444444"],rect[stroke="#444444"]{stroke:' + t.textSoft + ';}';
+    return { themeVariables: v, css: css, c4: c4 };
   }
   function buildConfig() {
     var accent       = token('--accent',         '#0f766e');
@@ -17787,7 +17811,7 @@ var __mermaidLoader = (function () {
     }
     var vars = mermaidPalette(series, soft, {
       text: text, textSoft: textSoft, bg: bg, border: border,
-      accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2,
+      accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2, dark: isDark,
     });
     return {
       startOnLoad: false,
@@ -17904,6 +17928,7 @@ var __mermaidLoader = (function () {
       // palette variables cannot say: where one variable is both a
       // plate and a line (see mermaidPalette).
       themeCSS: vars.css,
+      c4: vars.c4,
     };
   }
   function load() {
