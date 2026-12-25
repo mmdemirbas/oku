@@ -11341,10 +11341,25 @@ def cmd_done(args: argparse.Namespace) -> int:
     if failures:
         for f in failures:
             print(f"  ✗ {f}")
-        print(
-            f"✗ not done: {len(failures)} problem(s) only a browser sees. A figure that drew "
-            "nothing usually has a payload that validates but is not the shape `oku spec` prints."
-        )
+        # Said per kind, because a reader of the summary acts on it. One
+        # sentence about empty figures under a report of labels too small
+        # to read sent the author looking at a payload that was fine.
+        hints = []
+        if any(k in f for f in failures for k in (" px (under ", " is drawn ", " fills ")):
+            hints.append(
+                "A diagram drawn too small to read has too much in one row: split it, "
+                "or turn a wide `LR` flowchart into `TD`."
+            )
+        if any(
+            k in f
+            for f in failures
+            for k in ("empty box", "drew no svg", "failed to parse", "block error", "never finished")
+        ):
+            hints.append(
+                "A figure that drew nothing usually has a payload that validates but is "
+                "not the shape `oku spec` prints."
+            )
+        print(f"✗ not done: {len(failures)} problem(s) only a browser sees. " + " ".join(hints))
         return 1
     print("✓ verify: renders clean at 1440px and 360px")
     print(f"→ deliver {built}")
