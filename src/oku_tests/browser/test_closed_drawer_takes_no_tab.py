@@ -19,6 +19,7 @@ import pytest
 
 from oku import cli
 
+from ._drawer import reader_chose_unpinned
 from ._wait import page_quiet, until
 
 pytestmark = pytest.mark.browser
@@ -58,6 +59,7 @@ def _open(browser, base: str, width: int, *, touch: bool = False, pinned: bool =
     if pinned:
         ctx.add_init_script("localStorage.setItem('oku-drawer-pinned', '1')")
     page = ctx.new_page()
+    reader_chose_unpinned(page)
     page.goto(f"{base}/drawer.html", wait_until="load")
     page_quiet(page)
     until(page, "() => !!document.querySelector('page-nav .page-nav-filter-input')")

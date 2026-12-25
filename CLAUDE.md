@@ -298,6 +298,24 @@ the foot of chrome.css; the token values are in place in the two theme
 blocks, because `test_colour_contrast.py` reads exactly one light and
 one dark declaration per token.
 
+**Direction B, a trial on this branch: cards on the field.** The owner
+asked to compare a bolder look by hand, so this branch deliberately
+overrides three look rules stated elsewhere in this file: the TL;DR is a
+tinted card (the "lead, not a panel" rule), a callout is a tinted card
+in its type's colour (the "no tinted boxes" rule), and every `##`
+section is a card on the field. Every functional rule stays. A card
+bleeds outward by its own padding (`--sec-pad`, 22px under 1100px, which
+is `main`'s padding at 768), so the text inside keeps the column's edges;
+`test_the_tldr_panel_ends_where_the_section_does` measures the TL;DR's
+content edge for that reason. Nothing clips, so a sticky header still
+parks. On a screen of 1100px or more a reader who has never chosen gets
+the contents pinned (`drawerWasPinned`); a stored choice wins, and the
+drawer-state tests start from a stored '0' (`browser/_drawer.py`) so the
+gestures they check are unchanged. Held by
+`test_invariants.py::test_a_wide_screen_opens_with_the_contents_pinned`
+and `test_presentation_defaults.py::test_the_summary_is_a_tinted_card`.
+The rule layer is the "Direction B" block at the foot of chrome.css.
+
 **The page reads in two voices, at a reading measure.** Running prose
 is set in Literata (`--font-read`), at 18px with 1.7 leading, 17px on a
 phone; everything else — headings, the cover's eyebrow, subtitle and

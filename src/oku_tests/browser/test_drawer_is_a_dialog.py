@@ -19,6 +19,7 @@ import pytest
 
 from oku import cli
 
+from ._drawer import reader_chose_unpinned
 from ._wait import box_stable, page_quiet, until
 
 pytestmark = pytest.mark.browser
@@ -72,6 +73,7 @@ STATE = """() => {
 
 def _open(page, base: str, width: int) -> None:
     page.set_viewport_size({"width": width, "height": 800})
+    reader_chose_unpinned(page)
     page.goto(f"{base}/drawer.html", wait_until="load")
     page_quiet(page)
 
