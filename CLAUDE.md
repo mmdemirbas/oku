@@ -260,41 +260,43 @@ whole below.
   constant; anything still too wide is shortened after paint with the
   whole string kept in a `<title>`. Held by `test_chart_label_fit`. → [why](PRESENTATION-RULES.md#a-label-is-fitted-to-the-space-it-has)
 
-**Running prose is justified, and the hyphenation is part of it.**
-`text-align: justify` + `hyphens: auto` on paragraphs, list items,
-callout and TL;DR bodies. Justify without hyphenation computes the same
-and renders rivers — the browser can only stretch word spaces, so one
-long word at the end of a line drags the whole line apart. The scope is
-a selector list, not `main`: a justified table cell, axis label or chip
-is a short string pulled to a box edge. Single-line blocks need no
-exception — `justify` leaves a block's LAST line ragged, and a one-line
-paragraph is all last line.
+**Running prose is ragged-right, with `text-wrap: pretty`.** It was
+justified with `hyphens: auto`, which three rules then had to fence in:
+never on a line holding code (a code span is one unbreakable run, so
+justify stretched the gaps around it to four letters), never on a phone
+(too few words per line to spread the slack), and only where the
+browser carries the page's hyphenation dictionary (Chromium has none for
+Turkish). Each fence was the answer to a real defect, and the owner
+still read the result as a printed page from another decade: none of the
+free-form pages he compared oku with justifies. A delivered Turkish
+report with no `lang:` was hyphenated by the English dictionary
+(`arit-metiği`, `doğru-landı`). Ragged-right has no rivers to prevent
+and no dictionary to ask; `pretty` keeps a last line from holding one
+word, and headings take `text-wrap: balance`. `__okuHyphenation` still
+writes `data-oku-hyphens` on `<html>`, and no rule reads it now. Held by
+`test_presentation_defaults.py::test_running_prose_is_ragged_right_and_never_hyphenated`
+and `browser/test_editorial_type.py`.
 
-**And never on a line hyphenation cannot help, or on a phone.** A code
-span, a file chip or a path is one unbreakable run, so justify could
-only stretch the word spaces around it: measured on `docs/reference.md`,
-a line holding `<script src="_oku/chrome.js">` spread every gap to about
-four letters, with a dictionary that worked. A paragraph or list item
-containing `code` is ragged-right (`:not(:has(code))` on the selector
-list). Below 601px the whole rule stands down: a 17px line on a 360px
-column holds about 35 characters, too few words to spread the slack,
-and the same gaps opened on plain words. Held by
-`browser/test_editorial_type.py`.
-
-**And only where the browser hyphenates the page's language.** The
-dictionary is the browser's, per language, and it does not have every
-one: measured in Chromium, `hyphens: auto` breaks no Turkish word, so a
-justified Turkish paragraph could only stretch word spaces — gaps
-several letters wide on a phone. `__okuHyphenation` asks the browser
-once per language (one long word in a 3em box, set with and without
-`hyphens: auto`; taller means broken) and puts the answer on `<html>` as
-`data-oku-hyphens`; the justify rule reads it, and without an answer
-prose is ragged-right. Asked rather than listed, because a list of
-"languages that hyphenate" would be a list of what one browser could do
-on the day it was written. Held by
-`test_presentation_defaults.py::test_prose_is_justified_only_where_the_browser_hyphenates`,
-which asks the browser the same question itself instead of trusting the
-kit's probe.
+**The page is a field, and every figure is a sheet on it.** Prose sits
+on the field (`--bg`, #f3f4f0; dark #0f1114); a chart, a diagram, a
+table, a code block, a compare card and a step card each sit on a sheet
+(`--surface`, white; dark #191c20) with one hairline edge
+(`--sheet-edge`) and a 14px radius (`--r-sheet`). Before, everything lay
+on one near-white paper and only a line told a figure from the text
+around it, so a page's structure could not be seen before its words were
+read — the defect the owner named "90s" after comparing oku with four
+free-form pages that all separate by surface. One elevation system: the
+hairline. No figure has a shadow at rest; overlays keep
+`--shadow-2/3`. The field is a step darker than the sheet (L* 95.9
+against 100; dark 5.5 against 10.9) and is held as light as every
+accent allows: at #f1f2ee the amber and green accents fell to 4.46:1
+as link text. Table rows sit on the sheet, so the header band is
+measured against white. The top band is one bar under a hairline, its
+buttons drawn as ghosts; back-to-top keeps a sheet of its own because it
+sits over text. The rule layer is the block headed "Field and sheet" at
+the foot of chrome.css; the token values are in place in the two theme
+blocks, because `test_colour_contrast.py` reads exactly one light and
+one dark declaration per token.
 
 **The page reads in two voices, at a reading measure.** Running prose
 is set in Literata (`--font-read`), at 18px with 1.7 leading, 17px on a
@@ -306,10 +308,10 @@ before either is read. Headings were in Literata too, and the owner
 called the result dated: a serif heading over a serif body differs from
 it only in size, nothing marks it as navigation, and with italic serif
 kickers above and below the title it reads as a 2000s blog template.
-Headings are Inter at 600-650 with tracking that tightens as the size
-grows (-0.025em at h1, -0.018em at h2, -0.012em at h3); no label in the
+Headings are Inter at 660-720 with tracking that tightens as the size
+grows (-0.034em at h1, -0.024em at h2, -0.015em at h3); no label in the
 chrome is italic. The reading face is a selector list, not `main`, for the reason
-the justify rule is one: a component inheriting a face it was not drawn
+the old justify rule was one: a component inheriting a face it was not drawn
 for is the failure, and a new one opts in. Prose before the first
 `##` is a child of `main` (or of the viewer's rendered body) rather than
 of a section, and the lists name that too: an opening paragraph was
@@ -332,7 +334,8 @@ not the key a reader would type — and one rule forced card titles to
 lower case. The one exception is a language code, which is a code. Held
 by `test_label_case.py` (the stylesheet) and
 `browser/test_labels_keep_their_case.py` (every table view and a chart
-reading, by computed style). The neutrals are warm and quiet in both themes; the
+reading, by computed style). The neutrals are cool and quiet in both themes — a grey-green field
+and ink, graphite in the dark; the
 quiet surface stays under a 5-point RGB spread, so it never reads as a
 hue beside an accent it was not chosen for. Held by
 `test_presentation_measure.py::test_the_default_is_a_reading_measure_on_every_screen`,

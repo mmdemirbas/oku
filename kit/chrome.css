@@ -168,10 +168,14 @@
   --dur-1: 120ms;
   --dur-2: 180ms;
   --dur-3: 260ms;
-  /* The neutrals are warm and quiet: a paper field, ink that is not
-     quite black, rules a step darker than the paper. They were tinted
-     toward the indigo accent, which looked intended beside indigo and
-     like an unrelated hue beside every other accent a tree can pick. */
+  /* The neutrals are cool and quiet: a grey-green field a step darker
+     than the white sheets that sit on it (see "Field and sheet" at the
+     foot of this file), ink that is not quite black. The field is as
+     light as every accent allows: at #f1f2ee the amber and green
+     accents fell under 4.5:1 as link text. Neutrals were once tinted
+     toward the indigo accent, which looked like an unrelated hue beside
+     every other accent a tree can pick; this field stays under a 5-point
+     RGB spread for the same reason. */
   --bg: #f3f4f0;
   --surface: #ffffff;
   /* Quiet raised/recessed surface — table header band, chart tracks,
