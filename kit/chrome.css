@@ -7331,6 +7331,19 @@ oku-chart .okc-point-label.okc-label-hidden.hovered {
 /* Series dimming via legend toggle */
 oku-chart .okc-series { transition: opacity var(--dur-2) var(--ease); }
 oku-chart .okc-series.dim { opacity: 0.15; }
+/* Hover highlight (`_wireMarkHighlight` in chrome.js): the mark pointed
+   at or focused, and its series, keep their ink; every other mark
+   quietens. Opacity only, so no box moves, and no transition, so there
+   is no motion to reduce. What fades is a unit: a series group, a
+   mark's own group, or a mark in neither (the inner :is() is
+   OKU_HL_MARKS). A series the legend muted keeps its own opacity. */
+oku-chart.okc-hl-on :is(
+  .okc-series[data-series-idx]:not(.dim),
+  .okc-hl-group,
+  :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot):not(.okc-series *, .okc-hl-group *)
+):not(.okc-hl) {
+  opacity: 0.4;
+}
 
 /* Legend chips — clickable, focusable */
 oku-chart .okc-legend-chip { cursor: pointer; }

@@ -15075,6 +15075,7 @@ class OkuChart extends HTMLElement {
         });
         parts.push('<rect x="' + rectX + '" y="' + laneTop + '" width="' + w + '" height="' + markSize(laneH - 2) + '" fill="transparent" class="okc-horizon-hit" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + categories[i] + ' · ' + fmtReading(v)) + '</title></rect>');
       });
+      parts.push('</g>');
     });
     // X-axis category ticks at the bottom, sampled (≤6).
     var stride = Math.max(1, Math.floor(categories.length / 6));
@@ -16377,8 +16378,109 @@ class OkuChart extends HTMLElement {
       try { return JSON.parse(el.getAttribute('data-hover-payload')); }
       catch (e) { return { label: el.getAttribute('data-hover-payload') }; }
     });
+    this._wireMarkHighlight();
+  }
+  /* Hover highlight, one mechanism for every chart type. A mark the
+     pointer is on, or that Tab reached, gets `.okc-hl`, and so does
+     every mark of its series; the host gets `.okc-hl-on` and the
+     stylesheet quietens every other unit (a series group, a mark's own
+     group, or a bare mark) by opacity, so nothing moves.
+     The marks are the ones the reading is wired to (`rich()`'s
+     selectors and the Cartesian dot, OKU_HL_MARKS), so a chart type
+     that answers the pointer highlights on the day it lands.
+
+     The listeners are delegated to the host and added once: a re-render
+     replaces every mark, and the host outlives it. Three rules decide
+     when. A touch never highlights, because a tap has no leave and the
+     highlight would stay behind. Focus highlights only when it is
+     :focus-visible, since a click focuses a mark too. And a pinned
+     reading keeps its mark highlighted after the pointer leaves, until
+     it is unpinned. The change is instant: there is no transition, so
+     there is no motion for reduced-motion to take away. */
+  _wireMarkHighlight() {
+    var host = this;
+    host._okuHlMark = null;
+    host.classList.remove('okc-hl-on');
+    if (host._okuHlWired) return;
+    host._okuHlWired = true;
+    function markOf(t) {
+      var m = t && t.closest ? t.closest(OKU_HL_MARKS) : null;
+      return m && host.contains(m) ? m : null;
+    }
+    // A series is the Cartesian `.okc-series` group, or the index a
+    // non-Cartesian mark carries itself (radar, waffle).
+    function seriesOf(m) {
+      var g = m.closest('.okc-series[data-series-idx]');
+      if (g && host.contains(g)) return 's' + g.getAttribute('data-series-idx');
+      var a = m.getAttribute('data-series-idx');
+      if (a != null) return 's' + a;
+      a = m.getAttribute('data-segment-idx');
+      return a != null ? 'g' + a : null;
+    }
+    // The unit that fades: the mark's series group, or a group holding a
+    // mark and what was drawn for it (`.okc-hl-group`), else the mark.
+    // A horizon slice is transparent and a scatter-matrix frame sits
+    // under its dots, so fading the mark alone would show nothing.
+    function unitOf(m) {
+      var g = m.closest('.okc-series[data-series-idx], .okc-hl-group');
+      return g && host.contains(g) ? g : m;
+    }
+    function paint(mark) {
+      host.querySelectorAll('.okc-hl').forEach(function (e) { e.classList.remove('okc-hl'); });
+      host.classList.toggle('okc-hl-on', !!mark);
+      if (!mark) return;
+      var key = seriesOf(mark);
+      [mark, unitOf(mark)].forEach(function (e) { e.classList.add('okc-hl'); });
+      host.querySelectorAll(OKU_HL_MARKS).forEach(function (m) {
+        // `contains`: a mark holding the one pointed at (a sparkline's
+        // svg) would otherwise fade it with itself.
+        if (m.contains(mark) || (key && seriesOf(m) === key)) {
+          m.classList.add('okc-hl');
+          unitOf(m).classList.add('okc-hl');
+        }
+      });
+    }
+    // `touch` is the last pointer's kind. After a tap even a pinned
+    // reading leaves its mark as it is: the tap that unpins may land
+    // outside the chart, and nothing here would hear it.
+    var touch = false;
+    function show(mark) {
+      host._okuHlMark = mark;
+      var pin = touch ? null : host.querySelector('.okc-pinned');
+      paint(mark || (pin && pin.matches(OKU_HL_MARKS) ? pin : null));
+    }
+    host.addEventListener('pointerdown', function (e) {
+      touch = e.pointerType === 'touch';
+      if (touch) show(null);
+    }, true);
+    host.addEventListener('pointerover', function (e) {
+      touch = e.pointerType === 'touch';
+      if (touch) return;
+      var m = markOf(e.target);
+      if (m !== host._okuHlMark) show(m);
+    });
+    host.addEventListener('pointerleave', function () { show(null); });
+    host.addEventListener('focusin', function (e) {
+      var m = markOf(e.target);
+      if (m && m.matches(':focus-visible')) show(m);
+    });
+    host.addEventListener('focusout', function (e) {
+      if (host._okuHlMark && markOf(e.target) === host._okuHlMark) show(null);
+    });
+    // A pin is made or dropped by a click or Escape. Capture, because a
+    // mark's own click stops propagation; after a tick, so the pin is
+    // settled before it is read.
+    function settle() { setTimeout(function () { show(host._okuHlMark); }, 0); }
+    host.addEventListener('click', settle, true);
+    host.addEventListener('keydown', function (e) { if (e.key === 'Escape') settle(); });
   }
 }
+/* What `_wireMarkHighlight` counts as a mark: every selector the chart
+   reading is wired to, plus the Cartesian dot. chrome.css repeats the
+   list in its `.okc-hl-on` rule, and the reading's `rich()` calls name
+   the same selectors; `test_hover_highlight_selectors.py` holds all
+   three together. */
+var OKU_HL_MARKS = '[data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot';
 __okuDefine('oku-chart', OkuChart);
 
 /* ============ .bar-chart hover enhancer ============ *
