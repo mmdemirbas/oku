@@ -17887,6 +17887,7 @@ var __mermaidLoader = (function () {
     // 12.4.1, so the attribute selector is C4's alone (Mermaid prefixes
     // every themeCSS rule with the svg id, so `&` cannot scope it).
     var c4 = {}, C4_HUE = { person: 2, system: 6, container: 0, component: 4 };
+    var MERMAID_C4_INK = '#444444';
     Object.keys(C4_HUE).forEach(function (kind) {
       ['', '_db', '_queue'].forEach(function (sub) {
         if (kind === 'person' && sub) return;
@@ -17898,8 +17899,14 @@ var __mermaidLoader = (function () {
         c4['external_' + kind + sub + '_border_color'] = mark(9);
       });
     });
-    css += 'text[fill="#444444"]{fill:' + t.text + ';}'
-      + 'line[stroke="#444444"],path[stroke="#444444"],rect[stroke="#444444"]{stroke:' + t.textSoft + ';}';
+    /* MERMAID_C4_INK is the grey Mermaid's C4 renderer writes into its own
+     * relationship lines and labels, with no theme variable to move it. It is
+     * READ here, as an attribute selector, so the kit's tokens can paint over
+     * it; the kit never paints with it. */
+    var sel = function (tag, attr) { return tag + '[' + attr + '="' + MERMAID_C4_INK + '"]'; };
+    css += sel('text', 'fill') + '{fill:' + t.text + ';}'
+      + [sel('line', 'stroke'), sel('path', 'stroke'), sel('rect', 'stroke')].join(',')
+      + '{stroke:' + t.textSoft + ';}';
     return { themeVariables: v, css: css, c4: c4 };
   }
   function buildConfig() {
