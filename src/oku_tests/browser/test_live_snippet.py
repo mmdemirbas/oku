@@ -37,7 +37,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet, until
+from ._wait import JS_WAITS, page_quiet, until
 
 pytestmark = pytest.mark.browser
 
@@ -161,16 +161,21 @@ def test_the_playground_speaks_the_page_s_language(opened, mode, lang):
 
 def test_an_edit_reaches_the_preview_after_the_debounce_and_not_before(opened):
     pg = opened[("served", "en")]
+    # "Not before" is the synchronous read; "after" waits for the change
+    # with a deadline rather than for a guess at the debounce.
     got = pg.evaluate(
-        """() => new Promise((res) => {
+        "async () => {"
+        + JS_WAITS
+        + """
           const el = document.querySelector('oku-snippet');
           const frame = el.querySelector('iframe'), ta = el.querySelector('textarea');
           const before = frame.srcdoc;
           ta.value = '<p id="x">edited</p>';
           ta.dispatchEvent(new Event('input', { bubbles: true }));
           const immediately = frame.srcdoc === before;
-          setTimeout(() => res({ immediately, after: frame.srcdoc }), 400);
-        })"""
+          await waitFor(() => frame.srcdoc !== before, 5000).catch(() => null);
+          return { immediately, after: frame.srcdoc };
+        }"""
     )
     assert got["immediately"] is True, got
     assert got["after"] == '<p id="x">edited</p>', got

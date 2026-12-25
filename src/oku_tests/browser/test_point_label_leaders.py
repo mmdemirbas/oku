@@ -24,7 +24,7 @@ import pytest
 from oku import cli
 
 from ._paint import LABELS
-from ._wait import page_quiet
+from ._wait import page_quiet, scroll_stable
 
 pytestmark = pytest.mark.browser
 
@@ -148,7 +148,8 @@ def state(request, built, browser):
         "() => document.querySelector('#s').closest('section').querySelector('oku-chart')"
     )
     chart.evaluate("(c) => c.scrollIntoView({ block: 'center' })")
-    page.wait_for_timeout(200)
+    scroll_stable(page)
+    page_quiet(page)
     got = page.evaluate(STATE, chart)
     got["contrast"] = [r for r in page.evaluate(LABELS, chart) if r["text"] in set(got["texts"])]
     yield request.param, got

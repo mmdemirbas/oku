@@ -27,7 +27,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import frames, measured, page_quiet
 
 pytestmark = pytest.mark.browser
 
@@ -85,7 +85,7 @@ def _open(browser, built, label: str, width: int = 1440, height: int = 900, scal
     page_quiet(page)
     page.locator("main .okt-fp .okt-fp-label", has_text=label).first.click()
     page.wait_for_selector(".okt-mdview-rendered section, .okt-mdview pre", state="attached")
-    page.wait_for_timeout(300)
+    measured(page, GEO)
     return context, page
 
 
@@ -124,19 +124,20 @@ def test_the_contents_follow_the_reader_and_take_them_to_a_section(browser, buil
                  const h = [...document.querySelectorAll('.okt-mdview-rendered section > h2')][3];
                  b.scrollTop += h.getBoundingClientRect().top - b.getBoundingClientRect().top - 4; }"""
         )
-        page.wait_for_timeout(250)
-        g = page.evaluate(GEO)
+        frames(page, 2)  # the scroll event, and the spy it runs
+        g = measured(page, GEO)
         assert g["entries"][g["current"]] == SECTIONS[3], g
         # The stuck list is still beside the column after a scroll.
         assert g["toc"] and g["toc"]["top"] >= g["body"]["top"] - 1, g
 
         hash_before = page.evaluate("location.hash")
         page.locator(".okt-viewer-toc a", has_text=SECTIONS[5]).click()
-        page.wait_for_timeout(250)
-        top = page.evaluate(
+        frames(page, 2)
+        top = measured(
+            page,
             """() => { const b = document.querySelector('.okt-mdview-body').getBoundingClientRect().top;
                  const h = [...document.querySelectorAll('.okt-mdview-rendered section > h2')][5];
-                 return h.getBoundingClientRect().top - b; }"""
+                 return h.getBoundingClientRect().top - b; }""",
         )
         assert 0 <= top <= 80, top
         assert page.evaluate("location.hash") == hash_before
@@ -158,8 +159,8 @@ def test_at_the_end_of_the_file_the_last_section_is_marked(browser, built) -> No
                  return hs[hs.length - 1].getBoundingClientRect().top - b.getBoundingClientRect().top; }"""
         )
         assert last > 24, f"precondition: the last heading reaches the line at the end ({last:.0f}px)"
-        page.wait_for_timeout(250)
-        g = page.evaluate(GEO)
+        frames(page, 2)
+        g = measured(page, GEO)
         assert g["entries"][g["current"]] == SECTIONS[-1], g
     finally:
         context.close()

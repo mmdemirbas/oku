@@ -52,6 +52,8 @@ def test_a_diagram_in_a_hidden_frame_draws_once_the_frame_is_shown(page, site_ur
     # The window in which the defect acts: Mermaid loads and, before the
     # fix, lays every diagram out against a document with no layout.
     # Too short a window passes a broken kit; it cannot fail a fixed one.
+    # Kept as a fixed wait: what it gives time to is a draw that must NOT
+    # happen yet, and an absence has no event to wait for.
     frame.evaluate("() => __mermaidLoader.load().then(() => new Promise(r => setTimeout(r, 1500)))")
 
     page.evaluate("() => { document.getElementById('h').style.display = 'block'; }")

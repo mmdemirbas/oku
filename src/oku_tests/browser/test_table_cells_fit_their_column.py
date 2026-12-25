@@ -35,7 +35,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import page_quiet, until
 
 pytestmark = pytest.mark.browser
 
@@ -211,11 +211,15 @@ def test_a_config_row_never_hangs_outside_the_panel(page):
     panel that was never under pressure."""
     page.hover(".okt-table-wrap")
     page.evaluate("() => document.querySelector('.okt-table-controls button[data-cfg]').click()")
-    page.wait_for_timeout(400)
+    page.wait_for_selector(".okt-config-popover:not([hidden]) input[type=search]")
     page.add_style_tag(
         content=".okt-config-popover { min-width: 200px !important; max-width: 200px !important; }"
     )
-    page.wait_for_timeout(300)
+    until(
+        page,
+        "() => getComputedStyle(document.querySelector('.okt-config-popover:not([hidden])')).maxWidth === '200px'",
+        what="the popover took the squeeze",
+    )
     got = page.evaluate("""() => {
       const pop = document.querySelector('.okt-config-popover:not([hidden])');
       const pr = pop.getBoundingClientRect();

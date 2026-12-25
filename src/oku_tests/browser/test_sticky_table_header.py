@@ -29,7 +29,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import measured, page_quiet, until
+from ._wait import frames, measured, page_quiet, until
 
 pytestmark = pytest.mark.browser
 
@@ -146,7 +146,11 @@ def _header_js(sel: str) -> str:
 
 
 def _header_at_top(page, sel: str):
-    return page.evaluate(_header_js(sel))
+    # Read once it holds still. The scroll has settled by now, but what
+    # it set off has not: the ghost is stuck by the scroll pass and sized
+    # in the frame after, and at a text scale the zoomed column makes that
+    # frame the slow one (CI read the ghost mid-placement at 1.25).
+    return measured(page, _header_js(sel))
 
 
 def _chrome_over_header(page, sel: str):
@@ -444,10 +448,13 @@ def counted(built, browser):
 
 
 def _storm(page) -> None:
+    # Each width gets the frames its ResizeObserver callback and the
+    # write it defers to the next frame take, so every width is measured
+    # and written before the next one arrives.
     for width in (1100, 940, 820, 700, 560, 380, 700, 1280):
         page.set_viewport_size({"width": width, "height": 800})
-        page.wait_for_timeout(180)
-    page.wait_for_timeout(400)
+        frames(page, 3)
+    measured(page, "() => [window.__props.total, window.__fit.total]")
 
 
 def _flip_the_fit(page) -> None:
@@ -455,10 +462,12 @@ def _flip_the_fit(page) -> None:
     alone leaves both tables on the side of the threshold they started
     on, so without this the `data-fit` half of the next test would be
     counting an empty set."""
+    fit = "() => document.querySelector('main table').closest('.okt-table-scroll').dataset.fit"
     page.evaluate("() => { document.querySelector('main table').style.width = '3000px'; }")
-    page.wait_for_timeout(400)
+    until(page, f"() => ({fit})() === '0'", what="the widened table stopped fitting")
     page.evaluate("() => { document.querySelector('main table').style.width = ''; }")
-    page.wait_for_timeout(400)
+    until(page, f"() => ({fit})() === '1'", what="the table fitted again")
+    frames(page, 3)
 
 
 def test_the_header_machinery_writes_nothing_it_does_not_change(counted):
@@ -507,7 +516,11 @@ def test_the_header_is_a_different_surface_from_its_rows(page, theme):
     from ._colour import lightness
 
     page.evaluate("(t) => document.documentElement.setAttribute('data-theme', t)", theme)
-    page.wait_for_timeout(120)
+    measured(
+        page,
+        "() => ['#fits table thead th', '#fits table tbody td', '#fits .okt-table-scroll']"
+        ".map((s) => getComputedStyle(document.querySelector(s)).backgroundColor)",
+    )
     head = _bg(page, "#fits table thead th")
     row = _bg(page, "#fits table tbody td")
     if row in ("rgba(0, 0, 0, 0)", "transparent"):

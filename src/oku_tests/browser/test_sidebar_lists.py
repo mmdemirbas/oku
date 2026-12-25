@@ -23,7 +23,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import box_stable, measured, page_quiet
 
 pytestmark = pytest.mark.browser
 
@@ -72,7 +72,7 @@ def _open(browser, built, stem="zz-rehber", width=1440, height=900):
     page_quiet(pg)
     pg.click(".drawer-toggle")
     pg.wait_for_function("() => document.body.classList.contains('drawer-open')")
-    pg.wait_for_timeout(350)
+    box_stable(pg, "page-nav")
     return context, pg
 
 
@@ -278,7 +278,6 @@ def test_each_render_replaces_the_scroll_spy_rather_than_adding_one(browser, bui
     before = pg.evaluate(count)
     for _ in range(4):
         pg.evaluate("() => window.dispatchEvent(new Event('oku:rendered'))")
-    pg.wait_for_timeout(150)
-    after = pg.evaluate(count)
+    after = measured(pg, count)
     context.close()
     assert after == before, (before, after)

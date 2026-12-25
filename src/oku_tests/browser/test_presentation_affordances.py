@@ -21,7 +21,7 @@ own file, test_presentation_measure.py.
 from __future__ import annotations
 
 from . import _wait
-from ._wait import box_stable, page_quiet
+from ._wait import box_stable, measured, page_quiet
 
 import http.server
 import threading
@@ -220,8 +220,7 @@ def test_a_hidden_toolbar_leaves_no_empty_band(rendered):
     flow: the table starts at the card's padding, and the bar, when it
     shows, covers the edge and not the column labels."""
     rendered.mouse.move(2, 2)
-    rendered.wait_for_timeout(300)
-    rest = rendered.evaluate(BAND)
+    rest = measured(rendered, BAND)
     assert rest["position"] == "absolute" and rest["tableTop"] <= 14, rest
     box = rendered.locator("#big .okt-table-wrap").bounding_box()
     rendered.mouse.move(box["x"] + box["width"] / 2, box["y"] + 60)

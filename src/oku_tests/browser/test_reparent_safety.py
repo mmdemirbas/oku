@@ -33,6 +33,8 @@ import pytest
 
 from oku import cli
 
+from ._wait import JS_WAITS
+
 pytestmark = pytest.mark.browser
 
 KIT = Path(__file__).resolve().parents[3] / "kit"
@@ -96,8 +98,16 @@ def test_diagram_survives_fullscreen_round_trip(page, served, width):
     page.wait_for_selector("oku-diagram .okd-render svg", timeout=15000)
 
     result = page.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const d = document.querySelector('oku-diagram');
+        // The svg's box and the error flag, read every frame until they
+        // hold for five: the move is synchronous, the re-layout is not.
+        const steady = async () => { let last = null, same = 0;
+          while (same < 5) { await frames(1);
+            const now = JSON.stringify([bb(d.querySelector('.okd-render svg')), !!d.querySelector('.okd-error')]);
+            same = now === last ? same + 1 : 0; last = now; } };
         const bb = el => el ? (b => ({ w: Math.round(b.width), h: Math.round(b.height) }))(
                                 el.getBoundingClientRect()) : null;
         const warnings = [];
@@ -107,7 +117,8 @@ def test_diagram_survives_fullscreen_round_trip(page, served, width):
                          err: !!d.querySelector('.okd-error') };
 
         d.querySelector('button[title="Expand to fullscreen"]').click();
-        await new Promise(r => setTimeout(r, 900));
+        await waitFor(() => document.querySelector('.okt-lightbox-content oku-diagram'));
+        await steady();
         const full = {
           stage: bb(document.querySelector('.okt-lightbox-pz')),
           host: bb(d),
@@ -117,7 +128,8 @@ def test_diagram_survives_fullscreen_round_trip(page, served, width):
         };
 
         document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-        await new Promise(r => setTimeout(r, 900));
+        await waitFor(() => !document.querySelector('.okt-lightbox-content oku-diagram'));
+        await steady();
         const back = {
           svg: bb(d.querySelector('.okd-render svg')),
           err: !!d.querySelector('.okd-error'),

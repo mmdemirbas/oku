@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from ._layout import LAYOUT_WIDTH
 from ._menu import flip_theme
-from ._wait import box_stable, page_quiet, scroll_stable
+from ._wait import JS_WAITS, box_stable, page_quiet, scroll_stable
 
 import math
 
@@ -176,22 +176,24 @@ def test_the_warning_count_sits_on_the_warning_button(page, site_url):
     page.set_viewport_size({"width": 1280, "height": 900})
     _goto(page, f"{site_url}/docs/architecture.html")
     got = page.evaluate(
-        """() => new Promise(resolve => {
+        "async () => {"
+        + JS_WAITS
+        + """
             window.dispatchEvent(new CustomEvent('oku:warnings', {
                 detail: [{code: 'a', msg: 'one'}, {code: 'b', msg: 'two'}],
             }));
-            setTimeout(() => {
-                const btn = document.querySelector('.ctrl-btn.warning-indicator');
-                if (!btn) return resolve({shown: false});
-                const after = getComputedStyle(btn, '::after');
-                resolve({
-                    shown: getComputedStyle(btn).display !== 'none',
-                    count: btn.getAttribute('data-count'),
-                    position: getComputedStyle(btn).position,
-                    badgePosition: after.position,
-                });
-            }, 500);
-        })"""
+            const btn = await waitFor(() => { const b = document.querySelector('.ctrl-btn.warning-indicator');
+                return b && b.getAttribute('data-count') === '2' && getComputedStyle(b).display !== 'none' && b; })
+                .catch(() => document.querySelector('.ctrl-btn.warning-indicator'));
+            if (!btn) return {shown: false};
+            const after = getComputedStyle(btn, '::after');
+            return {
+                shown: getComputedStyle(btn).display !== 'none',
+                count: btn.getAttribute('data-count'),
+                position: getComputedStyle(btn).position,
+                badgePosition: after.position,
+            };
+        }"""
     )
 
     assert got["shown"], f"the warning indicator never appeared: {got}"
@@ -313,12 +315,17 @@ def test_a_pinned_panel_survives_the_click_that_used_to_close_it(page, site_url)
     # The highlight is a position indicator, so it has to follow the
     # position — including one the reader scrolled to by hand.
     got = page.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const h = document.documentElement;
         const first = document.querySelector('page-toc .toc-h2.active');
         const firstId = first && first.dataset.target;
         window.scrollTo(0, (h.scrollHeight - h.clientHeight) * 0.75);
-        await new Promise(r => setTimeout(r, 600));
+        // Until the highlight moves, with a deadline: a spy that never
+        // follows falls through to the assertion below.
+        await waitFor(() => { const a = document.querySelector('page-toc .toc-h2.active');
+                              return a && a.dataset.target !== firstId; }).catch(() => null);
         const now = document.querySelector('page-toc .toc-h2.active');
         return { firstId, nowId: now && now.dataset.target,
                  stillPinned: document.body.classList.contains('drawer-pinned') };

@@ -30,7 +30,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import measured, page_quiet, until
+from ._wait import measured, page_quiet, until, until_changed
 
 pytestmark = pytest.mark.browser
 
@@ -202,9 +202,16 @@ def test_an_expanded_charts_reading_is_drawn_at_its_own_size(built, browser, pre
         page.mouse.move(5, 5)
         chart.evaluate("c => c.querySelector('button[title=\"Expand to fullscreen\"]').click()")
         until(page, "() => !!document.querySelector('.okt-lightbox .okc-dot')")
+        zoom = "() => document.querySelector('.okt-lightbox-pz-inner').style.transform"
+        before = page.evaluate(zoom)
         for _ in range(presses):
             page.keyboard.press("+")
-        page.wait_for_timeout(300)
+        if presses:
+            until_changed(page, zoom, before, what="the stage zoomed")
+        measured(
+            page,
+            "() => { const r = document.querySelector('.okt-lightbox-pz-inner').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }",
+        )
         nth = page.evaluate(
             """() => { const st = document.querySelector('.okt-lightbox-pz').getBoundingClientRect();
               const mx = (st.left + st.right) / 2, my = (st.top + st.bottom) / 2; let best = -1, bd = 1e9;

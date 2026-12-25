@@ -32,6 +32,8 @@ import pytest
 
 from oku import cli
 
+from ._wait import page_quiet, until
+
 pytestmark = pytest.mark.browser
 
 KIT = Path(__file__).resolve().parents[3] / "kit"
@@ -127,13 +129,20 @@ def test_a_registry_link_cannot_smuggle_a_script_scheme(page, served, term: str,
     page.goto(f"{served}/page.html")
     page.wait_for_function("() => window.__okuRendered === true", timeout=60000)
     page.hover(f"glossary-term[term='{term}']")
-    page.wait_for_timeout(900)
+    page.wait_for_selector(".oku-tooltip", state="visible")
     href = page.evaluate(
         "() => { const a = document.querySelector('.oku-tooltip .okt-link a'); return a && a.getAttribute('href'); }"
     )
     if href:
+        # The scheme as the browser will read it, after it strips the tab
+        # and control characters the payload hides behind.
+        scheme = page.evaluate("(h) => new URL(h, location.href).protocol", href)
+        assert scheme != "javascript:", f"Learn more carries {href!r}"
         page.evaluate("() => document.querySelector('.oku-tooltip .okt-link a').removeAttribute('target')")
         page.click(".oku-tooltip .okt-link a", timeout=3000)
+        # Kept as a fixed wait: this proves a navigation did NOT run, and
+        # an absence has no event to wait for. A `javascript:` URL runs
+        # from a queued task, which this outlasts.
         page.wait_for_timeout(300)
     assert not _flag(page, flag), f"Learn more ran {href!r}"
 
@@ -142,7 +151,7 @@ def test_an_entry_without_a_language_level_offers_no_function_as_a_link(page, se
     page.goto(f"{served}/page.html")
     page.wait_for_function("() => window.__okuRendered === true", timeout=60000)
     page.hover("glossary-term[term='V']")
-    page.wait_for_timeout(900)
+    page.wait_for_selector(".oku-tooltip", state="visible")
     href = page.evaluate(
         "() => { const a = document.querySelector('.oku-tooltip .okt-link a'); return a && a.getAttribute('href'); }"
     )
@@ -156,8 +165,15 @@ def viewed(page, served):
     page.wait_for_function("() => window.__okuRendered === true", timeout=60000)
     page.click("a[href='/note.md']")
     page.wait_for_selector(".okt-mdview-rendered", timeout=20000)
-    page.wait_for_timeout(1200)
+    page_quiet(page)
+    _images_settled(page)
     return page
+
+
+def _images_settled(pg) -> None:
+    """Every image has loaded or failed. `complete` turns true in the same
+    task that fires `error`, so once it holds, any `onerror` has run."""
+    until(pg, "() => [...document.images].every((i) => i.complete)", what="every image loaded or failed")
 
 
 def test_no_executable_script_type_runs(viewed) -> None:
@@ -174,12 +190,15 @@ def test_a_stray_brace_cannot_close_the_confinement(viewed) -> None:
 
 def test_an_unknown_term_is_text_in_its_tooltip(viewed) -> None:
     viewed.hover(".okt-mdview-rendered [id$=gl]")
-    viewed.wait_for_timeout(900)
+    viewed.wait_for_selector(".oku-tooltip", state="visible")
+    _images_settled(viewed)
     assert not _flag(viewed, "__ESC_GLOSS")
 
 
 def test_a_row_link_cannot_be_a_script(viewed) -> None:
     viewed.click(".okt-mdview-rendered tr:has-text('rowclick') td", timeout=3000)
+    # Kept as a fixed wait, for the reason the registry link's is: the
+    # assertion is that a `javascript:` navigation never ran.
     viewed.wait_for_timeout(400)
     assert not _flag(viewed, "__ESC_ROW")
 
@@ -199,5 +218,6 @@ def test_a_group_value_is_text_in_its_header(viewed) -> None:
         }"""
     )
     assert state == "ok", state
-    viewed.wait_for_timeout(500)
+    page_quiet(viewed, rendered=False)
+    _images_settled(viewed)
     assert not _flag(viewed, "__ESC_GROUP")

@@ -21,8 +21,9 @@ import sys
 from pathlib import Path
 
 import pytest
+from playwright.sync_api import expect
 
-from ._wait import page_quiet
+from ._wait import measured, page_quiet
 
 SECTIONS = 24
 LONG = "A paragraph of text that takes up some room. " * 30
@@ -163,9 +164,8 @@ def test_the_reader_stays_on_what_they_were_reading(browser, versions) -> None:
         page.evaluate(
             "() => window.scrollTo({top: document.getElementById('s15').offsetTop + 120, behavior: 'instant'})"
         )
-        page.wait_for_timeout(100)
-        before = page.evaluate(
-            "() => [window.scrollY, document.getElementById('s15').getBoundingClientRect().top]"
+        before = measured(
+            page, "() => [window.scrollY, document.getElementById('s15').getBoundingClientRect().top]"
         )
 
         page.evaluate(
@@ -180,9 +180,8 @@ def test_the_reader_stays_on_what_they_were_reading(browser, versions) -> None:
         # rebuilt too: its reading time grew with the page.)
         assert len(built) == 1 and "takes up some room" in built[0], built
         assert out["result"]["built"] <= 2, out
-        page.wait_for_timeout(100)
-        after = page.evaluate(
-            "() => [window.scrollY, document.getElementById('s15').getBoundingClientRect().top]"
+        after = measured(
+            page, "() => [window.scrollY, document.getElementById('s15').getBoundingClientRect().top]"
         )
         # The page grew above the reader by three long paragraphs...
         assert after[0] - before[0] > 500, (before, after)
@@ -197,8 +196,7 @@ def test_a_renamed_heading_reaches_the_contents(browser, versions) -> None:
     try:
         assert page.locator("page-toc").get_by_text("Section 7", exact=True).count() == 1
         _update(page, versions["renamed"])
-        page.wait_for_timeout(100)
-        assert page.locator("page-toc").get_by_text("Section seven, renamed", exact=True).count() == 1
+        expect(page.locator("page-toc").get_by_text("Section seven, renamed", exact=True)).to_have_count(1)
         assert page.locator("page-toc").get_by_text("Section 7", exact=True).count() == 0
         # textContent of the heading's own text node: the kit hangs an anchor link off it.
         assert page.evaluate("() => document.querySelector('#s7 h2').firstChild.textContent") == (

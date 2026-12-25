@@ -45,7 +45,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import page_quiet, until
 
 pytestmark = pytest.mark.browser
 
@@ -138,7 +138,12 @@ def _choose(pg, mode: str) -> None:
         "(m) => document.querySelector('.okt-config-popover:not([hidden]) [data-cells=\"' + m + '\"]').click()",
         mode,
     )
-    pg.wait_for_timeout(250)
+    until(
+        pg,
+        f"() => document.querySelector('.okt-config-popover:not([hidden]) [data-cells=\"{mode}\"]')"
+        ".getAttribute('aria-pressed') === 'true'",
+        what=f"the {mode} stop is on",
+    )
 
 
 SHAPE = """(i) => {

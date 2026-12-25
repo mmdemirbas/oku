@@ -217,7 +217,12 @@ def hover_served(tmp_path_factory):
 HOVER_JS = """async () => {
   const svg = document.querySelector('oku-diagram .okd-render svg');
   svg.querySelector('g.node[data-id="A"]').dispatchEvent(new Event('mouseenter'));
-  await new Promise(r => setTimeout(r, 400));   // let the 0.18s fade land
+  // Let the fade land: read the style so the transitions start, then
+  // wait for every finite one to finish.
+  getComputedStyle(svg).opacity; svg.getBoundingClientRect();
+  await Promise.all(document.getAnimations()
+    .filter(a => a.effect && a.effect.getComputedTiming().endTime !== Infinity)
+    .map(a => a.finished.catch(() => null)));
   const op = el => parseFloat(getComputedStyle(el).opacity);
   return {
     nodes: [...svg.querySelectorAll('g.node[data-id]')].map(n => ({

@@ -23,6 +23,8 @@ from pathlib import Path
 
 import pytest
 
+from ._wait import page_quiet
+
 pytestmark = pytest.mark.browser
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -90,7 +92,7 @@ def test_no_label_is_hidden_by_another_or_by_the_frame(swept, browser, width):
                     wait_until="load",
                 )
                 page.wait_for_function("() => window.__okuRendered === true", timeout=30000)
-                page.wait_for_timeout(600)
+                page_quiet(page)
                 got = page.evaluate(_audit.AUDIT, "#c")
                 looked += got.get("texts", 0) + got.get("marks", 0)
                 for f in got.get("findings", []):

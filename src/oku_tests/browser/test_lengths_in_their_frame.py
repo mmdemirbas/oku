@@ -33,7 +33,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import measured, page_quiet, until
+from ._wait import measured, page_quiet, until, until_changed
 
 pytestmark = pytest.mark.browser
 
@@ -192,7 +192,12 @@ def test_a_reference_to_a_line_opens_on_that_line(built, browser, scale):
     try:
         page.locator("main .okt-fp .okt-fp-label").first.click()
         until(page, "() => document.querySelectorAll('.okt-mdview .okt-line-hit').length > 0")
-        page.wait_for_timeout(200)
+        # The viewer scrolls the line into place once its rows exist.
+        until(
+            page,
+            "() => document.querySelector('.okt-mdview-body').scrollTop > 0",
+            what="the viewer scrolled to the line",
+        )
         geo = measured(
             page,
             """() => { const body = document.querySelector('.okt-mdview-body'); const b = body.getBoundingClientRect();
@@ -229,7 +234,11 @@ def test_the_contents_keep_the_current_section_in_view(built, browser, scale):
             page,
             f"() => (document.querySelector('page-toc .toc-list .active') || {{}}).textContent?.includes('Section {SECTIONS // 2}')",
         )
-        page.wait_for_timeout(300)
+        until(
+            page,
+            "() => document.querySelector('page-nav page-toc .toc-list').scrollTop > 0",
+            what="the contents list scrolled to the current entry",
+        )
         geo = measured(
             page,
             """() => { const list = document.querySelector('page-nav page-toc .toc-list');
@@ -250,7 +259,11 @@ def test_the_site_tree_keeps_the_current_page_in_view(built, browser, scale):
     context, page = _open(browser, built, scale, page_name=f"p{TREE_PAGES - 15}.html")
     try:
         _open_drawer(page)
-        page.wait_for_timeout(300)
+        until(
+            page,
+            "() => document.querySelector('.page-nav-panel').scrollTop > 0",
+            what="the tree scrolled to the page",
+        )
         geo = measured(
             page,
             """() => { const panel = document.querySelector('.page-nav-panel');
@@ -319,9 +332,16 @@ def test_an_expanded_charts_reading_stays_on_its_mark(built, browser, presses):
         page.mouse.move(5, 5)
         chart.evaluate("c => c.querySelector('button[title=\"Expand to fullscreen\"]').click()")
         until(page, "() => !!document.querySelector('.okt-lightbox .okc-dot')")
+        zoom = "() => document.querySelector('.okt-lightbox-pz-inner').style.transform"
+        before = page.evaluate(zoom)
         for _ in range(presses):
             page.keyboard.press("+")
-        page.wait_for_timeout(300)
+        if presses:
+            until_changed(page, zoom, before, what="the stage zoomed")
+        measured(
+            page,
+            "() => { const r = document.querySelector('.okt-lightbox-pz-inner').getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }",
+        )
         # The dot nearest the middle of the stage, which stays on screen at any zoom.
         nth = page.evaluate(
             """() => { const st = document.querySelector('.okt-lightbox-pz').getBoundingClientRect();

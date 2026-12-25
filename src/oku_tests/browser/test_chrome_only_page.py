@@ -27,6 +27,8 @@ import pytest
 
 from oku import cli
 
+from ._wait import page_quiet
+
 pytestmark = pytest.mark.browser
 
 KIT = Path(__file__).resolve().parents[3] / "kit"
@@ -71,7 +73,7 @@ def loaded(browser, served):
     pg.on("pageerror", lambda e: errors.append(e.message))
     pg.goto(f"{served}/page.html")
     pg.wait_for_function("() => !!document.querySelector('oku-chart svg')", timeout=20000)
-    pg.wait_for_timeout(300)
+    page_quiet(pg, rendered=False)
     yield pg, errors
     pg.close()
 
@@ -135,8 +137,10 @@ def test_the_passes_that_wait_for_content_run(browser, served, standalone, mode)
     errors: list[str] = []
     pg.on("pageerror", lambda e: errors.append(e.message))
     try:
-        pg.goto(url)
-        pg.wait_for_timeout(1500)
+        pg.goto(url, wait_until="load")
+        # No renderer on this page, so no `__okuRendered`: the kit's own
+        # count of work in flight, then the document holding still.
+        page_quiet(pg, rendered=False)
         got = pg.evaluate(AFTER_CONTENT)
     finally:
         pg.close()

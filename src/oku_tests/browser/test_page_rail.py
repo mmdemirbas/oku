@@ -21,7 +21,7 @@ asserted rather than eyeballed.
 
 from __future__ import annotations
 
-from ._wait import measured, page_quiet, stable
+from ._wait import JS_WAITS, measured, page_quiet, stable, until
 
 import http.server
 import threading
@@ -756,14 +756,16 @@ def test_the_pointer_swells_its_neighbourhood(rendered):
     """The dock behaviour: marks near the pointer scale up on a cosine
     falloff, marks beyond the radius do not move at all."""
     got = rendered.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const rail = document.getElementById('oku-rail');
         const marks = [...document.querySelectorAll('.okt-rail-mark')];
         const target = marks[Math.floor(marks.length / 2)];
         const x = target.getBoundingClientRect().x + 7;
         rail.dispatchEvent(new PointerEvent('pointermove',
             { clientX: x, clientY: 5, bubbles: true, pointerType: 'mouse' }));
-        await new Promise(r => setTimeout(r, 250));
+        await frames(2);  // the swell is written in the next animation frame
         const mags = marks.map(m => parseFloat(m.style.getPropertyValue('--okt-mag') || '1'));
         const dists = marks.map(m => Math.abs(m.getBoundingClientRect().x + 7 - x));
         return { at: mags[marks.indexOf(target)],
@@ -781,7 +783,9 @@ def test_the_swell_moves_nothing(rendered):
     is a transform on the ::before, so no button box moves and the mark
     you were aiming at is still where you decided to aim."""
     got = rendered.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const box = e => { const b = e.getBoundingClientRect();
                            return [Math.round(b.x), Math.round(b.y),
                                    Math.round(b.width), Math.round(b.height)]; };
@@ -792,7 +796,7 @@ def test_the_swell_moves_nothing(rendered):
         for (const x of [200, 400, 600, 800]) {
             rail.dispatchEvent(new PointerEvent('pointermove',
                 { clientX: x, clientY: 5, bubbles: true, pointerType: 'mouse' }));
-            await new Promise(r => setTimeout(r, 90));
+            await frames(2);
         }
         return { same: JSON.stringify(before) === JSON.stringify(marks.map(box)),
                  mainMoved: Math.round(document.querySelector('main').getBoundingClientRect().top) !== mainTop,
@@ -861,15 +865,19 @@ def test_touch_does_not_trigger_the_swell(rendered):
     that fires on tap would move the target out from under the finger
     between touchstart and touchend."""
     got = rendered.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const rail = document.getElementById('oku-rail');
         const marks = [...document.querySelectorAll('.okt-rail-mark')];
         rail.dispatchEvent(new PointerEvent('pointerleave', { bubbles: true }));
-        await new Promise(r => setTimeout(r, 120));
+        await frames(2);
         const x = marks[3].getBoundingClientRect().x + 7;
         rail.dispatchEvent(new PointerEvent('pointermove',
             { clientX: x, clientY: 5, bubbles: true, pointerType: 'touch' }));
-        await new Promise(r => setTimeout(r, 200));
+        // The frames a mouse move takes to swell (see above): a touch move
+        // has had every chance to do the same by then.
+        await frames(2);
         return marks.map(m => parseFloat(m.style.getPropertyValue('--okt-mag') || '1'));
     }"""
     )
@@ -892,13 +900,15 @@ def test_reduced_motion_flattens_the_swell(rail_url, browser):
         page.goto(f"{rail_url}/long.html")
         page_quiet(page)
         got = page.evaluate(
-            """async () => {
+            "async () => {"
+            + JS_WAITS
+            + """
             const rail = document.getElementById('oku-rail');
             const marks = [...document.querySelectorAll('.okt-rail-mark')];
             const x = marks[3].getBoundingClientRect().x + 7;
             rail.dispatchEvent(new PointerEvent('pointermove',
                 { clientX: x, clientY: 5, bubbles: true, pointerType: 'mouse' }));
-            await new Promise(r => setTimeout(r, 250));
+            await frames(2);
             return {
                 mags: marks.map(m => parseFloat(m.style.getPropertyValue('--okt-mag') || '1')),
                 marks: marks.length,
@@ -923,12 +933,14 @@ def test_a_diagram_mark_previews_the_diagram(rendered):
     lifecycle — so the tooltip can show the figure's real silhouette
     rather than a description of one."""
     got = rendered.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const m = document.querySelector('.okt-rail-mark[data-kind="figure"][data-shape="angle"]');
         if (!m) return { skipped: true };
         const origId = (m._okuMark.el.querySelector('svg') || {}).id || null;
         m.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-        await new Promise(r => setTimeout(r, 300));
+        await waitFor(() => document.querySelector('.okt-rail-tip .okt-rail-tip-thumb svg')).catch(() => null);
         const tip = document.querySelector('.okt-rail-tip');
         const thumb = tip.querySelector('.okt-rail-tip-thumb svg');
         const b = tip.getBoundingClientRect();
@@ -957,12 +969,14 @@ def test_a_table_mark_previews_its_size(rendered):
     """No SVG to clone, so the preview is the next most useful thing
     about a table you are trying to find again: how big it is."""
     got = rendered.evaluate(
-        """async () => {
+        "async () => {"
+        + JS_WAITS
+        + """
         const m = [...document.querySelectorAll('.okt-rail-mark[data-kind="figure"]')]
                     .find(x => (x.getAttribute('aria-label') || '').includes('Table'));
         if (!m) return { skipped: true };
         m.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
-        await new Promise(r => setTimeout(r, 300));
+        await waitFor(() => document.querySelector('.okt-rail-tip .okt-rail-tip-preview')).catch(() => null);
         const p = document.querySelector('.okt-rail-tip .okt-rail-tip-preview');
         return { text: p ? p.textContent.trim() : null };
     }"""
@@ -1075,7 +1089,18 @@ def test_the_capsule_sits_between_the_buttons_and_says_where_and_how_far(rail_ur
         page.evaluate(
             "() => window.scrollTo({ top: document.querySelector('#s3').getBoundingClientRect().top + scrollY - 60, behavior: 'instant' })"
         )
-        page.wait_for_timeout(300)
+        # The capsule names the section from the scroll pass: wait for it
+        # to have run on this position (the percentage has left 0).
+        until(
+            page,
+            "() => parseInt(document.querySelector('.okt-rail-pct').textContent, 10) > 0",
+            what="the capsule caught up with the scroll",
+        )
+        measured(
+            page,
+            "() => [document.querySelector('.okt-rail-pct').textContent,"
+            " document.querySelector('.okt-rail-where').textContent]",
+        )
         got = page.evaluate(
             """() => { const r = e => e.getBoundingClientRect();
             const rail = r(document.getElementById('oku-rail'));

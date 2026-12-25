@@ -15,7 +15,7 @@ their absence is a network condition, not a defect in the artifact.
 
 from __future__ import annotations
 
-from ._wait import page_quiet
+from ._wait import page_quiet, until
 
 import argparse
 import os
@@ -119,17 +119,21 @@ def test_standalone_search_falls_back_to_this_file(page, standalone_file):
     missing-index fault."""
     page.goto(standalone_file.as_uri(), wait_until="load")
     page_quiet(page)
+    page.evaluate("() => document.querySelector('.ctrl-btn[class*=search]').click()")
+    page.wait_for_selector(".search-input", state="visible")
+    page.evaluate(
+        """() => { const i = document.querySelector('.search-input'); i.value = 'prose';
+        i.dispatchEvent(new Event('input', { bubbles: true })); }"""
+    )
+    until(
+        page,
+        "() => document.querySelectorAll('.search-results li').length > 0"
+        " && !!(document.querySelector('.search-status') || {}).textContent",
+        what="the search answered",
+    )
     got = page.evaluate(
-        """async () => {
-        document.querySelector('.ctrl-btn[class*=search]').click();
-        await new Promise(r => setTimeout(r, 400));
-        const i = document.querySelector('.search-input');
-        i.value = 'prose';
-        i.dispatchEvent(new Event('input', { bubbles: true }));
-        await new Promise(r => setTimeout(r, 1200));
-        return { results: document.querySelectorAll('.search-results li').length,
-                 status: (document.querySelector('.search-status') || {}).textContent || '' };
-    }"""
+        """() => ({ results: document.querySelectorAll('.search-results li').length,
+                 status: (document.querySelector('.search-status') || {}).textContent || '' })"""
     )
     assert got["results"] >= 1, got
     assert "this file only" in got["status"], got

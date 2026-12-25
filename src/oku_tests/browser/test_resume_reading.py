@@ -25,7 +25,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import measured, page_quiet
 
 pytestmark = pytest.mark.browser
 
@@ -75,8 +75,10 @@ def _open(page, url: str) -> None:
     page.goto(url, wait_until="load")
     page.wait_for_function("() => window.__okuRendered === true", timeout=20000)
     page_quiet(page)
-    # The offer waits on the string table, which is a promise.
-    page.wait_for_timeout(150)
+    # The offer is chained to the string table's promise. `load()` hands
+    # back that same promise, so a callback added now runs after the
+    # offer's.
+    page.evaluate("() => window.__okuI18n.load().then(() => true, () => true)")
 
 
 def _read_to(page, section: str) -> None:
@@ -84,14 +86,11 @@ def _read_to(page, section: str) -> None:
     # lands on an estimate; repeat until the section stays put near the top.
     for _ in range(6):
         page.evaluate("id => document.getElementById(id).scrollIntoView({block: 'start'})", section)
-        page.wait_for_timeout(250)
-        if (
-            0
-            <= page.evaluate("id => document.getElementById(id).getBoundingClientRect().top", section)
-            <= 120
-        ):
+        top = measured(
+            page, "id => [document.getElementById(id).getBoundingClientRect().top, scrollY]", section
+        )[0]
+        if 0 <= top <= 120:
             break
-    page.wait_for_timeout(500)
     page.evaluate("() => __okuResume.save()")
 
 

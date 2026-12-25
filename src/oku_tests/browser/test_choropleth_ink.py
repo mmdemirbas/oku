@@ -26,7 +26,7 @@ from oku import cli
 
 from ._menu import flip_theme
 from ._paint import LABELS
-from ._wait import page_quiet
+from ._wait import frames, measured, page_quiet
 
 pytestmark = pytest.mark.browser
 
@@ -95,7 +95,14 @@ def test_the_ink_follows_a_theme_flip(browser, built, kind):
     try:
         flip_theme(page)
         page.wait_for_function("() => document.documentElement.getAttribute('data-theme') === 'dark'")
-        page.wait_for_timeout(200)
+        # The ink is chosen again in the frame after `oku:theme-changed`;
+        # the computed fill then settles any colour transition.
+        frames(page, 2)
+        measured(
+            page,
+            "() => [...document.querySelectorAll('.okc-geo-cell-on text')]"
+            ".map((t) => t.style.fill + '|' + getComputedStyle(t).fill)",
+        )
         worst = _worst(page, kind)
         assert worst[0]["ratio"] >= 4.5, f"{kind} after a flip to dark: {worst}"
     finally:

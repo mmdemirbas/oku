@@ -780,9 +780,12 @@ def test_a_still_pointer_on_a_ring_keeps_its_reading(page, chart):
     page.mouse.move(pt["fromX"], pt["fromY"])
     page.mouse.move(pt["x"], pt["y"], steps=4)
     until(page, _visible(chart), what=f"{chart} showed a reading at the slice's inner edge")
-    seen = ""
-    for _ in range(40):
-        seen += "1" if page.evaluate(_visible(chart)) else "0"
-        page.wait_for_timeout(25)
+    # One sample per animation frame for 40 frames: a blink is a frame in
+    # which the reading is gone, so frames are the unit to look in.
+    seen = page.evaluate(
+        f"""async () => {{ const shown = {_visible(chart)}; let s = '';
+          for (let i = 0; i < 40; i++) {{ s += shown() ? '1' : '0'; await new Promise(requestAnimationFrame); }}
+          return s; }}"""
+    )
     page.mouse.move(4, 4)
     assert "0" not in seen, f"{chart}: the reading blinked under a pointer that did not move: {seen}"

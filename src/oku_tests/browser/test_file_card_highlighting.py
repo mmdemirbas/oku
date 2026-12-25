@@ -25,7 +25,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import page_quiet, until
 
 pytestmark = pytest.mark.browser
 
@@ -128,7 +128,8 @@ def test_a_line_window_keeps_its_rows_and_the_context_across_them(page) -> None:
 def test_a_file_with_no_grammar_stays_plain_text(page) -> None:
     """The control: nothing to highlight, so nothing is invented."""
     _hover(page, "notes.txt")
-    page.wait_for_timeout(800)
+    # A card's colouring is counted while it runs, so idle means decided.
+    until(page, "() => window.__okuBusy() === 0", what="the card finished colouring")
     got = page.evaluate(CARD)
     assert got["tokens"] == 0, got
     assert got["text"].rstrip("\n") == "def is a word here\nnot code", got

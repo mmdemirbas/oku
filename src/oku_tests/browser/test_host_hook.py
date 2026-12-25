@@ -25,7 +25,7 @@ from pathlib import Path
 
 import pytest
 
-from ._wait import page_quiet
+from ._wait import page_quiet, until
 
 PAGE = """---
 title: Host
@@ -113,7 +113,7 @@ def test_the_preview_knows_the_files_full_path(page, preview) -> None:
 def test_a_host_opens_the_chip_on_its_line_instead_of_the_viewer(page, preview) -> None:
     page.evaluate(RECORDING_HOST, True)
     page.click("oku-filepath .okt-fp-label")
-    page.wait_for_timeout(200)
+    until(page, "() => window.__okuHostCalls.length > 0", what="the host was asked")
     assert page.evaluate("() => window.__okuHostCalls") == [[preview["x"], 3, None]]
     assert not _viewer_open(page)
 
@@ -122,7 +122,7 @@ def test_the_keyboard_reaches_the_host_too(page, preview) -> None:
     page.evaluate(RECORDING_HOST, True)
     page.focus("oku-filepath .okt-fp-label")
     page.keyboard.press("Enter")
-    page.wait_for_timeout(200)
+    until(page, "() => window.__okuHostCalls.length > 0", what="the host was asked")
     assert page.evaluate("() => window.__okuHostCalls") == [[preview["x"], 3, None]]
 
 
@@ -137,7 +137,7 @@ def test_a_host_that_cannot_open_it_leaves_the_kits_viewer(page, preview, answer
 def test_a_link_to_a_markdown_file_goes_to_the_host(page, preview) -> None:
     page.evaluate(RECORDING_HOST, True)
     page.click(".links a:not(.at)")
-    page.wait_for_timeout(200)
+    until(page, "() => window.__okuHostCalls.length > 0", what="the host was asked")
     assert page.evaluate("() => window.__okuHostCalls") == [[preview["notes"], None, None]]
     assert not _viewer_open(page)
 
@@ -148,7 +148,7 @@ def test_a_link_to_a_heading_hands_the_host_its_id(page, preview) -> None:
     asks oku which line carries it."""
     page.evaluate(RECORDING_HOST, True)
     page.click(".links a.at")
-    page.wait_for_timeout(200)
+    until(page, "() => window.__okuHostCalls.length > 0", what="the host was asked")
     assert page.evaluate("() => window.__okuHostCalls") == [[preview["notes"], None, "özet"]]
 
 
@@ -165,7 +165,7 @@ def test_a_page_with_no_file_chip_hands_its_links_to_the_host_too(browser, previ
         page_quiet(pg)
         pg.evaluate(RECORDING_HOST, True)
         pg.click(".links a")
-        pg.wait_for_timeout(200)
+        until(pg, "() => window.__okuHostCalls.length > 0", what="the host was asked")
         assert pg.evaluate("() => window.__okuHostCalls") == [[preview["notes"], None, "x"]]
         assert not _viewer_open(pg)
     finally:
