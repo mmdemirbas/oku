@@ -172,7 +172,7 @@
      quite black, rules a step darker than the paper. They were tinted
      toward the indigo accent, which looked intended beside indigo and
      like an unrelated hue beside every other accent a tree can pick. */
-  --bg: #fbfaf7;
+  --bg: #f3f4f0;
   --surface: #ffffff;
   /* Quiet raised/recessed surface — table header band, chart tracks,
      code background, TOC hover. It was #f5f3ff, which carries 12 points
@@ -180,18 +180,18 @@
      beside the default indigo accent and looks like an unrelated hue
      beside any other one, on 38 surfaces at once. Same family, a
      quarter of the saturation. */
-  --surface-2: #f3f2ee;
+  --surface-2: #ebece8;
   /* A table's header band. Not --surface-2: the rows sit on --bg and a
      header has to be told apart from them at a glance, which needs a
      lightness step, not a tint. L* 93.5 against the rows' 98.2, so
      dL* 4.7 — the floor below which the two read as one field. */
-  --table-head: #e8e7e3;
-  --text: #22201c;
-  --text-soft: #545049;
-  --text-faint: #706a63;  /* 5.1:1 on --bg, 4.6:1 on --code-bg; #87817a was 3.7 and 3.4 */
-  --border: #e5e2dc;
-  --border-soft: #efede8;
-  --primary: #22201c;
+  --table-head: #e9ebe6;
+  --text: #1a1e23;
+  --text-soft: #4b525a;
+  --text-faint: #5f666e;  /* 5.1:1 on --bg, 4.6:1 on --code-bg; #87817a was 3.7 and 3.4 */
+  --border: #dcdfd9;
+  --border-soft: #e7e9e4;
+  --primary: #1a1e23;
   --accent: #5457e0;  /* the link colour on a page with no accent: #6366f1 was 4.28:1 on --bg */
   --accent-soft: #e0e7ff;
   --accent-strong: #4338ca;
@@ -220,15 +220,15 @@
      this wide, and the pinned inset is exactly this much. Two numbers
      that had to agree would drift the first time one was tuned. */
   --oku-drawer-w: min(320px, 88vw);
-  --shadow-strong: rgba(34, 30, 24, 0.18);
-  --shadow-soft:   rgba(34, 30, 24, 0.06);
+  --shadow-strong: rgba(18, 26, 36, 0.18);
+  --shadow-soft:   rgba(18, 26, 36, 0.06);
   --ctrl-bg:        rgba(255, 255, 255, 0.85);
-  --ctrl-bg-hover:  rgba(244, 241, 235, 0.95);
-  --line-strong:    #cfc8bb;
-  --scrim:          rgba(28, 25, 20, 0.45);
+  --ctrl-bg-hover:  rgba(236, 238, 233, 0.95);
+  --line-strong:    #c5c9c2;
+  --scrim:          rgba(15, 20, 26, 0.45);
   /* Code block fill — clearly separated from the page bg so fenced
      code reads as a distinct surface at a glance. */
-  --code-bg:        #f0efeb;
+  --code-bg:        #f6f7f4;
   /* Extended chart palette — light theme. The 'series-N' tokens are
      used when authors don't pin a colour on individual series; the
      chart renderer rotates through them for series 6+ that the
@@ -289,17 +289,17 @@
    step. */
 @media not print {
 :root[data-theme="dark"] {
-  --bg: #131210;
-  --surface: #1c1b18;
-  --surface-2: #181714;
+  --bg: #0f1114;
+  --surface: #191c20;
+  --surface-2: #15171a;
   /* Lighter than the rows here, for the same dL* step. */
-  --table-head: #25231f;
-  --text: #ebe7df;
-  --text-soft: #c8c2b7;
-  --text-faint: #8d877c;
-  --border: #302d28;
-  --border-soft: #22201c;
-  --primary: #ebe7df;
+  --table-head: #262a2f;
+  --text: #e6e8eb;
+  --text-soft: #b9bfc7;
+  --text-faint: #8c939b;
+  --border: #2b2f35;
+  --border-soft: #202328;
+  --primary: #e6e8eb;
   --accent: #a5b4fc;
   --accent-soft: #1e1b4b;
   --accent-strong: #c7d2fe;
@@ -309,14 +309,14 @@
   --danger-soft: #450a0a;
   --success: #86efac;
   --success-soft: #052e16;
-  --on-accent: #131210;
+  --on-accent: #0f1114;
   --shadow-strong: rgba(0, 0, 0, 0.5);
   --shadow-soft:   rgba(0, 0, 0, 0.25);
-  --ctrl-bg:        rgba(28, 27, 24, 0.8);
-  --ctrl-bg-hover:  rgba(48, 45, 40, 0.92);
-  --line-strong:    #4f4a42;
+  --ctrl-bg:        rgba(25, 28, 32, 0.8);
+  --ctrl-bg-hover:  rgba(42, 46, 52, 0.92);
+  --line-strong:    #464c54;
   --scrim:          rgba(0, 0, 0, 0.55);
-  --code-bg:        #1d1c19;  /* a fill with no frame needs a real step off #131210; #171613 was a 1.1 L* step */
+  --code-bg:        #15181b;  /* a fill with no frame needs a real step off #131210; #171613 was a 1.1 L* step */
   /* Extended chart palette — dark theme. Lighter, more saturated
      versions of the light-theme ramp so contrast against the dark
      surface stays comfortable. */
@@ -8616,56 +8616,19 @@ main .example-pair {
    Pinned by test_presentation_measure.py — every block in a section
    shares one right edge, at every width. */
 
-/* Running prose is justified, and the hyphenation is not optional.
-   Justify alone at this measure opens rivers — the browser can only
-   stretch word spaces, so one long word at the end of a line drags a
-   whole line apart. `hyphens: auto` gives it break points and the
-   inter-word spacing stays close to the ragged-right value.
-   Scope is deliberately a list, not `main`: a justified table cell, axis
-   label, chip or caption is a short string stretched to a box edge,
-   which looks broken. Only blocks that run several lines of sentence
-   text are in. Code is never justified — `pre` keeps its own spacing. */
-/* And only where the browser actually hyphenates the page's language.
-   `data-oku-hyphens` is the browser's own answer, asked by
-   __okuHyphenation in chrome.js: Chromium carries no Turkish
-   dictionary, so on a Turkish page justify could only stretch word
-   spaces, which is the river this rule exists to prevent. Absent the
-   answer, prose stays ragged-right. */
-/* And never where the line holds something hyphenation cannot break.
-   A code span, a file chip or a path is one unbreakable run, so a line
-   holding `<script src="_oku/chrome.js">` was stretched to gaps four
-   letters wide on reference.md however good the dictionary was; a
-   paragraph or list item containing code is set ragged-right instead.
-   And not on a phone: at 17px a 360px column holds about 35
-   characters, too few words per line for justify to spread the
-   slack, and the same gaps opened on plain words there. */
-@media (min-width: 601px) {
-:root[data-oku-hyphens="on"] :is(
-  main > section > p:not(.okt-card-title),
-  main > section > ul li,
-  main > section > ol li,
-  main > section > blockquote p,
-  main > p,
-  main > :is(ul, ol) li,
-  main > blockquote p,
-  main .callout p:not(.callout-title):not(.okt-card-title),
-  main .callout li,
-  main .tldr li,
-  main .insight p:not(.okt-card-title),
-  main .example-pair p:not(.okt-card-title):not(.callout-title):not(.bar-chart-title)
-):not(:has(code)) {
-  text-align: justify;
-  -webkit-hyphens: auto;
-  hyphens: auto;
-  /* Cap the damage on the pathological line: a long unbreakable token
-     (a URL, an identifier) can still force one over-stretched line, and
-     without a limit the browser will take the word spaces anywhere. */
-  text-justify: inter-word;
-}
-}
-/* A single-line block needs no exception: `justify` leaves the LAST line
-   of a block ragged, and a one-line paragraph is all last line. Nothing
-   short gets stretched. */
+/* Running prose is set ragged-right, with `text-wrap: pretty`.
+   It was justified with `hyphens: auto`, which is how a printed book
+   sets type and how no current reading site does: on screen it read as
+   an old printout, and it depended on a hyphenation dictionary the
+   browser may not carry for the page's language. A page with no `lang:`
+   was hyphenated by the English dictionary, which broke Turkish words
+   mid-syllable (`arit-metiği`, `doğru-landı` on a delivered report).
+   Ragged-right has no rivers to prevent and no dictionary to ask, and
+   `pretty` keeps the last line from holding one word. The rule scope
+   that justify needed (a list of prose blocks, never a cell or a chip)
+   no longer exists, because start alignment is every element's default.
+   __okuHyphenation still writes `data-oku-hyphens` on <html>; nothing
+   in this file reads it now. */
 
 /* The one block that broke that rule without anyone writing a line of
    CSS: the kit never styled <blockquote>, so it took the UA default
@@ -9110,3 +9073,114 @@ html[data-oku-changes-hidden][data-oku-unread-hidden] main [data-oku-changed]::b
   /* A reader's own last visit is not the document's business on paper. */
   main [data-oku-unread]:not([data-oku-changed])::before { content: none; }
 }
+
+/* =====================================================================
+ * Field and sheet
+ *
+ * The page is a field; every figure is a sheet on it. Prose sits on the
+ * field, and a table, a chart, a diagram, a code block or a card sits on
+ * a white (dark: lifted) sheet with one hairline edge and a 14px radius.
+ * Before this, every element lay on one near-white paper and only a
+ * line told a figure from the text around it, so the structure of a
+ * page could not be seen before its words were read. The field is a
+ * neutral a step darker than the sheet (L* 95.9 against 100; dark 5.5
+ * against 10.9), cool rather than warm: a quiet grey-green beside any
+ * accent, where the warm paper read as an old printout.
+ *
+ * One elevation system: the hairline. No figure has a shadow at rest;
+ * overlays keep --shadow-2/3.
+ * ===================================================================== */
+:root {
+  --r-sheet: 14px;
+  --sheet-edge: color-mix(in srgb, var(--text) 9%, transparent);
+  --fs-h1: 54px;
+  --fs-h2: 28px;
+  --fs-h3: 20px;
+}
+@media (max-width: 768px) {
+  :root { --fs-h1: 36px; --fs-h2: 24px; --fs-h3: 19px; }
+}
+
+/* Headings carry the page by weight and tight tracking, and break into
+   lines of even length instead of leaving one word on the last line. */
+header.cover h1 {
+  font-weight: 720; letter-spacing: -0.034em; line-height: 1.04;
+  text-wrap: balance;
+}
+header.cover .subtitle { text-wrap: pretty; }
+h2 {
+  font-weight: 700; letter-spacing: -0.024em; line-height: 1.18;
+  margin-top: 64px; text-wrap: balance;
+}
+h3 { font-weight: 660; letter-spacing: -0.015em; text-wrap: balance; }
+:is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, blockquote),
+:is(main, .okt-mdview-rendered) > :is(p, ul, ol, blockquote),
+:is(main, .okt-mdview-body) :is(.callout, .insight, .tldr) :is(p, li) {
+  text-wrap: pretty;
+}
+
+/* The top band is one bar: the page's own field under a hairline, with
+   the buttons drawn on it as ghosts. Four bordered tiles and a ringed
+   capsule floated over the page like a browser's toolbar. */
+.okt-top-veil {
+  box-shadow: 0 1px 0 var(--border-soft);
+}
+.okt-top-veil::after { display: none; }
+.ctrl-btn {
+  background: transparent;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.ctrl-btn:hover { background: var(--fill-hover); }
+.ctrl-btn[aria-expanded="true"] { background: var(--fill-selected); }
+/* Back-to-top lives over the text, not on the bar, so it keeps a sheet
+   of its own: a ghost there would draw an arrow on top of a sentence. */
+.ctrl-btn.back-to-top {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--sheet-edge), var(--shadow-1);
+}
+.ctrl-btn.back-to-top:hover { background: var(--ctrl-bg-hover); }
+.okt-rail {
+  background: var(--fill-hover);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+.okt-rail:hover,
+.okt-rail:focus-within {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--sheet-edge), var(--shadow-2);
+}
+
+/* Sheets. */
+oku-chart,
+oku-diagram,
+.okt-table-wrap,
+.okt-pre-host,
+.compare-card,
+.step-card {
+  background: var(--surface);
+  border: 1px solid var(--sheet-edge);
+  border-radius: var(--r-sheet);
+}
+oku-chart { padding: 18px 20px; margin: 32px 0; }
+oku-diagram { padding: 20px; margin: 32px 0; }
+.okt-table-wrap { padding: 12px 14px 14px; }
+.okt-table-wrap:hover,
+.okt-table-wrap:focus-within { border-color: var(--border); }
+/* The rows sit on the sheet, not on the field. */
+.okt-table-wrap .okt-table-scroll { background: var(--surface); }
+/* Digits stack, so a column of numbers can be compared by eye. */
+table td { font-variant-numeric: tabular-nums; }
+.okt-pre-host { margin: 24px 0; }
+.okt-pre-host > pre {
+  background: transparent;
+  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+}
+.compare-card:hover { border-color: var(--accent); }
+
+/* The contents drawer is a sheet beside the field. */
+page-nav { border-right-color: var(--sheet-edge); }
+
+::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }

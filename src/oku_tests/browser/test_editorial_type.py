@@ -201,8 +201,9 @@ def test_a_line_holding_code_is_not_justified(desk) -> None:
         "() => getComputedStyle([...document.querySelectorAll('#why > p')].find(p => p.querySelector('code'))).textAlign"
     )
     assert coded in ("start", "left"), coded
-    if hyph == "on":
-        assert plain == "justify", plain
+    # No prose is justified now, in any language (the ragged-right rule in
+    # test_presentation_defaults.py); the coded line stays ragged with it.
+    assert plain in ("start", "left"), (plain, hyph)
 
 
 def test_a_phone_sets_prose_ragged_right(site, browser) -> None:

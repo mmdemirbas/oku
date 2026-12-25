@@ -287,13 +287,14 @@ def test_prose_fills_the_column_like_everything_else(rendered):
     assert abs(got["table"] - got["para"]) <= 1, got
 
 
-def test_running_prose_is_justified_to_both_edges(rendered):
-    """A justified paragraph ends every line except its last at exactly
-    the column's right edge — which is the same edge the table, the code
-    block and the cover use. Measured as line boxes, not as a computed
-    property, because `text-align: justify` without `hyphens: auto` is
-    the failure this has to distinguish itself from: it computes the
-    same and renders as rivers."""
+def test_running_prose_is_ragged_right_and_never_hyphenated(rendered):
+    """Running prose is set ragged-right with `text-wrap: pretty`. It was
+    justified with `hyphens: auto`, which read as a printed page and
+    leaned on a hyphenation dictionary the browser may not carry for the
+    page's language — a Turkish page with no `lang:` was broken
+    mid-syllable by the English one. Measured as computed style plus a
+    line-box check: the lines must not all end at the column edge, which
+    is what justify would do whatever the property said."""
     got = rendered.evaluate(
         """() => {
         const p = document.querySelector('#why p');
@@ -303,23 +304,23 @@ def test_running_prose_is_justified_to_both_edges(rendered):
         const cs = getComputedStyle(p);
         return { align: cs.textAlign,
                  hyphens: cs.hyphens || cs.webkitHyphens,
+                 wrap: cs.textWrapStyle || cs.textWrap,
                  count: lines.length,
                  shortfall: lines.slice(0, -1).map(b => edge - Math.round(b.right)) };
     }"""
     )
     assert got["count"] >= 3, f"the fixture paragraph did not wrap: {got}"
-    assert got["align"] == "justify", got
-    assert got["hyphens"] == "auto", f"justify without hyphenation opens rivers: {got}"
-    assert max(got["shortfall"]) <= 1, f"a line stopped short of the column edge: {got}"
+    assert got["align"] == "start", got
+    assert got["hyphens"] != "auto", f"ragged prose breaks no word: {got}"
+    assert "pretty" in str(got["wrap"]), got
+    assert max(got["shortfall"]) > 1, f"every line ends at the column edge, which is justify: {got}"
 
 
-def test_prose_is_justified_only_where_the_browser_hyphenates(rendered):
-    """Justify needs hyphenation, and hyphenation is a dictionary the
-    browser carries per language. Chromium carries none for Turkish, so a
-    justified Turkish paragraph could only stretch its word spaces. The
-    test asks the browser the same question independently of the kit —
-    one long word in a narrow box, set with and without `hyphens: auto` —
-    and requires the alignment to follow the answer in both languages."""
+def test_the_hyphenation_probe_still_answers_and_prose_stays_ragged(rendered):
+    """`__okuHyphenation` still asks the browser whether it hyphenates the
+    page's language and writes the answer on <html>; the test asks the
+    same question independently. Prose is ragged-right whatever the
+    answer, in both languages."""
     got = rendered.evaluate(
         """() => {
         const breaks = (lang, word) => {
@@ -346,7 +347,7 @@ def test_prose_is_justified_only_where_the_browser_hyphenates(rendered):
     }"""
     )
     for lang in ("en", "tr"):
-        expect = "justify" if got[f"{lang}Breaks"] else "start"
+        expect = "start"
         assert got[lang]["align"] == expect, got
         assert got[lang]["attr"] == ("on" if got[f"{lang}Breaks"] else "off"), got
     assert got["enBreaks"], f"the test browser hyphenates English, so the English case is exercised: {got}"
