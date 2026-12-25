@@ -13205,6 +13205,9 @@ class OkuChart extends HTMLElement {
             { kit: 'correlation', v: corr.toFixed(2) }
           ]
         });
+        // One group per cell: the frame is the mark, and the hover
+        // highlight quietens the other cells' dots with their frames.
+        parts.push('<g class="okc-hl-group">');
         parts.push('<rect x="' + cx + '" y="' + cy + '" width="' + cell + '" height="' + cell + '" class="okc-sm-cell" tabindex="0" data-hover-payload="' + escapeXml(smPayload) + '"><title>' + escapeXml((vx.label || vx.key) + ' vs ' + (vy.label || vy.key) + ' · r=' + corr.toFixed(2) + ' · n=' + xs.length) + '</title></rect>');
         // Plot the dots.
         for (var pi = 0; pi < xs.length; pi++) {
@@ -13218,6 +13221,7 @@ class OkuChart extends HTMLElement {
         // when |r| > 0.7 so strong relationships pop out.
         var strong = Math.abs(corr) >= 0.7;
         parts.push('<text x="' + (cx + 6) + '" y="' + (cy + 14) + '" class="okc-sm-corr' + (strong ? ' strong' : '') + '">r=' + corr.toFixed(2) + '</text>');
+        parts.push('</g>');
       }
     }
     parts.push('</svg>');
@@ -15037,6 +15041,9 @@ class OkuChart extends HTMLElement {
       var laneTop = pad.top + si * laneH;
       var laneMid = laneTop + laneH / 2;
       var color = palette[s.color] || palette.accent;
+      // A lane is a series: the hover highlight quietens the other
+      // lanes as a whole, since its own marks are transparent slices.
+      parts.push('<g class="okc-series" data-series-idx="' + si + '">');
       // Background bg lane stripe so blank periods read as a row.
       parts.push('<rect x="' + pad.left + '" y="' + laneTop + '" width="' + plotW + '" height="' + markSize(laneH - 2) + '" fill="var(--surface-soft, rgba(127,127,127,0.06))" class="okc-horizon-lane"/>');
       // Label.
