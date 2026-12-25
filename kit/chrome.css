@@ -5479,6 +5479,21 @@ footer {
 }
 
 /* ============ Print / PDF ============ */
+/* The sheet. A4 is the default because the readers are; `oku pdf
+   --format letter` adds one `@page { size: letter }` after this, so the
+   margins and the page numbers stay here for both. The page number sits
+   in the bottom margin box, which Chromium draws (131 and later) and
+   `oku pdf` relies on rather than a footer template of its own, so a
+   reader printing from the browser gets the same numbers. */
+@page {
+  size: A4;
+  margin: 16mm 15mm 18mm;
+  @bottom-center {
+    content: counter(page) " / " counter(pages);
+    font: 8.5pt 'Inter', system-ui, sans-serif;
+    color: #6b6b6b;
+  }
+}
 @media print {
   .ctrl-btn, .okt-chrome-cluster, .okt-rail, .okt-top-veil, .progress-bar, .skip-link,
   .copy-btn, .permalink, .okt-copy-actions,
@@ -5505,9 +5520,30 @@ footer {
      for the same words. */
   main { padding: 0; max-width: none; zoom: 1; }
   header.cover { page-break-after: avoid; }
-  h1, h2, h3, h4 { page-break-after: avoid; color: black; }
-  pre, table, .callout, .compare-grid, .kpi-grid, .compare-card, details.card, .tldr,
-  .okt-copy-region { page-break-inside: avoid; }
+  /* A heading is kept with what it heads: alone at the foot of a sheet
+     it names a section the reader has to turn the page to start. */
+  h1, h2, h3, h4 { break-after: avoid; break-inside: avoid; color: black; }
+  pre, .callout, .compare-grid, .kpi-grid, .compare-card, details.card, .tldr,
+  .okt-copy-region, oku-chart, oku-diagram, figure, img, oku-math { break-inside: avoid; }
+  /* A table is NOT kept whole: one taller than a sheet would be pushed to
+     the next one and leave the rest of this one blank, and then split
+     anyway. Its rows are kept whole instead, and its column labels
+     repeat at the top of every sheet it runs onto — which needs the
+     header to be a header group again, not a sticky cell or the ghost
+     copy that floats on screen. */
+  tr { break-inside: avoid; }
+  thead { display: table-header-group; }
+  thead th { position: static !important; box-shadow: none !important; }
+  .okt-table-ghost { display: none !important; }
+  /* Fills carry data — a bar, a heatmap cell, a diagram plate, the
+     header band — so they print, instead of the browser's default of
+     dropping backgrounds to save ink. */
+  oku-chart, oku-diagram, .okt-host, .okt-pre-host, pre, thead th, .okt-fp {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+  /* What floats over a page on screen has nothing to float over here. */
+  .okc-tooltip, .okt-lightbox { display: none !important; }
   a { color: black; text-decoration: underline; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; color: #555; }
   details { display: block; }
