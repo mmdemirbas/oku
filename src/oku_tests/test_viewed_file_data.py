@@ -37,12 +37,16 @@ def make_project(tmp: Path) -> Path:
     root = tmp / "proj"
     (root / ".git").mkdir(parents=True)
     docs = root / "docs"
-    (docs / "notes" / "data").mkdir(parents=True)
+    docs.mkdir()
+    # Beside the docs tree, not in it: the note is a file the page
+    # carries, not a page the build makes (its missing file would be an
+    # error there).
+    (root / "notes" / "data").mkdir(parents=True)
     (docs / "kit.json").write_text('{"name": "t"}', encoding="utf-8")
-    (docs / "notes" / "note.md").write_text(NOTE, encoding="utf-8")
-    (docs / "notes" / "data" / "orders.csv").write_text("label,value\nnorth,3\nsouth,5\n", encoding="utf-8")
+    (root / "notes" / "note.md").write_text(NOTE, encoding="utf-8")
+    (root / "notes" / "data" / "orders.csv").write_text("label,value\nnorth,3\nsouth,5\n", encoding="utf-8")
     (docs / "index.md").write_text(
-        "---\ntitle: Index\nsummary: s\n---\n\nThe [note](#f/notes/note.md) holds the rows.\n",
+        "---\ntitle: Index\nsummary: s\n---\n\nThe [note](#f/../notes/note.md) holds the rows.\n",
         encoding="utf-8",
     )
     (docs / "index.html").write_text(cli._stub_for("index"), encoding="utf-8")
@@ -58,19 +62,19 @@ def test_the_page_carries_the_rows_a_viewed_file_names(tmp_path: Path) -> None:
     root = make_project(tmp_path)
     page = _page(root)
     data = page["m"]["_file_data"]
-    assert data["docs/notes/data/orders.csv"] == {
+    assert data["notes/data/orders.csv"] == {
         "table": {"fill": {"rows": [["north", "3"], ["south", "5"]], "headers": ["label", "value"]}},
         "chart:rows": {"fill": {"rows": [{"label": "north", "value": 3}, {"label": "south", "value": 5}]}},
     }
-    assert data["docs/notes/data/gone.csv"] == {"table": {"error": "data-missing"}}
+    assert data["notes/data/gone.csv"] == {"table": {"error": "data-missing"}}
     assert str(tmp_path) not in json.dumps(data)
 
 
 def test_a_file_outside_the_project_is_named_by_its_code_alone(tmp_path: Path) -> None:
     root = make_project(tmp_path)
     (tmp_path / "secret.csv").write_text("a\n1\n", encoding="utf-8")
-    (root / "docs" / "notes" / "note.md").write_text(
-        '```oku-table\n{"src":"../../../secret.csv"}\n```\n', encoding="utf-8"
+    (root / "notes" / "note.md").write_text(
+        '```oku-table\n{"src":"../../secret.csv"}\n```\n', encoding="utf-8"
     )
     page = _page(root)
     assert page["m"]["_file_data"] == {"../secret.csv": {"table": {"error": "data-outside"}}}
@@ -78,5 +82,5 @@ def test_a_file_outside_the_project_is_named_by_its_code_alone(tmp_path: Path) -
 
 def test_a_file_with_no_data_block_costs_nothing(tmp_path: Path) -> None:
     root = make_project(tmp_path)
-    (root / "docs" / "notes" / "note.md").write_text("# Note\n\nJust prose.\n", encoding="utf-8")
+    (root / "notes" / "note.md").write_text("# Note\n\nJust prose.\n", encoding="utf-8")
     assert "_file_data" not in _page(root)["m"]

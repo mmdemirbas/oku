@@ -78,7 +78,7 @@ def test_the_viewed_file_draws_its_rows_and_names_what_it_could_not_read(opened)
     opened.click("main .okt-fp[data-status='ok'] .okt-fp-label")
     opened.wait_for_function(
         "() => { const b = document.querySelector('.okt-mdview .okt-mdview-rendered');"
-        " return b && b.querySelector('table') && b.querySelector('oku-chart'); }",
+        " return b && b.querySelector('table') && b.querySelector('.bar-chart'); }",
         timeout=8000,
     )
     got = opened.evaluate(
@@ -87,13 +87,14 @@ def test_the_viewed_file_draws_its_rows_and_names_what_it_could_not_read(opened)
           return {
             cells: [...b.querySelectorAll('table tbody td')].map((td) => td.textContent.trim()),
             heads: [...b.querySelectorAll('table thead th')].map((th) => th.textContent.trim()).filter(Boolean),
-            chart: b.querySelectorAll('oku-chart').length,
+            // A bar chart draws as HTML; its labels are the file's rows.
+            chart: [...b.querySelectorAll('.bar-chart')].map((c) => c.textContent.includes('south')),
             errors: [...b.querySelectorAll('.okt-block-error')].map((e) => e.textContent),
           };
         }"""
     )
     assert got["cells"][:4] == ["north", "3", "south", "5"], got
     assert got["heads"][:2] == ["label", "value"], got
-    assert got["chart"] == 1, got
+    assert got["chart"] == [True], got
     assert len(got["errors"]) == 1, got
     assert "data/gone.csv" in got["errors"][0] and "no file at that path" in got["errors"][0], got

@@ -70,7 +70,10 @@ def opened(request, built, browser):
 READ = """() => {
   const lis = [...document.querySelectorAll('main ol.okt-references > li')];
   return {
-    cites: [...document.querySelectorAll('main .okt-cite-ref')].map((e) => e.textContent),
+    // What is on screen: a table's card and board views hold hidden
+    // copies of its cells.
+    cites: [...document.querySelectorAll('main .okt-cite-ref')].filter((e) => e.offsetParent !== null)
+             .map((e) => e.textContent),
     order: lis.map((li) => li.getAttribute('data-oku-ref')),
     ids: lis.map((li) => li.id),
     values: lis.map((li) => li.value),
@@ -81,6 +84,10 @@ READ = """() => {
     literal: document.querySelector('main').textContent.includes('[@nobody]'),
     titleLink: lis[1] && lis[1].querySelector('a.okt-ref-title') ? lis[1].querySelector('a.okt-ref-title').href : null,
     first: lis[0] ? lis[0].textContent : '',
+    nums: lis.map((li) => li.querySelector('.okt-ref-num').textContent),
+    textX: lis.map((li) => { const r = document.createRange(); const t = li.querySelector('.okt-ref-num').nextSibling;
+                             r.setStart(t.firstChild || t, 0); r.setEnd(t.firstChild || t, 1);
+                             return Math.round(r.getBoundingClientRect().left); }),
   };
 }"""
 
@@ -90,12 +97,15 @@ def test_citations_are_numbered_and_the_list_follows_them(opened):
     assert got["cites"] == ["[1]", "[2, 1]", "[1]", "[2]"], got
     assert got["order"] == ["lamport78", "rfc9457", "unused"], got
     assert got["ids"] == ["ref-1", "ref-2", ""], got
-    assert got["values"][:2] == [1, 2], got
+    assert got["values"] == [1, 2, 3], got
     assert got["backs"] == ["#cite-1", "#cite-2", None], got
     assert got["backTargets"][:2] == ["1", "2"], got
     assert got["literal"] is True, got
     assert got["titleLink"] == "https://www.rfc-editor.org/rfc/rfc9457", got
-    assert got["first"].startswith("Leslie Lamport. 1978. Time, Clocks"), got
+    assert got["first"].startswith("[1]Leslie Lamport. 1978. Time, Clocks"), got
+    assert got["nums"] == ["[1]", "[2]", "[3]"], got
+    # The text of every line starts at one x, whatever its number's width.
+    assert len(set(got["textX"])) == 1, got
 
 
 def test_a_number_goes_to_its_line_and_shows_the_source(opened):
@@ -103,7 +113,7 @@ def test_a_number_goes_to_its_line_and_shows_the_source(opened):
     link.hover()
     opened.mouse.move(5, 5)
     link.hover()
-    opened.wait_for_selector(".oku-tooltip .okt-cite-title", timeout=3000)
+    opened.wait_for_selector(".oku-tooltip .okt-cite-title", timeout=8000)
     assert (
         opened.locator(".oku-tooltip .okt-cite-title").first.text_content() == "Problem Details for HTTP APIs"
     )

@@ -506,6 +506,7 @@
       if (i) span.appendChild(document.createTextNode(', '));
       const n = referenceNumber(id);
       const a = document.createElement('a');
+      a.className = 'okt-cite-num';
       a.setAttribute('href', '#ref-' + n);
       a.id = uniqueAnchorId('cite-' + n);
       a.setAttribute('data-oku-ref', id);
@@ -564,12 +565,22 @@
     root.querySelectorAll('ol.okt-references').forEach(function (ol) {
       const items = Array.prototype.slice.call(ol.children);
       const num = (li) => { const at = __refUses.indexOf(li.getAttribute('data-oku-ref')); return at < 0 ? Infinity : at + 1; };
+      // Every line's "[N]" is an element, not a marker: WebKit draws no
+      // `content` on ::marker, so the list read "1." beside citations
+      // reading "[1]". `value` keeps the list's own count right for a
+      // reader that announces it.
+      let next = __refUses.length;
       items.slice().sort((a, b) => num(a) - num(b) || items.indexOf(a) - items.indexOf(b)).forEach(function (li) {
         ol.appendChild(li);
-        const n = num(li);
-        if (n === Infinity) return;
-        li.id = 'ref-' + n;
+        const cited = num(li) !== Infinity;
+        const n = cited ? num(li) : ++next;
         li.value = n;
+        const mark = document.createElement('span');
+        mark.className = 'okt-ref-num';
+        mark.textContent = '[' + n + ']';
+        li.insertBefore(mark, li.firstChild);
+        if (!cited) return;
+        li.id = 'ref-' + n;
         const back = document.createElement('a');
         back.className = 'okt-fn-back';
         back.setAttribute('href', '#cite-' + n);

@@ -2753,11 +2753,14 @@ a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
    own size so a printed page reads it; the list is the footnotes' weight,
    its numbers the ones the citations say (`value`), its titles links. */
 .okt-cite-ref { white-space: nowrap; font-variant-numeric: tabular-nums lining-nums; }
-.okt-cite-ref a { text-decoration: none; color: var(--accent-strong); }
-.okt-cite-ref a:hover { text-decoration: underline; }
-ol.okt-references { font-size: 0.94em; color: var(--text-soft); padding-left: 2.2em; }
-ol.okt-references > li { margin: 6px 0; padding-left: 0.2em; overflow-wrap: anywhere; }
-ol.okt-references > li::marker { content: "[" counter(list-item) "]  "; font-variant-numeric: tabular-nums; }
+a.okt-cite-num { text-decoration: none; color: var(--accent-strong); }
+a.okt-cite-num:hover { text-decoration: underline; }
+ol.okt-references { font-size: 0.94em; color: var(--text-soft); padding-left: 0; list-style: none; }
+/* Ragged-right: a reference line is names, dates and a long title, and
+   justified it spread "Leslie Lamport. 1978." across the line. */
+ol.okt-references > li { margin: 6px 0; padding-left: 2.6em; text-indent: -2.6em; overflow-wrap: anywhere; text-align: start; -webkit-hyphens: manual; hyphens: manual; }
+/* The number hangs in the indent, so every line's text starts at one x. */
+ol.okt-references .okt-ref-num { display: inline-block; width: 2.6em; text-indent: 0; font-variant-numeric: tabular-nums lining-nums; color: var(--text-faint); }
 ol.okt-references > li:target { background: var(--surface-2); }
 ol.okt-references .okt-ref-title { color: var(--text); }
 ol.okt-references a.okt-ref-title { color: var(--accent-strong); }
@@ -9002,18 +9005,23 @@ oku-math.okt-math-error {
 /* A numbered equation (```math {#id}): the formula keeps the centre of
    the column and its "(3)" sits at the right edge, as in print. A grid
    rather than a float, so a formula wide enough to scroll scrolls inside
-   its own track and never runs under the number. */
+   its own track and never runs under the number. The two outer tracks
+   are the same width, so a numbered formula centres where an unnumbered
+   one does. */
 .okt-equation {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: 3em minmax(0, 1fr) 3em;
   align-items: center;
   column-gap: 12px;
   margin: 1.2em 0;
 }
 .okt-equation > oku-math[display] {
+  grid-column: 2;
   margin: 0;
 }
 .okt-eqnum {
+  grid-column: 3;
+  justify-self: end;
   font-family: var(--font-read);
   font-variant-numeric: tabular-nums lining-nums;
   color: var(--text-soft);
