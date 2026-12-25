@@ -10381,7 +10381,9 @@ class OkuChart extends HTMLElement {
     // reader panning across it.
     var yTicks = yLog ? logTicks(v.yMin, v.yMax) : niceTicks(v.yMin, v.yMax, 5);
     var yText = fmtTicks(yTicks);
-    var gutter = okuTickGutter(yText, this._pad.left);
+    // The rotated y title stands at x=14 and its glyphs reach about x=18,
+    // so a titled axis keeps that column clear of its labels.
+    var gutter = okuTickGutter(yText, this._pad.left, this._yLabel ? 18 : 0);
     if (gutter > this._pad.left) {
       this._plotW -= gutter - this._pad.left;
       this._pad.left = gutter;
@@ -17438,11 +17440,16 @@ function okuTickAnchor(x, left, right) {
    chart whose labels fit keeps exactly the layout it had. A label
    fmtTicks had to spell out — `2002.53` — widens the gutter instead of
    being cut to `2002.…` beside four more of the same, which is an axis
-   saying nothing by another road. */
-function okuTickGutter(labels, floor) {
+   saying nothing by another road.
+
+   `lead` is room the gutter also holds to the LEFT of the labels — the
+   column a rotated y-axis title stands in. The floor counted it and the
+   widened gutter did not, so a zoom that made the labels finer grew the
+   gutter by exactly the labels and ran them into the title. */
+function okuTickGutter(labels, floor, lead) {
   var widest = 0;
   labels.forEach(function (s) { widest = Math.max(widest, String(s).length); });
-  return Math.max(floor, Math.ceil(widest * 10.5 * OKU_EM_PER_CHAR) + 10);
+  return Math.max(floor, Math.ceil(widest * 10.5 * OKU_EM_PER_CHAR) + 10 + (lead || 0));
 }
 
 /* The smallest extent a mark is drawn at. Sub-pixel, because at 900
