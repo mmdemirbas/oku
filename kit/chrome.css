@@ -9142,10 +9142,9 @@ h3 { font-weight: 660; letter-spacing: -0.015em; text-wrap: balance; }
 }
 .ctrl-btn.back-to-top:hover { background: var(--ctrl-bg-hover); }
 .okt-rail {
-  background: var(--fill-hover);
+  /* Opaque: the marks have to read over whatever scrolls under the bar. */
+  background: color-mix(in srgb, var(--text) 5%, var(--bg));
   box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
 }
 .okt-rail:hover,
 .okt-rail:focus-within {
@@ -9166,7 +9165,7 @@ oku-diagram,
 }
 oku-chart { padding: 18px 20px; margin: 32px 0; }
 oku-diagram { padding: 20px; margin: 32px 0; }
-.okt-table-wrap { padding: 12px 14px 14px; }
+.okt-table-wrap { padding: 12px; }
 .okt-table-wrap:hover,
 .okt-table-wrap:focus-within { border-color: var(--border); }
 /* The rows sit on the sheet, not on the field. */
