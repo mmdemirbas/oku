@@ -79,7 +79,14 @@ Line 200 of [`src.py`](#f/../src/src.py:200).
 """
     + "\n".join(f"| row{i} | k{i} | {i * 7} | short note {i} |" for i in range(1, 9))
     + "\n\n"
-    + "\n\n".join(f"## Section {i} {{#s{i}}}\n\nA paragraph for section {i}." for i in range(1, SECTIONS + 1))
+    # Two paragraphs a section: the contents' scroll-spy marks the last
+    # heading within 150px of the top, so a section shorter than that puts
+    # its successor on the line too and the case waits for an entry the
+    # spy will never mark. One paragraph was 138px under the type scale.
+    + "\n\n".join(
+        f"## Section {i} {{#s{i}}}\n\nA paragraph for section {i}.\n\nAnd a second one."
+        for i in range(1, SECTIONS + 1)
+    )
     + "\n"
 )
 
@@ -214,6 +221,10 @@ def test_the_contents_keep_the_current_section_in_view(built, browser, scale):
         # The middle of the list: near either end the scroll clamps at its
         # limit and lands the entry in view whatever the arithmetic said.
         page.evaluate(f"() => document.getElementById('s{SECTIONS // 2}').scrollIntoView()")
+        nxt = page.evaluate(
+            f"() => document.getElementById('s{SECTIONS // 2 + 1}').getBoundingClientRect().top"
+        )
+        assert nxt > 150, f"precondition: the next section starts at {nxt:.0f}px, inside the spy's 150px line"
         until(
             page,
             f"() => (document.querySelector('page-toc .toc-list .active') || {{}}).textContent?.includes('Section {SECTIONS // 2}')",
