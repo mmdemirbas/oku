@@ -785,7 +785,9 @@ class TestPayloadBudget:
     # height changed (`railLandmarks`, `rail._okuLast`): 1,556,360.
     # Then by figures drawn as they near the screen, behind an opt-in
     # (`__okuFigures`): 1,559,343.
-    KIT_BUDGET_BYTES = 9_999_999
+    # With the resume offer, math, numbering and change marks landed beside
+    # the performance wave: 1,591,503.
+    KIT_BUDGET_BYTES = 1_593_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
