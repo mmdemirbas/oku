@@ -4418,6 +4418,40 @@ class PageToc extends HTMLElement {
 __okuDefine('page-toc', PageToc);
 
 /* ============ TOC builder + scroll-spy ============ */
+/* Which of a page's places is the one being read. The contents panel's
+   scroll-spy and the rail's section name both ask, and they must agree,
+   so the rule is written once. `tops` are document y, top to bottom.
+
+   A place is being read once it reaches a line 150px down the window.
+   At the end of the scroll nothing below can rise to that line any more,
+   so a last section shorter than the window was never marked, and a
+   click on it left the one above it marked (measured on a 40-section
+   page: Section 40 at 531px, Section 37 marked). There the place the
+   reader jumped to wins while it is on screen, else the last place on
+   screen. Returns -1 above the first place. */
+var OKU_READING_LINE = 150;
+var __okuReadingJump = null;
+function __okuReadingIndex(tops, jumped) {
+  var doc = document.documentElement;
+  var y = window.scrollY, view = doc.clientHeight;
+  var maxScroll = doc.scrollHeight - view;
+  var at = -1;
+  for (var k = 0; k < tops.length; k++) {
+    if (tops[k] <= y + OKU_READING_LINE) at = k; else break;
+  }
+  if (maxScroll > 0 && y >= maxScroll - 2) {
+    var seen = function (i) { return tops[i] >= y && tops[i] < y + view; };
+    if (jumped >= 0 && jumped < tops.length && seen(jumped)) return jumped;
+    for (var j = at + 1; j < tops.length && tops[j] < y + view; j++) at = j;
+  }
+  return at;
+}
+/* The jump is the reader's last in-page link to a place; their own
+   scrolling ends it. A pointer press or key before the click that sets
+   it clears first, so the click still wins. */
+['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (ev) {
+  window.addEventListener(ev, function () { __okuReadingJump = null; }, { capture: true, passive: true });
+});
 /* The same rule as renderer.js and `_md_slug`. It used to name six
    Turkish letters explicitly, which is what patching one language at
    a time looks like: every other script still collapsed to nothing,
@@ -4662,13 +4696,12 @@ function buildTOC(tocList) {
     // otherwise the old one races the new one and overwrites the URL
     // with the previous page's prefix, breaking refresh-restores-page.
     if (pageForHash !== window.__okuCurrentPage) return;
-    var y = window.scrollY + 150;
-    var current = headings[0];
+    var tops = [], jumped = -1;
     for (var k = 0; k < headings.length; k++) {
-      var rect = headings[k].el.getBoundingClientRect();
-      var top = rect.top + window.scrollY;
-      if (top <= y) current = headings[k]; else break;
+      tops.push(headings[k].el.getBoundingClientRect().top + window.scrollY);
+      if (headings[k].el === __okuReadingJump) jumped = k;
     }
+    var current = headings[Math.max(0, __okuReadingIndex(tops, jumped))];
     if (!current) return;
     setActive(current.sectionId, current.h3Id);
 
@@ -4712,6 +4745,9 @@ function buildTOC(tocList) {
   /* Close mobile drawer on link click */
   tocList.querySelectorAll('a').forEach(function (a) {
     a.addEventListener('click', function () {
+      var id = (a.getAttribute('href') || '').replace(/^#/, '');
+      try { id = decodeURIComponent(id); } catch (e) { /* keep as written */ }
+      __okuReadingJump = id ? document.getElementById(id) : null;
       var nav = document.querySelector('page-toc, nav.toc');
       if (nav) nav.classList.remove('open');
     });
@@ -5047,7 +5083,7 @@ function buildRail() {
     var h2 = sec.querySelector('h2');
     if (!h2 || h2.classList.contains('okt-sr-only')) return;
     var t = _okuHeadingText(h2);
-    if (t) sections.push({ top: sec.getBoundingClientRect().top + window.scrollY, label: t });
+    if (t) sections.push({ top: sec.getBoundingClientRect().top + window.scrollY, label: t, el: sec });
   });
   // A track narrower than this is a phone's: twelve ticks in a thumb's
   // width read as a barcode and no finger can pick one, so it carries
@@ -5083,19 +5119,22 @@ function buildRail() {
 
   var title = h1 ? _okuHeadingText(h1) : '';
   var shown = null;
-  function showWhere(pct) {
-    // A section is the one being read once its heading is in the top
-    // band of the window — the line the contents panel's scroll-spy
-    // uses — not once it has scrolled off the top.
-    var y = (pct / 100) * maxScroll + 150;
-    var name = title;
+  function showWhere() {
+    // The section being read, by the contents panel's own rule
+    // (__okuReadingIndex), so the capsule and the panel name the same
+    // one — the end of the page included. A jump to a heading or a
+    // figure inside a section counts for that section.
+    var tops = [], jumped = -1;
     for (var k = 0; k < sections.length; k++) {
-      if (sections[k].top <= y) name = sections[k].label; else break;
+      tops.push(sections[k].top);
+      if (__okuReadingJump && sections[k].el.contains(__okuReadingJump)) jumped = k;
     }
+    var at = __okuReadingIndex(tops, jumped);
+    var name = at >= 0 ? sections[at].label : title;
     if (where && name !== shown) { where.textContent = name; shown = name; }
   }
   __okuRailOnScroll = showWhere;
-  showWhere(maxScroll > 0 ? (doc.scrollTop / maxScroll) * 100 : 0);
+  showWhere();
 
   rail.toggleAttribute('data-compact', compact);
   if (opener) opener.hidden = !compact;
@@ -5237,6 +5276,7 @@ function buildRail() {
   }
 
   function goTo(btn) {
+    __okuReadingJump = btn._okuMark.el;
     var top = btn._okuMark.el.getBoundingClientRect().top + window.scrollY;
     // 80px matches the `:target` scroll-margin, so a rail jump and an
     // anchor jump land the heading in the same place.
@@ -5358,7 +5398,7 @@ function buildRail() {
   // disagree with the bar next to it.
   var currentBtn = null;
   __okuRailOnScroll = function (pct) {
-    showWhere(pct);
+    showWhere();
     var found = null;
     for (var i = 0; i < buttons.length; i++) {
       if (buttons[i]._okuPct <= pct + 0.01) found = buttons[i]; else break;

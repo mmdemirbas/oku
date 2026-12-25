@@ -789,7 +789,9 @@ class TestPayloadBudget:
     # the performance wave: 1,591,503.
     # Then by `__okuWork` / `__okuBusy()`, the count of draws a page has
     # left in flight (mermaid, Prism, KaTeX): 1,593,811.
-    KIT_BUDGET_BYTES = 1_594_900
+    # Then by one reading rule for the contents and the rail, the end of
+    # the page included (`__okuReadingIndex`): 1,595,924.
+    KIT_BUDGET_BYTES = 1_597_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
