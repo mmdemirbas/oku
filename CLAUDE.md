@@ -1608,9 +1608,9 @@ and `oku-kit-base`, which `__okuKitBase` reads; every kit-relative URL in
 chrome.js goes through `__okuKitBase`, never `__okuDocsRoot + '_oku/'`.
 The export is addressed by its content, so it carries every grammar of
 the pinned Prism (cached in `~/.cache/oku/`), not the vendor directory's
-grammars, which grow with every project's build. The export is four
-layers named for their content (`core-`, `fonts-`, `mermaid-`, `prism-`
-+ 16 hex, `layer_id` in pack.py; pano checks every name with the same
+grammars, which grow with every project's build. The export is five
+layers named for their content (`core-`, `fonts-`, `mermaid-`, `prism-`,
+`katex-` + 16 hex, `layer_id` in pack.py; pano checks every name with the same
 rule), so a release that changes only oku's code renames only the core
 and readers keep mermaid and the fonts cached. The stub names each
 vendor layer (`oku-vendor-<name>`), which `__okuVendorPath(part)` reads;
