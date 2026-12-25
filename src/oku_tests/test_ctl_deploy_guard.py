@@ -69,3 +69,12 @@ def test_from_branch_gets_past_the_guard(tmp_path):
     r = _deploy(wt, "--from-branch")
     assert r.returncode == 0, r.stderr
     assert "PAST-GUARD" in r.stdout
+
+
+def test_deploy_fetches_the_browser_verify_webkit_opens():
+    # `oku verify --webkit` exits 2 when WebKit is missing; deploy is what
+    # installs the global tool's browsers, so it must fetch WebKit too.
+    ctl = (REPO / "ctl").read_text()
+    body = ctl.split("install_verify_browser() {", 1)[1].split("\n}", 1)[0]
+    assert "playwright install" in body
+    assert "webkit" in body.split("playwright install", 1)[1].split("\n", 1)[0]

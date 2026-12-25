@@ -183,9 +183,11 @@ global_tool_python() {
 # The playwright the tool carries pins one chromium revision, and a
 # browser fetched for another venv's playwright does not satisfy it.
 # Idempotent: a revision already in the cache is not downloaded again.
+# WebKit is iPhone Safari's engine; `oku verify --webkit` opens every page in
+# it at 390px, and without this fetch that flag exits 2 on a fresh install.
 install_verify_browser() {
-  step "fetching the chromium the global oku's playwright expects"
-  "$(global_tool_python)" -m playwright install chromium
+  step "fetching the chromium and webkit the global oku's playwright expects"
+  "$(global_tool_python)" -m playwright install chromium webkit
 }
 
 show_version() {
