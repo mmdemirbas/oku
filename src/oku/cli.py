@@ -10981,6 +10981,10 @@ def cmd_verify(args: argparse.Namespace) -> int:
                     page.wait_for_function(
                         "() => window.__okuRendered === true || !window.OkuRenderer", timeout=20000
                     )
+                    # A page that draws its figures as they near the screen
+                    # (`data-oku-lazy-figures`) is checked whole: every
+                    # figure drawn now, as print does.
+                    page.evaluate("() => window.__okuFigures && window.__okuFigures.renderAll()")
                     page.wait_for_function(
                         "() => [...document.querySelectorAll('oku-diagram')]"
                         ".every((d) => d._rendered || /Parse error/i.test(d.textContent))",

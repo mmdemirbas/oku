@@ -9807,6 +9807,73 @@ function __okuPickColor(name, idx) {
  * For row-per-item horizontal bars, use the bar-chart block instead
  * (handled directly by the renderer for layout-stability reasons).
  * --------------------------------------------------------------- */
+/* ---- Figures drawn when they are near, behind an opt-in ----
+   A chart draws synchronously the moment it is connected and a diagram
+   asks Mermaid at once, so a page of many figures draws every one of
+   them before the reader can scroll: measured on a 40-chart, 20-diagram
+   page, a 2.5 s task for the diagrams after a 1.3 s one for the page.
+   With `<html data-oku-lazy-figures>` (or `window.__okuLazyFigures =
+   true` before the page renders) a figure is drawn when it comes within
+   one and a half screens, and the rest one per idle slot in page order,
+   so each is its own task and the page is whole a moment later.
+
+   Opt-in, not the default, for named reasons: a figure drawn after the
+   reader jumped below it moves what they are reading on a browser
+   without scroll anchoring (iPhone Safari); print and the rail see a
+   figure's final size only once it is drawn; and code that reads a
+   chart right after `oku:rendered` finds an empty host. `renderAll()`
+   draws every waiting figure at once: `beforeprint` calls it, and so
+   does `oku verify`. */
+var __okuFigures = (function () {
+  var queue = [];
+  var io = null;
+  var idleQueued = false;
+  function lazy() {
+    return window.__okuLazyFigures === true || document.documentElement.hasAttribute('data-oku-lazy-figures');
+  }
+  function run(item) {
+    var i = queue.indexOf(item);
+    if (i < 0) return;
+    queue.splice(i, 1);
+    if (io) io.unobserve(item.el);
+    try { item.fn(); } catch (e) { console.error('[oku] a figure failed to draw', e); }
+  }
+  function idle(cb) {
+    if (typeof requestIdleCallback === 'function') requestIdleCallback(cb, { timeout: 400 });
+    else setTimeout(cb, 16);
+  }
+  function drainSoon() {
+    if (idleQueued || !queue.length) return;
+    idleQueued = true;
+    idle(function () {
+      idleQueued = false;
+      if (queue.length) run(queue[0]);
+      drainSoon();
+    });
+  }
+  return {
+    defer: function (el, fn) {
+      if (!lazy() || typeof IntersectionObserver !== 'function') { fn(); return; }
+      var item = { el: el, fn: fn };
+      queue.push(item);
+      if (!io) {
+        io = new IntersectionObserver(function (entries) {
+          entries.forEach(function (e) {
+            if (!e.isIntersecting) return;
+            for (var i = 0; i < queue.length; i++) if (queue[i].el === e.target) { run(queue[i]); break; }
+          });
+        }, { rootMargin: '150% 0px' });
+      }
+      io.observe(el);
+      drainSoon();
+    },
+    pending: function () { return queue.length; },
+    renderAll: function () { while (queue.length) run(queue[0]); },
+  };
+})();
+window.__okuFigures = __okuFigures;
+window.addEventListener('beforeprint', function () { __okuFigures.renderAll(); });
+
 class OkuChart extends HTMLElement {
   connectedCallback() {
     // Guard against re-init when the host is moved (e.g., relocated
@@ -9815,6 +9882,10 @@ class OkuChart extends HTMLElement {
     // wired interactivity. The render only runs once per host.
     if (this._initialized) return;
     this._initialized = true;
+    var self = this;
+    __okuFigures.defer(this, function () { self._drawChart(); });
+  }
+  _drawChart() {
     var dataNode = this.querySelector('script[type="application/json"]:not([data-extras])');
     var extrasNodes = this.querySelectorAll('script[data-extras]');
     var series = [];
@@ -18424,6 +18495,10 @@ class OkuDiagram extends HTMLElement {
       .replace(/&amp;/g,  '&')   // &amp; last — otherwise we'd double-decode
       .replace(/ /g,         ' ');  // non-breaking space → regular space
     self._src = cleanSrc;
+    __okuFigures.defer(this, function () { self._firstDraw(renderHost, caption, cleanSrc); });
+  }
+  _firstDraw(renderHost, caption, cleanSrc) {
+    var self = this;
     // Parse first, so a syntax error reaches the catch below as the
     // parser's message and render() only sees valid source.
     self._draw(renderHost, { parse: true })

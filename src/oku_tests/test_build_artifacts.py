@@ -783,6 +783,8 @@ class TestPayloadBudget:
     # (`__okuStuckHeads`, reads then writes): 1,554,036.
     # Then by the rail moving the marks it has when only the page's
     # height changed (`railLandmarks`, `rail._okuLast`): 1,556,360.
+    # Then by figures drawn as they near the screen, behind an opt-in
+    # (`__okuFigures`): 1,559,343.
     KIT_BUDGET_BYTES = 9_999_999
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
