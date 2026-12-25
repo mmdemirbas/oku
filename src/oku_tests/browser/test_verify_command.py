@@ -199,6 +199,27 @@ def test_a_page_with_its_own_html_is_checked_rather_than_timed_out(tmp_path: Pat
     assert "bad.html @1440px: disclosure 1 opens onto nothing" in said, said
 
 
+def test_a_lazy_page_is_checked_whole(tmp_path: Path) -> None:
+    """A page whose figures wait for the reader (`lazy_figures`) is
+    verified with every figure drawn: the broken diagram at the foot of a
+    long page is reported, not left waiting below the fold."""
+    filler = "A paragraph long enough that a few of them fill a screen. " * 30
+    sections = "\n\n".join(f"## Part {i} {{#p{i}}}\n\n{filler}\n\n{filler}\n" for i in range(12))
+    body = (
+        "---\ntitle: Lazy\nsummary: Figures that wait.\nlazy_figures: true\n---\n\n"
+        f"{sections}\n\n## Last {{#last}}\n\n```mermaid\nflowchart TB\n  A[ --> \n```\n"
+    )
+    docs = _project(tmp_path, body)
+    _run(docs, lambda: cli.cmd_build(argparse.Namespace(no_search=True, no_vendor=True)))
+    assert 'data-oku-lazy-figures="true"' in (docs / "dist" / "standalone" / "p.html").read_text(
+        encoding="utf-8"
+    )
+    proc = _verify(docs)
+
+    assert proc.returncode == 1, proc.stdout + proc.stderr
+    assert "diagram 1 failed to parse" in proc.stderr, proc.stderr
+
+
 def test_it_says_what_to_do_when_nothing_is_built(tmp_path: Path) -> None:
     docs = _project(tmp_path, SOUND_MD)
 

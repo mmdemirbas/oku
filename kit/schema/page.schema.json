@@ -91,6 +91,10 @@
         "documents_history": {
           "type": "boolean",
           "description": "This page's subject IS a history — a measurement report citing an earlier round, an audit, a changelog. Turns off the process-breadcrumb rule for this page only; every other check still applies. Default false, because documentation describes current behaviour."
+        },
+        "lazy_figures": {
+          "type": "boolean",
+          "description": "Whether this page's figures are drawn as they near the screen rather than all while the page loads. Overrides kit.json's `lazy_figures` for this page; without either, the kit's default applies."
         }
       }
     },

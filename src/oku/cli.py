@@ -1875,9 +1875,16 @@ def _tree_defaults(source: Path) -> dict:
     one page (name, description, domains, lang). A colour and a reader
     are the same kind of fact: a tree with a different accent on every
     page is not a design, and `oku check` warns about exactly that.
+
+    `lazy_figures` is the same kind again — whether figures wait for the
+    reader is a choice about a tree's pages, settable per page. It is a
+    boolean, and `false` is a value: a tree may turn it off.
     """
     data = _nearest_kit_data(source)
-    return {k: data[k] for k in ("accent", "audience", "style") if isinstance(data.get(k), str)}
+    out = {k: data[k] for k in ("accent", "audience", "style") if isinstance(data.get(k), str)}
+    if isinstance(data.get("lazy_figures"), bool):
+        out["lazy_figures"] = data["lazy_figures"]
+    return out
 
 
 def _page_style(meta: dict | None, source: Path) -> str:
@@ -2036,6 +2043,35 @@ def _with_html_attr(html: str, attr_re: re.Pattern, attr: str) -> str:
         if attr_re.search(tag):
             return attr_re.sub(attr, tag, count=1)
         return f"{tag[:-1].rstrip()} {attr}>"
+
+    return _HTML_OPEN_RE.sub(sub, html, count=1)
+
+
+_HTML_LAZY_ATTR_RE = re.compile(
+    r"""\s*\bdata-oku-lazy-figures(?:\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+))?""", re.I
+)
+
+
+def _with_html_lazy_figures(html: str, page) -> str:
+    """Stamp the page's `lazy_figures` (front matter, else kit.json) on
+    `<html>` as `data-oku-lazy-figures="true"` or `"false"`.
+
+    Left alone when neither says, so the runtime's default applies and a
+    hand-written attribute in a custom stub survives. Stamped at build
+    time as well as read from `m` by the renderer, because the attribute
+    is what a figure asks the moment it is connected, and a page whose
+    `<html>` already says is one a script or a test can read without
+    knowing the page dict.
+    """
+    meta = page.get("m") if isinstance(page, dict) and isinstance(page.get("m"), dict) else None
+    value = (meta or {}).get("lazy_figures")
+    if not isinstance(value, bool):
+        return html
+    word = "true" if value else "false"
+
+    def sub(m: re.Match) -> str:
+        tag = _HTML_LAZY_ATTR_RE.sub("", m.group(0))
+        return tag[:-1].rstrip() + f' data-oku-lazy-figures="{word}">'
 
     return _HTML_OPEN_RE.sub(sub, html, count=1)
 
@@ -2211,7 +2247,7 @@ def _apply_meta_defaults(page: dict, source: Path) -> None:
     derived: list[str] = []
 
     for key, value in _tree_defaults(source).items():
-        if not meta.get(key):
+        if meta.get(key) is None or meta.get(key) == "":
             meta[key] = value
             derived.append(key)
 
@@ -7421,7 +7457,10 @@ def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = N
             html = _INLINE_MANIFEST_RE.sub(lambda m: f"window.__okuManifest={fresh};</script>", html, count=1)
         html = _with_html_lang(_mark_built(html), _built_language(page_data, manifest))
         dest_html.write_text(
-            _with_html_style(html, _page_style(_page_meta(page or {}), src)), encoding="utf-8"
+            _with_html_lazy_figures(
+                _with_html_style(html, _page_style(_page_meta(page or {}), src)), page
+            ),
+            encoding="utf-8",
         )
 
 
@@ -8655,7 +8694,8 @@ def build_standalone(
         dest = out_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         html = _with_html_lang(html, _built_language(page, manifest))
-        dest.write_text(_with_html_style(html, _page_style(_page_meta(page or {}), src)), encoding="utf-8")
+        html = _with_html_style(html, _page_style(_page_meta(page or {}), src))
+        dest.write_text(_with_html_lazy_figures(html, page), encoding="utf-8")
         inlined[dest] = data_text
     return inlined
 
