@@ -543,7 +543,10 @@ a missing step. A move between pages in different languages is a full
 load, never an in-place render: the chrome around the page was built
 and translated in the first page's language, and the string table only
 maps English to a target, so in place it stayed Turkish over an English
-page (held by `browser/test_language_follows_the_page.py`).
+page. The front door counts as a page in the tree's language: it is
+asked its language (`OkuRenderer.frontDoorLanguage`) before it is drawn
+in place, through the same `__okuCrossesLanguage` rule. Held by
+`browser/test_language_follows_the_page.py`.
 
 Derived values follow the page's language where they are words:
 `read_time` is `~17 dakikalık okuma` on a `.tr` page. A declared

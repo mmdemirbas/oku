@@ -70,6 +70,16 @@ def tree(tmp_path_factory) -> Path:
     )
     for name in ("one", "one.tr", "two", "two.tr"):
         (docs / f"{name}.html").write_text(cli._stub_for(name), encoding="utf-8")
+    # The front door: an index with no page of its own, drawn from the
+    # manifest in the tree's language (`defaultLanguage`, English). The
+    # shell carries a manifest, as the one `oku init` writes does; the
+    # build refreshes it.
+    stale = {
+        "schema_version": 1,
+        "root": ".",
+        "pages": [{"path": "one.html", "source": "one.md", "title": "One"}],
+    }
+    (docs / "index.html").write_text(cli._stub_for("Documentation", inline_manifest=stale), encoding="utf-8")
     cwd = Path.cwd()
     os.chdir(docs)
     try:
@@ -171,3 +181,32 @@ def test_a_move_within_one_language_stays_in_place(page, base):
     assert got["lang"] == "tr", got
     assert got["sameDocument"] is True, "a move within one language renders in place"
     assert got["menu"] != "Display settings", got
+
+
+def test_a_move_to_the_front_door_in_another_language_is_a_full_load(page, base):
+    """The front door is drawn in place from the manifest, and that path
+    returned before the language was compared: from a Turkish page the
+    way back drew the English door under Turkish controls, then set
+    `<html lang>` to `en`, so the next move from the door compared `en`
+    with `en` and kept them too. The door is asked its language first,
+    as a page is."""
+    _open(page, f"{base}/one.tr.html")
+    page.evaluate("() => { window.__okuMarker = 1; }")
+    with page.expect_event("load"):
+        page.eval_on_selector("page-nav .page-nav-home", "a => a.click()")
+    page_quiet(page)
+    until(page, "() => !!document.querySelector('.ctrl-btn.menu-toggle')")
+    got = page.evaluate(
+        """() => ({
+        lang: document.documentElement.lang,
+        path: location.pathname.split('/').pop(),
+        sameDocument: window.__okuMarker === 1,
+        menu: document.querySelector('.ctrl-btn.menu-toggle').getAttribute('aria-label'),
+        table: !!(window.__okuI18n && window.__okuI18n.table()),
+    })"""
+    )
+    assert got["path"] == "index.html", got
+    assert got["lang"] == "en", got
+    assert got["sameDocument"] is False, "a move across languages is a full load, the front door's too"
+    assert got["menu"] == "Display settings", got
+    assert got["table"] is False, got

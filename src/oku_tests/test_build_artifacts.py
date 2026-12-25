@@ -801,7 +801,9 @@ class TestPayloadBudget:
     # Then by chart readings in the page's language (`readingWord`,
     # `okuReadingBody`, `okuReadingTitle`; `kit:` rows beside the
     # author's `k:`): 1,607,788.
-    KIT_BUDGET_BYTES = 1_608_900
+    # Then by the front door asked its language before it is drawn in
+    # place (`__okuCrossesLanguage`, `frontDoorLanguage`): 1,609,171.
+    KIT_BUDGET_BYTES = 1_610_200
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

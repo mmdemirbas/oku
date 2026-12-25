@@ -3585,6 +3585,15 @@ function __okuRenderIfNeeded(pagePath, anchor) {
 // than the one on screen.
 var __okuNavSeq = 0;
 
+/* Whether drawing a page in `nextLang` here would cross languages. Both
+   sides must be known: a page that does not say is not a reason to
+   reload. One rule for a page and for the front door. */
+function __okuCrossesLanguage(nextLang) {
+  var next = String(nextLang || '').toLowerCase();
+  var here = (document.documentElement.lang || '').toLowerCase();
+  return !!(next && here && next !== here);
+}
+
 function __okuFetchAndRender(pagePath, anchor) {
   // A front door has no page to fetch: the request is known to 404, and
   // the fallback after it was a full reload. The renderer draws it from
@@ -3592,7 +3601,18 @@ function __okuFetchAndRender(pagePath, anchor) {
   window.__okuCurrentPage = pagePath;
   // Another page is coming: what was wrong with this one goes with it.
   if (typeof __okuWarnings !== 'undefined') __okuWarnings.clear();
-  if (window.OkuRenderer && OkuRenderer.renderFrontDoor && OkuRenderer.renderFrontDoor(pagePath.replace(/\.html$/, '.json'))) {
+  // The front door is a page in a language too — the tree's — and
+  // drawing it in place kept every control the kit had translated for
+  // the page being left; the door then set `<html lang>` to its own, so
+  // the next move from it compared the door's language with itself and
+  // stayed in place as well. Asked before drawing, as a page is.
+  var doorUrl = pagePath.replace(/\.html$/, '.json');
+  var doorLang = window.OkuRenderer && OkuRenderer.frontDoorLanguage ? OkuRenderer.frontDoorLanguage(doorUrl) : null;
+  if (doorLang !== null && __okuCrossesLanguage(doorLang)) {
+    window.location.reload();
+    return Promise.resolve();
+  }
+  if (window.OkuRenderer && OkuRenderer.renderFrontDoor && OkuRenderer.renderFrontDoor(doorUrl)) {
     ++__okuNavSeq;
     __okuRefreshActiveLink(pagePath);
     __okuScrollToAnchor(anchor);
@@ -3611,9 +3631,7 @@ function __okuFetchAndRender(pagePath, anchor) {
       // language, and translation only maps English to the target, so a
       // Turkish control stayed Turkish over an English page. The address
       // bar already names the target, so a reload lands on it.
-      var nextLang = ((page.m && page.m.lang) || (page.meta && page.meta.lang) || '').toLowerCase();
-      var hereLang = (document.documentElement.lang || '').toLowerCase();
-      if (nextLang && hereLang && nextLang !== hereLang) {
+      if (__okuCrossesLanguage((page.m && page.m.lang) || (page.meta && page.meta.lang))) {
         window.location.reload();
         return;
       }

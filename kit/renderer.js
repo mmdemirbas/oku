@@ -3839,6 +3839,16 @@
     return r._hasNoPageSource(url) && r._renderManifestIndex(url, host);
   };
 
+  /* The language a front door at `url` is drawn in, or null when `url`
+   * names no front door. Asked before drawing one in place, because a
+   * move into another language is a full load (see __okuFetchAndRender). */
+  OkuRenderer.frontDoorLanguage = function (url) {
+    if (!/(^|\/)index\.json$/.test(String(url || ''))) return null;
+    if (!new OkuRenderer({})._hasNoPageSource(url)) return null;
+    const m = okuManifest();
+    return (m && typeof m.lang === 'string') ? m.lang : '';
+  };
+
   /* ============ Inert rendering: a document is read, not run ============
    *
    * An HTML island is full-capability by design — the author wrote it
