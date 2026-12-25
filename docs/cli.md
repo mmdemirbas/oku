@@ -199,6 +199,16 @@ The package then has no `_oku/` directory. Every reference a page makes to the k
 
 `--kit` and `--kit-url` go together. The URL is a root-relative path that ends in `/`; anything else is exit 2: a relative path, a scheme or a host, a query, an empty or a dot segment. An export written by another oku is exit 2 as well, since its renderer would run this oku's pages. The check runs as it does without the flags, except that a reference under the kit URL is held to the files of the export instead of to the package. Without them, nothing changes.
 
+### Carried files as separate files {#pack-sidecar-files}
+
+By default a page carries the text of every file its chips name inside its own JSON. That keeps a package to the files a host already serves, but a page that names large files is slow to open, because the reader downloads every carried file before the first heading appears. `--sidecar-files` writes each carried text or picture of 1 KB or more once, under `_oku-files/<digest>.<ext>`, and the page JSON names it. The reader's browser fetches a file only when the reader opens or hovers its chip. `oku build` does the same in `dist/site`. A standalone page keeps every file inside, because a page opened from disk cannot fetch.
+
+```bash
+oku pack raporlar/evrad.md --out ~/share/evrad --sidecar-files
+```
+
+The host must then serve every file under `_oku-files/` with a GET, at its path relative to the package root. Text files end in `.txt` and pictures keep their own extension. A file's name is its content's SHA-256, so the host may cache it for good. `_pack.json` lists these files like any other. When a file does not arrive, the chip's card and the viewer say so and name the HTTP status. The check reads these files too, so a home path in one still stops the pack.
+
 ## oku kit export {#kit-export}
 
 Write the kit a page loads at runtime, for a host to serve once to every package packed against it with [`--kit`](#pack-kit-url).

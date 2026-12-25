@@ -6912,6 +6912,104 @@ def inject_pagefind_body(html: str, title: str, sections: list) -> str:
 _INLINE_MANIFEST_RE = re.compile(r"window\.__okuManifest\s*=\s*\{.*?\};\s*</script>", re.S)
 
 
+# The files a page's chips carry, written once beside the site instead of
+# inside every page JSON that names them. They were 88-95% of the big
+# pages' JSON (roadmap: 587 of 619 KB gzipped), fetched and parsed before
+# the first heading, and paid again on every page naming the same file.
+# Content-addressed, so `src/oku/cli.py` named from two pages and two
+# languages is one file a browser caches for good. Only where something
+# can fetch: `dist/site`, and `oku pack --sidecar-files`. A standalone
+# page is opened over file://, where fetch is refused before a request
+# is made, so it keeps the bytes inline.
+CARRIED_FILES_DIR = "_oku-files"
+# A small file costs more as a request than as bytes in the page, and
+# a chip under it previews on hover with nothing to wait for.
+MIN_SIDECAR_BYTES = 1024
+
+
+def _sidecar_bytes(value: str, kind: str) -> tuple[bytes, str] | None:
+    """The bytes a carried value stands for and the extension to write
+    them under, or None when it stays inline. Text is written `.txt`
+    whatever the file was: a carried `.html` served as HTML from the
+    site's own origin would be a page, and the viewer only reads it."""
+    if kind == "text":
+        data = value.encode("utf-8")
+        return (data, ".txt") if len(data) >= MIN_SIDECAR_BYTES else None
+    if not value.startswith("data:") or len(value) < MIN_SIDECAR_BYTES:
+        return None
+    header, _, payload = value.partition(",")
+    mime = header[5:].split(";")[0] or "application/octet-stream"
+    try:
+        data = base64.b64decode(payload) if ";base64" in header else unquote(payload).encode("utf-8")
+    except ValueError:
+        return None
+    return data, mimetypes.guess_extension(mime) or ".bin"
+
+
+def externalize_carried(page: dict, json_dir: PurePosixPath, out_root: Path) -> tuple[dict, list[str]]:
+    """The page with its carried bytes moved into `out_root/_oku-files/`.
+
+    Returns a copy (the caller's dict is left whole, since Pagefind and
+    `_pack.json` read the text from it) and the files written, as paths
+    under `out_root`. A record's `text`, or its `url` when that is a
+    data: URI, becomes `sidecar`: the file's URL relative to the page
+    JSON at `json_dir`, which is what the renderer resolves it against.
+    An `_file_assets` value becomes that relative URL in place of the
+    data: URI. Everything else in the record stays, so a chip's card
+    still names the file, its size and its lines before anything is
+    fetched. Idempotent: a file already written under its digest is not
+    written again.
+    """
+    meta_key = "m" if page.get("m") is not None else "meta"
+    meta = page.get(meta_key)
+    if not isinstance(meta, dict) or not any(k in meta for k in _CARRIED_KEYS):
+        return page, []
+    written: list[str] = []
+
+    def place(data: bytes, ext: str) -> str:
+        name = hashlib.sha256(data).hexdigest()[:20] + ext
+        rel = f"{CARRIED_FILES_DIR}/{name}"
+        dest = out_root / rel
+        if not dest.exists():
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        written.append(rel)
+        return posixpath.relpath(rel, json_dir.as_posix() or ".")
+
+    new_meta = dict(meta)
+    for key in ("_files", "_files_more"):
+        refs = meta.get(key)
+        if not isinstance(refs, dict):
+            continue
+        out = {}
+        for k, ref in refs.items():
+            out[k] = ref
+            if not isinstance(ref, dict):
+                continue
+            field = (
+                "text"
+                if isinstance(ref.get("text"), str)
+                else "url"
+                if isinstance(ref.get("url"), str)
+                else None
+            )
+            got = _sidecar_bytes(ref[field], field) if field else None
+            if got is None:
+                continue
+            moved = {f: v for f, v in ref.items() if f != field}
+            moved["sidecar"] = place(*got)
+            out[k] = moved
+        new_meta[key] = out
+    assets = meta.get("_file_assets")
+    if isinstance(assets, dict):
+        new_assets = {}
+        for k, v in assets.items():
+            got = _sidecar_bytes(v, "url") if isinstance(v, str) else None
+            new_assets[k] = place(*got) if got else v
+        new_meta["_file_assets"] = new_assets
+    return {**page, meta_key: new_meta}, sorted(set(written))
+
+
 def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = None) -> None:
     """Build a self-contained multi-page site at out_dir/.
 
@@ -6973,9 +7071,11 @@ def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = N
             else:
                 # Synthesized from .md, or a JSON page carrying the files
                 # its #f/ references name — a copy of the file on disk
-                # would drop them. Write the page dict.
+                # would drop them. Write the page dict, with the carried
+                # bytes beside it (externalize_carried).
+                shipped, _ = externalize_carried(page, PurePosixPath(json_rel.parent.as_posix()), out_dir)
                 dest_json.write_text(
-                    json.dumps(page, ensure_ascii=False, indent=2),
+                    json.dumps(shipped, ensure_ascii=False, indent=2),
                     encoding="utf-8",
                 )
             if _is_page(page):
@@ -11198,6 +11298,12 @@ def main() -> int:
         "--kit-url",
         metavar="URL",
         help="the root-relative address the export at --kit is served under (/k/)",
+    )
+    pack_parser.add_argument(
+        "--sidecar-files",
+        action="store_true",
+        help="write carried file text and images once under _oku-files/ and fetch them when a chip opens,"
+        " instead of inside each page JSON; the host must serve that directory",
     )
     kit_parser = sub.add_parser("kit", help="the kit itself, for a host that serves one copy to many packs")
     kit_sub = kit_parser.add_subparsers(dest="kit_cmd", required=True)

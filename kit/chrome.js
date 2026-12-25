@@ -1486,7 +1486,39 @@ var __okuFileStore = (function () {
     }).join('/');
   }
 
+  /* A carried text the build wrote beside the site rather than inside
+     the page: the renderer resolved its `sidecar` to `sidecarUrl`, and
+     the bytes arrive when a reader asks for them. `load` fetches once
+     per record and fills `text` in, so every reader of a record after it
+     is the same as for a page that carried the text inline. A failed
+     fetch rejects with a sentence the viewer and the hover card show,
+     and is not remembered, so the next open tries again. */
+  function pending(rec) {
+    return !!(rec && rec.text == null && rec.sidecarUrl && (rec.kind === 'markdown' || rec.kind === 'text'));
+  }
+
+  function load(rec) {
+    if (!pending(rec)) return Promise.resolve(rec);
+    if (rec._loading) return rec._loading;
+    var wa = window.__okuWithAuth || function (u) { return u; };
+    rec._loading = fetch(wa(rec.sidecarUrl))
+      .then(function (res) {
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return res.text();
+      })
+      .then(function (text) {
+        rec.text = text;
+        return rec;
+      })
+      .catch(function (e) {
+        rec._loading = null;
+        throw new Error(okuT('The server did not send this file ({0}).', e && e.message ? e.message : String(e)));
+      });
+    return rec._loading;
+  }
+
   return {
+    pending: pending, load: load,
     lookup: lookup, asset: asset, relFrom: relFrom, pageUrl: pageUrl, servedUrl: servedUrl,
     absPath: absPath, absFromUrl: absFromUrl,
     absOfLink: absOfLink, newTabHref: newTabHref, fileUrl: fileUrl, dirOf: dirOf,
@@ -2101,6 +2133,24 @@ var __okuMdViewer = (function () {
   }
 
   function draw(item) {
+    // A file whose bytes wait beside the site (`sidecar`) is fetched
+    // first, with a line saying so; a fetch that fails says that, in the
+    // frame, rather than leaving it blank or spinning.
+    var src = item.ref || (item.rel && item.kind === 'markdown' ? __okuFileStore.lookup('', item.rel) : null);
+    if (item.text == null && __okuFileStore.pending(src)) {
+      var wait = el('p', 'okt-mdview-loading', okuT('Loading…'));
+      item.node.appendChild(wait);
+      __okuFileStore.load(src).then(function (rec) {
+        item.node.innerHTML = '';
+        item.text = rec.text;
+        draw(item);
+        mirror(item);
+      }, function (e) {
+        item.node.innerHTML = '';
+        fail(item, e.message);
+      });
+      return;
+    }
     if (item.kind === 'markdown') { drawMarkdown(item); return; }
     if (item.kind === 'media') {
       var media = __okuFileMedia(item.ref, false);
@@ -2213,7 +2263,9 @@ var __okuMdViewer = (function () {
   }
 
   function fail(item, reason) {
-    var body = item.node.querySelector('.okt-mdview-rendered');
+    // A text or a markdown file whose fetch failed before it was drawn
+    // has no rendered body yet; the box goes in the frame itself.
+    var body = item.node.querySelector('.okt-mdview-rendered') || item.node;
     // `warning`, not `callout-warning`: the stylesheet keys the type
     // off a bare class, and the hyphenated spelling matched no rule.
     var box = el('div', 'callout warning okt-mdview-fail');
@@ -9414,6 +9466,20 @@ function __okuFileCard(ref) {
   var media = __okuFileMedia(ref, true);
   if (media) {
     card.appendChild(media);
+  } else if (__okuFileStore.pending(ref)) {
+    // The bytes wait beside the site. The card says so and fills itself
+    // in place when they land, so whatever placed it keeps its element.
+    var wait = document.createElement('div');
+    wait.className = 'okt-fp-card-why okt-fp-card-loading';
+    wait.textContent = okuT('Loading…');
+    card.appendChild(wait);
+    __okuFileStore.load(ref).then(function () {
+      var fresh = __okuFileCard(ref);
+      card.replaceChildren.apply(card, Array.prototype.slice.call(fresh.childNodes));
+    }, function (e) {
+      wait.classList.remove('okt-fp-card-loading');
+      wait.textContent = e.message;
+    });
   } else if (ref.text != null && ref.line) {
     // A reference to a line previews that line: the twelve rows around
     // it, numbered, the named ones marked — the top of a 2,000-line file
@@ -9462,7 +9528,7 @@ function __okuFileCard(ref) {
 }
 
 function __okuFileOpenable(ref) {
-  return !!(ref && (ref.text != null || ref.url));
+  return !!(ref && (ref.text != null || ref.url || __okuFileStore.pending(ref)));
 }
 
 /* The popup, for a reference that resolved. Every kind opens in the
@@ -9486,7 +9552,7 @@ function __okuFileOpen(ref) {
   // out as a real file and gives the chip its URL, and the browser opens
   // it the way it opens any file — a PDF in its own viewer — in a tab of
   // its own, because a frame for it is what a host's CSP refuses first.
-  if (ref.text == null && ref.url && !__okuFileMediaKind(ref.kind)) {
+  if (ref.text == null && ref.url && !__okuFileMediaKind(ref.kind) && !__okuFileStore.pending(ref)) {
     window.open(ref.url, '_blank', 'noopener');
     return;
   }

@@ -176,6 +176,7 @@
   "Opened files": "Açılan dosyalar",
   "Copy the full path": "Tam yolu kopyala",
   "could not be read.": "okunamadı.",
+  "The server did not send this file ({0}).": "Sunucu bu dosyayı göndermedi ({0}).",
   "A page opened from disk cannot read the file beside it, and the build did not carry this one.": "Diskten açılan bir sayfa yanındaki dosyayı okuyamaz ve derleme bu dosyayı taşımamış.",
   "The build did not carry this file, and it is outside the tree this server serves.": "Derleme bu dosyayı taşımamış ve dosya bu sunucunun sunduğu ağacın dışında.",
   "Filter the contents": "İçindekileri süz",

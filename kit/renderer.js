@@ -1853,6 +1853,38 @@
    * Units: what update() keeps
    * ================================================================ */
 
+  /* A carried file the build wrote beside the site instead of inside the
+   * page (cli.py `externalize_carried`) is named by `sidecar`, a URL
+   * relative to the page JSON. Resolved here, once, against the URL the
+   * JSON came from: an image needs only an address, so its `url` is set
+   * and every place that draws one works unchanged; a text gets
+   * `sidecarUrl`, and __okuFileStore.load fetches it when a reader opens
+   * the chip. An `_file_assets` value that is not a data: URI is such a
+   * URL too. Idempotent: an absolute URL resolves to itself, so a page
+   * handed to update() twice is unchanged. A page built with the bytes
+   * inline has no `sidecar` and passes through untouched. */
+  function hydrateCarried(meta, base) {
+    const resolve = (u) => { try { return new URL(u, base).href; } catch (e) { return null; } };
+    [meta._files, meta._files_more].forEach((refs) => {
+      if (!refs || typeof refs !== 'object') return;
+      Object.keys(refs).forEach((k) => {
+        const r = refs[k];
+        if (!r || typeof r.sidecar !== 'string') return;
+        r.sidecarUrl = resolve(r.sidecar);
+        if (r.text == null && r.url == null && (r.kind === 'image' || r.kind === 'video' || r.kind === 'audio')) {
+          r.url = r.sidecarUrl;
+        }
+      });
+    });
+    const assets = meta._file_assets;
+    if (assets && typeof assets === 'object') {
+      Object.keys(assets).forEach((k) => {
+        const v = assets[k];
+        if (typeof v === 'string' && !/^data:/i.test(v)) assets[k] = resolve(v) || v;
+      });
+    }
+  }
+
   /* A unit is one block-level child of the page: a direct child of main
    * that is not a section, or a direct child of a section. update() keeps
    * the live node of every unit whose markup has not changed, so what a
@@ -1973,6 +2005,10 @@
       // and it is also the one page that carries the manifest inline, so
       // the answer is on hand before the request is made.
       if (this._hasNoPageSource(url) && this._renderManifestIndex(url, host)) return;
+      // Where the page JSON is: a carried file written beside the site
+      // (`sidecar`) is named relative to it, and in-site navigation can
+      // change the document's URL before the page lands.
+      try { this._sourceUrl = new URL(url, window.location.href).href; } catch (e) { this._sourceUrl = null; }
       try {
         const res = await fetch(wa(url), { cache: 'no-cache' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -2149,6 +2185,7 @@
       // appended.
       // Set unconditionally: a page reached by in-site navigation must
       // not inherit the previous page's files.
+      hydrateCarried(meta, this._sourceUrl || window.location.href);
       window.__okuFiles = meta._files || {};
       // What those files reference in turn, keyed by place in the
       // project, and this page's own place — see __okuFileStore.

@@ -199,6 +199,16 @@ Bu durumda pakette `_oku/` dizini olmaz. Sayfanın kite yaptığı her başvuru 
 
 Adres kökten başlayan ve `/` ile biten bir yol olmalıdır. Başka her biçim 2 koduyla reddedilir: göreli bir yol, bir şema ya da sunucu adı, bir sorgu, boş ya da nokta olan bir bölüm. Denetim bu seçenek yokken nasıl çalışıyorsa öyle çalışır. Tek fark, kit adresinin altındaki bir başvurunun paketle değil, `oku kit export` komutunun yazdığı dosyalarla karşılaştırılmasıdır. `--kit-url` verilmezse hiçbir şey değişmez.
 
+### Taşınan dosyalar ayrı dosya olarak {#pack-sidecar-files}
+
+Bir sayfa, rozetlerinin adını verdiği her dosyanın metnini varsayılan olarak kendi JSON dosyasının içinde taşır. Böylece paket, sunucunun zaten sunduğu dosyalarla sınırlı kalır. Ama büyük dosyalara değinen bir sayfa geç açılır, çünkü okur ilk başlıktan önce taşınan her dosyayı indirir. `--sidecar-files`, 1 KB ve üstündeki her metni ve resmi `_oku-files/<özet>.<uzantı>` altına bir kez yazar ve sayfanın JSON dosyası onu adıyla gösterir. Okurun tarayıcısı bir dosyayı ancak okur rozetini açınca ya da üzerine gelince ister. `oku build`, `dist/site` için aynısını yapar. Tek dosyalık sayfa her dosyayı içinde tutar, çünkü diskten açılan bir sayfa bir şey isteyemez.
+
+```bash
+oku pack raporlar/evrad.md --out ~/share/evrad --sidecar-files
+```
+
+Bu durumda sunucu `_oku-files/` altındaki her dosyayı, paket köküne göre yolundan, GET ile sunmalıdır. Metin dosyaları `.txt` ile biter, resimler kendi uzantısını korur. Dosyanın adı içeriğinin SHA-256 özetidir, bu yüzden sunucu onu süresiz önbellekte tutabilir. `_pack.json` bu dosyaları da her dosya gibi listeler. Bir dosya gelmezse rozetin kartı ve görüntüleyici bunu söyler ve HTTP durumunu verir. Denetim bu dosyaları da okur, yani birinde geçen bir ev dizini yolu paketlemeyi yine durdurur.
+
 ## oku kit export {#kit-export}
 
 Bir sayfanın çalışırken yüklediği kiti yazar. Sunucu bu kopyayı bir kez, paketlerin [`--kit-url`](#pack-kit-url) ile verdiği adreste sunar.

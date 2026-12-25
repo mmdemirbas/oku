@@ -363,13 +363,19 @@ def _write(staging: Path, rel: str | PurePosixPath, data: str | bytes) -> None:
 
 
 def _write_tree(
-    plan: Plan, staging: Path, kit: SharedKit | None = None
+    plan: Plan, staging: Path, kit: SharedKit | None = None, sidecar_files: bool = False
 ) -> tuple[dict[str, list[Path]], list[Finding]]:
     """Write the package into `staging`; return each file's sources.
 
     The sources are what a finding is reported against: the markdown the
     author edits, not the JSON the build derived from it. With `kit` the
     kit is not written: the host serves one copy at its address.
+
+    With `sidecar_files` each page's carried text and images are written
+    once under `_oku-files/` and the page JSON names them, as `dist/site`
+    does; the host must then serve that directory. Off by default: a host
+    that serves only the pages and the kit would show every chip as a
+    file that could not be fetched.
     """
     entry = plan.pages[0]
     title, summary = _entry_title(entry)
@@ -382,7 +388,14 @@ def _write_tree(
         _localize_files(pp, plan.root)
         texts = _text_sources(pp)
         _write(staging, pp.rel, _stub(pp, kit))
-        _write(staging, pp.json_rel, json.dumps(pp.page, ensure_ascii=False, indent=2))
+        shipped = pp.page
+        if sidecar_files:
+            shipped, side = cli.externalize_carried(
+                pp.page, PurePosixPath(pp.json_rel.parent.as_posix()), staging
+            )
+            for rel in side:
+                origins.setdefault(rel, [pp.src, *texts])
+        _write(staging, pp.json_rel, json.dumps(shipped, ensure_ascii=False, indent=2))
         _write(staging, pp.md_rel, pp.src.read_bytes())
         for rel in (pp.rel, pp.json_rel, pp.md_rel):
             origins[rel.as_posix()] = [pp.src, *texts]
@@ -390,7 +403,11 @@ def _write_tree(
         rel = target.relative_to(plan.root).as_posix()
         # The package's own files sit at fixed names at its root; a carried
         # file there would be overwritten by them, or would replace them.
-        taken = rel in _DERIVED_NAMES or (kit is None and rel.startswith("_oku/"))
+        taken = (
+            rel in _DERIVED_NAMES
+            or (kit is None and rel.startswith("_oku/"))
+            or (sidecar_files and rel.startswith(f"{cli.CARRIED_FILES_DIR}/"))
+        )
         if taken or (rel in origins and origins[rel][0] != target):
             findings.append(
                 Finding(
@@ -1154,7 +1171,13 @@ def _shared_kit(kit_dir: str, url: str) -> SharedKit:
     return SharedKit(url, layers, files)
 
 
-def run(pages: list[str], out: str, kit_url: str | None = None, kit_dir: str | None = None) -> int:
+def run(
+    pages: list[str],
+    out: str,
+    kit_url: str | None = None,
+    kit_dir: str | None = None,
+    sidecar_files: bool = False,
+) -> int:
     kit: SharedKit | None = None
     try:
         entries, out_dir = _validate(pages, out)
@@ -1177,7 +1200,7 @@ def run(pages: list[str], out: str, kit_url: str | None = None, kit_dir: str | N
     findings = ([] if kit is not None else _vendor_findings(plan)) + _check_findings(plan)
     staging = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.pack-", dir=out_dir.parent))
     try:
-        origins, written = _write_tree(plan, staging, kit)
+        origins, written = _write_tree(plan, staging, kit, sidecar_files)
         findings += written + leak_check(staging, plan, origins, kit)
         errors = [f for f in findings if f.severity == "error"]
         for f in errors + [f for f in findings if f.severity != "error"]:
@@ -1205,7 +1228,7 @@ def run(pages: list[str], out: str, kit_url: str | None = None, kit_dir: str | N
 
 
 def cmd_pack(args: argparse.Namespace) -> int:
-    return run(args.pages, args.out, args.kit_url, args.kit)
+    return run(args.pages, args.out, args.kit_url, args.kit, getattr(args, "sidecar_files", False))
 
 
 # ------------------------------------------------------------------ #
