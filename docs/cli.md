@@ -109,6 +109,16 @@ What the page cannot tell you is how far behind the installed kit it is. Learnin
   kit 2026-08-11-r33 → 2026-08-14-r37
 ```
 
+### Can a page draw its figures as the reader reaches them? {#lazy-figures}
+
+Set `"lazy_figures": true` in kit.json for the whole tree, or `lazy_figures: true` in one page's front matter; the page's value wins, and `false` turns it off under a tree that turned it on. The build stamps the choice on `<html>` in both trees. Without either, every figure is drawn while the page loads.
+
+With it on, a chart or diagram is drawn when it comes within one and a half screens, and the rest one at a time while the browser is idle, so a page of many figures shows sooner. The figures the reader sees first are drawn before the first paint, and a reader who opens a link to a section stays on that section while the figures above it draw. Print and `oku verify` draw every waiting figure first.
+
+```json
+{"name": "notes", "lazy_figures": true}
+```
+
 ### What `oku --version` answers {#version-line}
 
 The other end of the same question: not "how old is this page" but "does the tool that built it have the fix I am reading about".

@@ -109,6 +109,16 @@ Sayfanın size söyleyemeyeceği şey, kurulu kitin ne kadar gerisinde kaldığ�
   kit 2026-08-11-r33 → 2026-08-14-r37
 ```
 
+### Bir sayfa şekillerini okur onlara geldikçe çizebilir mi? {#lazy-figures}
+
+Bütün ağaç için kit.json'a `"lazy_figures": true`, tek bir sayfa için ön bilgisine `lazy_figures: true` yazın. Sayfanın değeri ağacınkini geçersiz kılar; ağacın açtığı ayarı bir sayfa `false` ile kapatabilir. Derleme bu seçimi iki ağaçta da `<html>` öğesine işler. İkisi de yazılmamışsa her şekil sayfa yüklenirken çizilir.
+
+Ayar açıkken bir grafik ya da diyagram ekrana bir buçuk ekran yaklaştığında çizilir, kalanlar tarayıcı boşta kaldıkça birer birer gelir; böylece çok şekilli bir sayfa daha erken görünür. Okurun ilk göreceği şekiller ilk boyamadan önce çizilir. Bir bölüme bağlantıyla gelen okur, üstündeki şekiller çizilirken o bölümden kaymaz. Yazdırma ve `oku verify` bekleyen bütün şekilleri önce çizer.
+
+```json
+{"name": "notlar", "lazy_figures": true}
+```
+
 ### `oku --version` neyi yanıtlar {#version-line}
 
 Aynı sorunun öbür ucu: "bu sayfa ne kadar eski" değil, "onu üreten araçta okuduğum düzeltme var mı".
