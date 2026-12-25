@@ -6255,7 +6255,7 @@ function initReadingAids() {
     // it rewrites innerHTML from textContent and _hdtAfterPrismHighlight
     // re-wraps, which is the same self-healing path a second Prism pass
     // already takes.
-    __prismLoader.highlightAll().then(_okuWrapPendingCodeBlocks, _okuWrapPendingCodeBlocks);
+    __okuWork.track(__prismLoader.highlightAll().then(_okuWrapPendingCodeBlocks, _okuWrapPendingCodeBlocks));
     setTimeout(_okuWrapPendingCodeBlocks, PRISM_FALLBACK_MS);
   }
 
@@ -9895,6 +9895,34 @@ var __okuFigures = (function () {
 })();
 window.__okuFigures = __okuFigures;
 window.addEventListener('beforeprint', function () { __okuFigures.renderAll(); });
+
+/* ---- What the kit is still drawing after the walk ----
+   `__okuRendered` says the renderer's walk finished. Three things the
+   walk starts finish later, each behind a fetch: Mermaid drawing a
+   diagram, Prism highlighting the code, KaTeX setting a formula. While
+   one is in flight the document holds still, so a waiter that watches
+   for the page to stop changing sees a quiet spell and takes it for the
+   end: CI read a diagram still saying `Rendering…` in one built tree
+   and drawn in the other. `__okuBusy()` is how many are still in
+   flight, so "has the page finished drawing" is a state to read rather
+   than a quiet spell to hope for.
+
+   A figure `__okuFigures` is holding back for the reader is NOT counted:
+   it has not started, and a lazy page is meant to be whole without it.
+   It counts from the moment it starts to draw. */
+var __okuWork = (function () {
+  var inFlight = 0;
+  return {
+    track: function (p) {
+      inFlight++;
+      var done = function () { inFlight--; };
+      p.then(done, done);
+      return p;
+    },
+    busy: function () { return inFlight; },
+  };
+})();
+window.__okuBusy = function () { return __okuWork.busy(); };
 
 class OkuChart extends HTMLElement {
   connectedCallback() {
@@ -17994,7 +18022,7 @@ class OkuMath extends HTMLElement {
     // A formula is never the kit's words: the localize pass leaves it be.
     this.setAttribute('data-oku-verbatim', '');
     var self = this;
-    __katexLoader.load().then(function (katex) {
+    __okuWork.track(__katexLoader.load().then(function (katex) {
       try {
         katex.render(tex, self, {
           displayMode: self.hasAttribute('display'),
@@ -18017,7 +18045,7 @@ class OkuMath extends HTMLElement {
       // Neither copy loaded: the TeX stays as written, which reads.
       self.classList.add('okt-math-unloaded');
       if (window.console && console.warn) console.warn('[oku] ' + ((e && e.message) || e));
-    });
+    }));
   }
 }
 __okuDefine('oku-math', OkuMath);
@@ -18522,8 +18550,9 @@ class OkuDiagram extends HTMLElement {
   _firstDraw(renderHost, caption, cleanSrc) {
     var self = this;
     // Parse first, so a syntax error reaches the catch below as the
-    // parser's message and render() only sees valid source.
-    self._draw(renderHost, { parse: true })
+    // parser's message and render() only sees valid source. Tracked to
+    // the end of the chain, toolbar included: see __okuWork.
+    __okuWork.track(self._draw(renderHost, { parse: true })
       .then(function () {
         self._rendered = true;
         self._attachToolbar();
@@ -18562,7 +18591,7 @@ class OkuDiagram extends HTMLElement {
             target: '#' + self.id
           }]
         }));
-      });
+      }));
   }
   /* The one hand-off to Mermaid, first render and theme re-render.
      The layout wait sits after the script load, right before the

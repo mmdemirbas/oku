@@ -297,6 +297,18 @@ def page_quiet(page, *, rendered: bool = True, timeout: int = DEFAULT_TIMEOUT) -
             timeout=timeout,
             what="the renderer finished its walk",
         )
+        # The walk also starts work that finishes behind a fetch — a
+        # Mermaid draw, Prism's sweep, a KaTeX formula — and the document
+        # holds still while it is in flight, which the poll below cannot
+        # tell from finished. CI caught a diagram still `Rendering…` in
+        # one built tree and drawn in the other. The kit counts that work;
+        # a page without the kit has none to count.
+        until(
+            page,
+            "() => typeof window.__okuBusy !== 'function' || window.__okuBusy() === 0",
+            timeout=timeout,
+            what="the kit finished what the walk started (diagrams, code, math)",
+        )
     stable(
         page,
         "() => [document.body.scrollHeight, document.querySelectorAll('*').length]",

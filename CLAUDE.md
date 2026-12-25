@@ -2824,6 +2824,20 @@ actually write.
   interceptions and require the count, or the test degrades into a test
   of the happy path without anyone editing it.
 
+- **`__okuRendered` is the end of the walk, and `__okuBusy()` is what
+  the walk left running.** A Mermaid draw, Prism's page sweep and a
+  KaTeX formula each finish behind a fetch, and the document holds still
+  while it is in flight. A waiter polling for the page to stop changing
+  reads that quiet spell as the end. CI compared a `dist/site` page
+  whose diagram still read `Rendering…` with a standalone one where it
+  was drawn (okt-host 1 vs 2, svg 4 vs 9), on a tree that passed
+  locally. `__okuWork.track(promise)` counts such work, `page_quiet` waits
+  for `__okuBusy() === 0` before its stability poll, and a new pass that
+  draws after a fetch goes through `track`. A figure that
+  `__okuFigures` holds back for the reader is not counted until it starts.
+  Held by `browser/test_page_quiet_waits_for_late_work.py`, which holds
+  each request and asserts the hold fired.
+
 - **`dist/site` and `dist/standalone` are two recipes, and only one of
   them was covered.** `build_standalone` copied `kit/vendor/`, injected
   the manifest, the vendor base, the kit bundle and the string table;
