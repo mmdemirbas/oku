@@ -650,7 +650,7 @@ var __okuI18n = (function () {
             // word, as menuWord and railKind do — never to the key.
             // A template with arguments comes back with them filled in,
             // so the test is the table's, not equality with the template.
-            if (!table[tpl]) next = next.replace(/^(?:menu|rail):/, '');
+            if (!table[tpl]) next = next.replace(/^(?:menu|rail|reading):/, '');
             if (el.children.length === 0) {
               el.textContent = next;
             } else if (el.firstChild && el.firstChild.nodeType === 3) {
@@ -4819,6 +4819,65 @@ function menuWord(en) {
   var key = 'menu:' + en;
   var out = okuT(key);
   return out === key ? en : out;
+}
+
+/* A chart reading speaks in two voices, and the payload says which.
+   A row's `k` is the AUTHOR's — a series name, an axis label, a column
+   key — and is shown exactly as written. A row's `kit` is a word the
+   kit chose for a statistic it computed (median, share, count), looked
+   up under `reading:`, a prefix nobody types, because `value` or
+   `share` as a bare key would rewrite every author cell that says so.
+   `vkit`, `labelKit` and `footerKit` are the same for the other places
+   a reading carries the kit's words. A spec is a word or
+   `[template, arg…]`, and it is resolved when the reading is SHOWN,
+   never when the payload is built: most payloads are serialised into
+   `data-hover-payload` at render, which on a served page can be before
+   the string table has arrived. */
+function readingWord(spec) {
+  var args = Array.isArray(spec) ? spec.slice() : [spec];
+  var key = 'reading:' + args[0];
+  args[0] = key;
+  var out = okuT.apply(null, args);
+  return out.indexOf(key.slice(0, 8)) === 0 ? out.slice(8) : out;
+}
+function okuReadingText(kitSpec, plain) {
+  if (kitSpec != null) return readingWord(kitSpec);
+  return plain == null ? '' : String(plain);
+}
+
+/* A mark's `<title>` holding a reading in the kit's words. It is drawn
+   at render, so it also carries its template and arguments for the
+   localize pass (`data-oku-t`), which re-reads it once the table lands;
+   the arguments are the author's names and the numbers, never matched. */
+function okuReadingTitle(tpl) {
+  var args = Array.prototype.slice.call(arguments, 1).map(String);
+  var attrs = ' data-oku-t="reading:' + escapeXml(tpl) + '"';
+  args.forEach(function (a, i) { attrs += ' data-oku-t' + i + '="' + escapeXml(a) + '"'; });
+  return '<title' + attrs + '>' + escapeXml(readingWord([tpl].concat(args))) + '</title>';
+}
+
+/* The body of a reading: series, label, the rows, the footer. Every
+   part is marked verbatim — the kit's words in it are already in the
+   page's language, and the rest is the author's, which the localize
+   walk must never match against the table (a series named `Close`
+   would come back as the Turkish for the close button). */
+function okuReadingBody(payload) {
+  var V = ' data-oku-verbatim';
+  var html = '';
+  if (payload.series) html += '<div class="okc-tt-series"' + V + '>' + escapeXml(payload.series) + '</div>';
+  var label = okuReadingText(payload.labelKit, payload.label);
+  if (label) html += '<div class="okc-tt-label"' + V + '>' + escapeXml(label) + '</div>';
+  if (payload.kv && payload.kv.length) {
+    html += '<dl class="okc-tt-kv"' + V + '>';
+    payload.kv.forEach(function (row) {
+      html += '<dt>' + escapeXml(okuReadingText(row.kit, row.k)) + '</dt>' +
+              '<dd>' + escapeXml(okuReadingText(row.vkit, row.v)) + '</dd>';
+    });
+    html += '</dl>';
+  }
+  var footer = okuReadingText(payload.footerKit, payload.footer);
+  if (footer) html += '<div class="okc-tt-coords"' + V + '>' + escapeXml(footer) + '</div>';
+  return html;
 }
 
 /* "Figure 3" / "Table 2" — the number renderer.js gives a captioned or
@@ -10759,10 +10818,8 @@ class OkuChart extends HTMLElement {
           if (d < bestDelta) { bestDelta = d; nearest = pts[i]; }
         }
         if (bestX === null) bestX = nearest.x;
-        rows.push({
-          k: s.label || ('series ' + (sIdx + 1)),
-          v: fmtReading(nearest.y) + (nearest.label ? ' (' + nearest.label + ')' : '')
-        });
+        var cv = fmtReading(nearest.y) + (nearest.label ? ' (' + nearest.label + ')' : '');
+        rows.push(s.label ? { k: s.label, v: cv } : { kit: ['series {0}', sIdx + 1], v: cv });
       });
       if (!rows.length) return;
       cursor.setAttribute('x1', vx);
@@ -11229,7 +11286,7 @@ class OkuChart extends HTMLElement {
         var colLabel = (x.col_labels && x.col_labels[j]) || ('col ' + (j + 1));
         var payload = JSON.stringify({
           label: rowLabel + ' × ' + colLabel,
-          kv: [{ k: 'value', v: fmtReading(val) }]
+          kv: [{ kit: 'value', v: fmtReading(val) }]
         });
         parts.push('<rect x="' + px + '" y="' + py + '" width="' + markSize(cell - 2) + '" height="' + markSize(cell - 2) + '" rx="3" fill="' + tone(val) + '" fill-opacity="' + alpha(val).toFixed(3) + '" class="okc-heatmap-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(rowLabel + ' × ' + colLabel + ': ' + fmtReading(val)) + '</title></rect>');
       }
@@ -11259,12 +11316,12 @@ class OkuChart extends HTMLElement {
     var sparkPayload = JSON.stringify({
       label: this._title || 'sparkline',
       kv: [
-        { k: 'min',   v: fmtReading(minV) },
-        { k: 'max',   v: fmtReading(maxV) },
-        { k: 'first', v: fmtReading(values[0]) },
-        { k: 'last',  v: fmtReading(values[values.length - 1]) },
-        { k: 'mean',  v: fmtReading(sumV / values.length) },
-        { k: 'n',     v: String(values.length) }
+        { kit: 'min',   v: fmtReading(minV) },
+        { kit: 'max',   v: fmtReading(maxV) },
+        { kit: 'first', v: fmtReading(values[0]) },
+        { kit: 'last',  v: fmtReading(values[values.length - 1]) },
+        { kit: 'mean',  v: fmtReading(sumV / values.length) },
+        { kit: 'n',     v: String(values.length) }
       ]
     });
     var parts = [];
@@ -11338,8 +11395,8 @@ class OkuChart extends HTMLElement {
         self._showCursorTip({
           label: (self._title || 'sparkline') + ' · #' + (t + 1),
           kv: [
-            { k: 'value', v: fmtReading(values[t]) },
-            { k: 'index', v: (t + 1) + ' / ' + values.length }
+            { kit: 'value', v: fmtReading(values[t]) },
+            { kit: 'index', v: (t + 1) + ' / ' + values.length }
           ]
         }, ev.clientX, svgRect.top);
       }
@@ -11395,11 +11452,11 @@ class OkuChart extends HTMLElement {
         var wpay = JSON.stringify({
           label: item.label || (item.empty ? 'empty' : 'segment'),
           kv: [
-            { k: 'cell',    v: (idx + 1) + ' / ' + totalCells },
-            { k: 'percent', v: (Math.round(((idx + 1) / totalCells) * 100)) + '%' }
+            { kit: 'cell',    v: (idx + 1) + ' / ' + totalCells },
+            { kit: 'percent', v: (Math.round(((idx + 1) / totalCells) * 100)) + '%' }
           ]
         });
-        parts.push('<rect x="' + rx + '" y="' + ry + '" width="' + cell + '" height="' + cell + '" rx="3" fill="' + item.color + '" fill-opacity="' + op + '" class="okc-waffle-cell" data-segment-idx="' + item.segIdx + '" tabindex="0" data-hover-payload="' + escapeXml(wpay) + '"><title>' + escapeXml((item.label || 'cell') + ' · cell ' + (idx + 1) + '/' + totalCells) + '</title></rect>');
+        parts.push('<rect x="' + rx + '" y="' + ry + '" width="' + cell + '" height="' + cell + '" rx="3" fill="' + item.color + '" fill-opacity="' + op + '" class="okc-waffle-cell" data-segment-idx="' + item.segIdx + '" tabindex="0" data-hover-payload="' + escapeXml(wpay) + '">' + okuReadingTitle('{0} · cell {1}/{2}', item.label || 'cell', idx + 1, totalCells) + '</rect>');
       }
     }
     // Legend on the right.
@@ -11479,16 +11536,17 @@ class OkuChart extends HTMLElement {
     // Value arc — rich hover surfaces value / target / range.
     var zoneSummary = (x.zones || []).map(function (z) { return (z.label || z.tone) + ': ' + fmtReading(z.from) + '–' + fmtReading(z.to); }).join(', ');
     var gaugeKv = [
-      { k: 'value', v: fmtReading(val) },
-      { k: 'range', v: fmtReading(mn) + ' – ' + fmtReading(mx) }
+      { kit: 'value', v: fmtReading(val) },
+      { kit: 'range', v: fmtReading(mn) + ' – ' + fmtReading(mx) }
     ];
-    if (typeof x.target === 'number') gaugeKv.push({ k: 'target', v: fmtReading(x.target) });
-    if (zoneSummary) gaugeKv.push({ k: 'zones', v: zoneSummary });
+    if (typeof x.target === 'number') gaugeKv.push({ kit: 'target', v: fmtReading(x.target) });
+    if (zoneSummary) gaugeKv.push({ kit: 'zones', v: zoneSummary });
     var gaugePayload = JSON.stringify({
       label: x.label || (this._title || 'Gauge'),
       kv: gaugeKv
     });
-    parts.push('<path d="' + arcPath(angleOf(mn), angleOf(val)) + '" fill="var(--accent)" class="okc-gauge-value" tabindex="0" data-hover-payload="' + escapeXml(gaugePayload) + '"><title>' + escapeXml((x.label ? x.label + ': ' : '') + fmtReading(val) + ' (range ' + fmtReading(mn) + '–' + fmtReading(mx) + ')') + '</title></path>');
+    parts.push('<path d="' + arcPath(angleOf(mn), angleOf(val)) + '" fill="var(--accent)" class="okc-gauge-value" tabindex="0" data-hover-payload="' + escapeXml(gaugePayload) + '">' + (x.label ? okuReadingTitle('{0}: {1} (range {2}–{3})', x.label, fmtReading(val), fmtReading(mn), fmtReading(mx))
+                       : okuReadingTitle('{0} (range {1}–{2})', fmtReading(val), fmtReading(mn), fmtReading(mx))) + '</path>');
     // Target tick.
     if (typeof x.target === 'number') {
       var ta = angleOf(x.target);
@@ -11579,8 +11637,8 @@ class OkuChart extends HTMLElement {
         self._showCursorTip({
           label: 'value ≈ ' + fmtReading(v),
           kv: [
-            { k: 'zone',  v: zoneHit ? (zoneHit.label || zoneHit.tone || 'zone') : '—' },
-            { k: 'range', v: fmtReading(mn) + ' – ' + fmtReading(mx) }
+            { kit: 'zone',  v: zoneHit ? (zoneHit.label || zoneHit.tone || 'zone') : '—' },
+            { kit: 'range', v: fmtReading(mn) + ' – ' + fmtReading(mx) }
           ]
         }, ev.clientX, svg.getBoundingClientRect().top);
       }
@@ -11692,7 +11750,8 @@ class OkuChart extends HTMLElement {
         return p[0].toFixed(1) + ',' + p[1].toFixed(1);
       }).join(' ');
       var kv = axes.map(function (a, ai) {
-        return { k: (a.label || ('axis ' + (ai + 1))), v: fmtReading(+(s.values || [])[ai] || 0) };
+        var av = fmtReading(+(s.values || [])[ai] || 0);
+        return a.label ? { k: a.label, v: av } : { kit: ['axis {0}', ai + 1], v: av };
       });
       var radarPayload = JSON.stringify({
         series: s.label || ('Series ' + (si + 1)),
@@ -11760,14 +11819,14 @@ class OkuChart extends HTMLElement {
       var bpPayload = JSON.stringify({
         label: b.label || ('Box ' + (i + 1)),
         kv: [
-          { k: 'min',    v: fmtReading(+b.min) },
-          { k: 'q1',     v: fmtReading(+b.q1) },
-          { k: 'median', v: fmtReading(+b.median) },
-          { k: 'q3',     v: fmtReading(+b.q3) },
-          { k: 'max',    v: fmtReading(+b.max) }
-        ].concat((b.outliers || []).length ? [{ k: 'outliers', v: (b.outliers || []).map(fmtReading).join(', ') }] : [])
+          { kit: 'min',    v: fmtReading(+b.min) },
+          { kit: 'q1',     v: fmtReading(+b.q1) },
+          { kit: 'median', v: fmtReading(+b.median) },
+          { kit: 'q3',     v: fmtReading(+b.q3) },
+          { kit: 'max',    v: fmtReading(+b.max) }
+        ].concat((b.outliers || []).length ? [{ kit: 'outliers', v: (b.outliers || []).map(fmtReading).join(', ') }] : [])
       });
-      parts.push('<rect x="' + iqr.start + '" y="' + (y - 12) + '" width="' + iqr.size + '" height="24" fill="' + color + '" fill-opacity="0.28" stroke="' + color + '" class="okc-boxplot-iqr" tabindex="0" data-hover-payload="' + escapeXml(bpPayload) + '"><title>' + escapeXml((b.label || 'box') + ': min ' + fmtReading(+b.min) + ', q1 ' + fmtReading(+b.q1) + ', med ' + fmtReading(+b.median) + ', q3 ' + fmtReading(+b.q3) + ', max ' + fmtReading(+b.max)) + '</title></rect>');
+      parts.push('<rect x="' + iqr.start + '" y="' + (y - 12) + '" width="' + iqr.size + '" height="24" fill="' + color + '" fill-opacity="0.28" stroke="' + color + '" class="okc-boxplot-iqr" tabindex="0" data-hover-payload="' + escapeXml(bpPayload) + '">' + okuReadingTitle('{0}: min {1}, q1 {2}, med {3}, q3 {4}, max {5}', b.label || 'box', fmtReading(+b.min), fmtReading(+b.q1), fmtReading(+b.median), fmtReading(+b.q3), fmtReading(+b.max)) + '</rect>');
       // Median line.
       parts.push('<line x1="' + sx(+b.median) + '" y1="' + (y - 12) + '" x2="' + sx(+b.median) + '" y2="' + (y + 12) + '" stroke="' + color + '" stroke-width="2" class="okc-boxplot-median"/>');
       (b.outliers || []).forEach(function (o) {
@@ -11832,15 +11891,15 @@ class OkuChart extends HTMLElement {
       var bpPayload = JSON.stringify({
         label: b.label || ('Box ' + (i + 1)),
         kv: [
-          { k: 'min',    v: fmtReading(+b.min) },
-          { k: 'q1',     v: fmtReading(+b.q1) },
-          { k: 'median', v: fmtReading(+b.median) },
-          { k: 'q3',     v: fmtReading(+b.q3) },
-          { k: 'max',    v: fmtReading(+b.max) }
-        ].concat((b.outliers || []).length ? [{ k: 'outliers', v: (b.outliers || []).map(fmtReading).join(', ') }] : [])
+          { kit: 'min',    v: fmtReading(+b.min) },
+          { kit: 'q1',     v: fmtReading(+b.q1) },
+          { kit: 'median', v: fmtReading(+b.median) },
+          { kit: 'q3',     v: fmtReading(+b.q3) },
+          { kit: 'max',    v: fmtReading(+b.max) }
+        ].concat((b.outliers || []).length ? [{ kit: 'outliers', v: (b.outliers || []).map(fmtReading).join(', ') }] : [])
       });
       var iqr = markSpan(sy(+b.q3), sy(+b.q1), 0);
-      parts.push('<rect x="' + (cx - bw / 2) + '" y="' + iqr.start + '" width="' + bw + '" height="' + iqr.size + '" fill="' + color + '" fill-opacity="0.28" stroke="' + color + '" class="okc-boxplot-iqr" tabindex="0" data-hover-payload="' + escapeXml(bpPayload) + '"><title>' + escapeXml((b.label || 'box') + ': min ' + fmtReading(+b.min) + ', q1 ' + fmtReading(+b.q1) + ', med ' + fmtReading(+b.median) + ', q3 ' + fmtReading(+b.q3) + ', max ' + fmtReading(+b.max)) + '</title></rect>');
+      parts.push('<rect x="' + (cx - bw / 2) + '" y="' + iqr.start + '" width="' + bw + '" height="' + iqr.size + '" fill="' + color + '" fill-opacity="0.28" stroke="' + color + '" class="okc-boxplot-iqr" tabindex="0" data-hover-payload="' + escapeXml(bpPayload) + '">' + okuReadingTitle('{0}: min {1}, q1 {2}, med {3}, q3 {4}, max {5}', b.label || 'box', fmtReading(+b.min), fmtReading(+b.q1), fmtReading(+b.median), fmtReading(+b.q3), fmtReading(+b.max)) + '</rect>');
       // Median line (horizontal).
       parts.push('<line x1="' + (cx - bw / 2) + '" y1="' + sy(+b.median) + '" x2="' + (cx + bw / 2) + '" y2="' + sy(+b.median) + '" stroke="' + color + '" stroke-width="2" class="okc-boxplot-median"/>');
       (b.outliers || []).forEach(function (o) {
@@ -11897,15 +11956,17 @@ class OkuChart extends HTMLElement {
       // Value bar — rich hover surfaces actual / target / max + zones.
       var color = palette[t.color] || palette.accent;
       var bulletKv = [
-        { k: 'value', v: fmtReading(+t.value || 0) },
-        { k: 'max',   v: fmtReading(trackMax) }
+        { kit: 'value', v: fmtReading(+t.value || 0) },
+        { kit: 'max',   v: fmtReading(trackMax) }
       ];
-      if (typeof t.target === 'number') bulletKv.push({ k: 'target', v: fmtReading(t.target) });
+      if (typeof t.target === 'number') bulletKv.push({ kit: 'target', v: fmtReading(t.target) });
       var bulletPayload = JSON.stringify({
         label: t.label || 'metric',
         kv: bulletKv
       });
-      parts.push('<rect x="' + pad.left + '" y="' + (y + 6) + '" width="' + markSize(sx(t.value) - pad.left) + '" height="10" rx="2" fill="' + color + '" class="okc-bullet-value" tabindex="0" data-hover-payload="' + escapeXml(bulletPayload) + '"><title>' + escapeXml((t.label || 'metric') + ': ' + fmtReading(+t.value || 0) + ' / ' + fmtReading(trackMax) + (typeof t.target === 'number' ? ' (target ' + fmtReading(t.target) + ')' : '')) + '</title></rect>');
+      parts.push('<rect x="' + pad.left + '" y="' + (y + 6) + '" width="' + markSize(sx(t.value) - pad.left) + '" height="10" rx="2" fill="' + color + '" class="okc-bullet-value" tabindex="0" data-hover-payload="' + escapeXml(bulletPayload) + '">' + (typeof t.target === 'number'
+        ? okuReadingTitle('{0}: {1} / {2} (target {3})', t.label || 'metric', fmtReading(+t.value || 0), fmtReading(trackMax), fmtReading(t.target))
+        : '<title>' + escapeXml((t.label || 'metric') + ': ' + fmtReading(+t.value || 0) + ' / ' + fmtReading(trackMax)) + '</title>') + '</rect>');
       // Target tick.
       if (typeof t.target === 'number') {
         var tx = sx(t.target);
@@ -11929,10 +11990,11 @@ class OkuChart extends HTMLElement {
         seriesLookup: function (svgX) {
           var pct = Math.max(0, Math.min(1, (svgX - pad.left) / plotW));
           return {
-            label: Math.round(pct * 100) + '% of track',
+            labelKit: ['{0}% of track', Math.round(pct * 100)],
             kv: tracks.map(function (t) {
               var trackMax = +t.max || 100;
-              return { k: t.label || 'metric', v: fmtAt(pct * trackMax, trackMax / plotW) + ' / ' + fmtReading(trackMax) };
+              var tv = fmtAt(pct * trackMax, trackMax / plotW) + ' / ' + fmtReading(trackMax);
+              return t.label ? { k: t.label, v: tv } : { kit: 'metric', v: tv };
             })
           };
         }
@@ -12002,9 +12064,9 @@ class OkuChart extends HTMLElement {
       var slopePayload = JSON.stringify({
         label: it.label || 'item',
         kv: [
-          { k: x.from_label || 'before', v: fmtReading(+it.from || 0) },
-          { k: x.to_label   || 'after',  v: fmtReading(+it.to   || 0) },
-          { k: 'delta',                  v: (delta >= 0 ? '+' : '') + fmtReading(delta) + (pct !== null ? ' (' + (pct >= 0 ? '+' : '') + pct + '%)' : '') }
+          x.from_label ? { k: x.from_label, v: fmtReading(+it.from || 0) } : { kit: 'before', v: fmtReading(+it.from || 0) },
+          x.to_label   ? { k: x.to_label,   v: fmtReading(+it.to   || 0) } : { kit: 'after',  v: fmtReading(+it.to   || 0) },
+          { kit: 'delta',                  v: (delta >= 0 ? '+' : '') + fmtReading(delta) + (pct !== null ? ' (' + (pct >= 0 ? '+' : '') + pct + '%)' : '') }
         ]
       });
       parts.push('<line x1="' + leftX + '" y1="' + fy.toFixed(1) + '" x2="' + rightX + '" y2="' + ty.toFixed(1) + '" stroke="' + color + '" stroke-width="2" class="okc-slope-line" tabindex="0" data-hover-payload="' + escapeXml(slopePayload) + '"><title>' + escapeXml((it.label || 'item') + ': ' + fmtReading(+it.from || 0) + ' → ' + fmtReading(+it.to || 0)) + '</title></line>');
@@ -12066,7 +12128,7 @@ class OkuChart extends HTMLElement {
       var top = sy(+b.count || 0);
       var payload = JSON.stringify({
         label: '[' + fmtReading(+b.lo) + ', ' + fmtReading(+b.hi) + ')',
-        kv: [{ k: 'count', v: fmtReading(+b.count || 0) }]
+        kv: [{ kit: 'count', v: fmtReading(+b.count || 0) }]
       });
       parts.push('<rect x="' + span.start + '" y="' + top + '" width="' + span.size + '" height="' + markSize(pad.top + plotH - top) + '" rx="1" fill="var(--accent)" fill-opacity="0.78" class="okc-histogram-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>[' + escapeXml(fmtReading(+b.lo)) + ', ' + escapeXml(fmtReading(+b.hi)) + '): ' + escapeXml(fmtReading(+b.count || 0)) + '</title></rect>');
       if (i in edgeAt) {
@@ -12131,7 +12193,7 @@ class OkuChart extends HTMLElement {
       var w = markSize(sx(+b.count || 0) - pad.left);
       var payload = JSON.stringify({
         label: '[' + fmtReading(+b.lo) + ', ' + fmtReading(+b.hi) + ')',
-        kv: [{ k: 'count', v: fmtReading(+b.count || 0) }]
+        kv: [{ kit: 'count', v: fmtReading(+b.count || 0) }]
       });
       parts.push('<rect x="' + pad.left + '" y="' + span.start + '" width="' + w + '" height="' + span.size + '" rx="1" fill="var(--accent)" fill-opacity="0.78" class="okc-histogram-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>[' + escapeXml(fmtReading(+b.lo)) + ', ' + escapeXml(fmtReading(+b.hi)) + '): ' + escapeXml(fmtReading(+b.count || 0)) + '</title></rect>');
       // Y tick label (bin lower bound) at every other bin to avoid clutter.
@@ -12225,7 +12287,7 @@ class OkuChart extends HTMLElement {
       var rectFill = hasVal ? tone(+val) : 'var(--text-soft)';
       var calPayload = JSON.stringify({
         label: dayIso,
-        kv: hasVal ? [{ k: 'value', v: fmtReading(+val) }] : [{ k: 'value', v: 'no data' }]
+        kv: hasVal ? [{ kit: 'value', v: fmtReading(+val) }] : [{ kit: 'value', vkit: 'no data' }]
       });
       parts.push('<rect x="' + px + '" y="' + py + '" width="' + cell + '" height="' + cell + '" rx="2" fill="' + rectFill + '" fill-opacity="' + rectAlpha + '" class="okc-calendar-cell" tabindex="0" data-hover-payload="' + escapeXml(calPayload) + '"><title>' + escapeXml(dayIso + (hasVal ? ' · ' + fmtReading(+val) : '')) + '</title></rect>');
       // Record the column where a new month begins.
@@ -12413,11 +12475,11 @@ class OkuChart extends HTMLElement {
       var ridgePayload = JSON.stringify({
         label: d.label || ('distribution ' + (i + 1)),
         kv: [
-          { k: 'n',       v: String(vs.length) },
-          { k: 'min',     v: fmtReading(vs.length ? vs[0] : 0) },
-          { k: 'median',  v: fmtReading(median) },
-          { k: 'mean',    v: fmtReading(mean) },
-          { k: 'max',     v: fmtReading(vs.length ? vs[vs.length - 1] : 0) }
+          { kit: 'n',       v: String(vs.length) },
+          { kit: 'min',     v: fmtReading(vs.length ? vs[0] : 0) },
+          { kit: 'median',  v: fmtReading(median) },
+          { kit: 'mean',    v: fmtReading(mean) },
+          { kit: 'max',     v: fmtReading(vs.length ? vs[vs.length - 1] : 0) }
         ]
       });
       parts.push('<path d="' + pathPts.join(' ') + '" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-ridgeline-curve" tabindex="0" data-hover-payload="' + escapeXml(ridgePayload) + '"><title>' + escapeXml((d.label || 'distribution') + ': n=' + vs.length + ', median=' + fmtReading(median)) + '</title></path>');
@@ -12491,12 +12553,13 @@ class OkuChart extends HTMLElement {
       var binW = span / 30;
       var kv = distributions.map(function (d) {
         var vs = (d.values || []).map(Number).filter(function (n) { return !isNaN(n) && n >= v - binW && n <= v + binW; });
-        return { k: d.label || 'series', v: vs.length ? String(vs.length) : '·' };
+        var cnt = vs.length ? String(vs.length) : '·';
+        return d.label ? { k: d.label, v: cnt } : { kit: 'series', v: cnt };
       });
       self._showCursorTip({
-        label: 'value ≈ ' + fmtAt(v, (hi - lo) / plotW),
+        labelKit: ['value ≈ {0}', fmtAt(v, (hi - lo) / plotW)],
         kv: kv,
-        footer: 'count within ±' + fmtAt(binW, (hi - lo) / plotW)
+        footerKit: ['count within ±{0}', fmtAt(binW, (hi - lo) / plotW)]
       }, ev.clientX, ev.clientY);
     }
     function leave() {
@@ -12675,7 +12738,7 @@ class OkuChart extends HTMLElement {
       var color = palette[s.color] || palette.accent;
       var payload = JSON.stringify({
         label: (l.label || (s.label || s.id) + ' → ' + (t.label || t.id)),
-        kv: [{ k: 'flow', v: fmtReading(v) }]
+        kv: [{ kit: 'flow', v: fmtReading(v) }]
       });
       parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.32" class="okc-sankey-link" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((l.label || (s.label || s.id) + ' → ' + (t.label || t.id)) + ': ' + fmtReading(v)) + '</title></path>');
     });
@@ -12780,10 +12843,10 @@ class OkuChart extends HTMLElement {
       var color = palette[n.color] || palette.accent;
       var deg = adj[n.id].length;
       var r = 6 + Math.min(8, deg);
-      parts.push('<g class="okc-network-node" tabindex="0" data-node-id="' + escapeXml(String(n.id)) + '" data-x="' + n._x.toFixed(1) + '" data-y="' + n._y.toFixed(1) + '" transform="translate(' + n._x.toFixed(1) + ',' + n._y.toFixed(1) + ')" data-hover-payload="' + escapeXml(JSON.stringify({label: n.label || n.id, kv: [{k: 'degree', v: String(deg)}], pinnable: false})) + '">' +
+      parts.push('<g class="okc-network-node" tabindex="0" data-node-id="' + escapeXml(String(n.id)) + '" data-x="' + n._x.toFixed(1) + '" data-y="' + n._y.toFixed(1) + '" transform="translate(' + n._x.toFixed(1) + ',' + n._y.toFixed(1) + ')" data-hover-payload="' + escapeXml(JSON.stringify({label: n.label || n.id, kv: [{kit: 'degree', v: String(deg)}], pinnable: false})) + '">' +
         '<circle cx="0" cy="0" r="' + r + '" fill="' + color + '"/>' +
         '<text x="0" y="' + (-r - 4).toFixed(1) + '" text-anchor="middle" class="okc-network-label">' + escapeXml(n.label || n.id) + '</text>' +
-        '<title>' + escapeXml((n.label || n.id) + ' · degree ' + deg) + '</title>' +
+        okuReadingTitle('{0} · degree {1}', n.label || n.id, deg) +
         '</g>');
     });
     parts.push('</svg>');
@@ -12988,10 +13051,10 @@ class OkuChart extends HTMLElement {
         var smPayload = JSON.stringify({
           label: (vx.label || vx.key) + ' vs ' + (vy.label || vy.key),
           kv: [
-            { k: 'x-axis',      v: vx.label || vx.key },
-            { k: 'y-axis',      v: vy.label || vy.key },
-            { k: 'n',           v: String(xs.length) },
-            { k: 'correlation', v: corr.toFixed(2) }
+            { kit: 'x-axis',      v: vx.label || vx.key },
+            { kit: 'y-axis',      v: vy.label || vy.key },
+            { kit: 'n',           v: String(xs.length) },
+            { kit: 'correlation', v: corr.toFixed(2) }
           ]
         });
         parts.push('<rect x="' + cx + '" y="' + cy + '" width="' + cell + '" height="' + cell + '" class="okc-sm-cell" tabindex="0" data-hover-payload="' + escapeXml(smPayload) + '"><title>' + escapeXml((vx.label || vx.key) + ' vs ' + (vy.label || vy.key) + ' · r=' + corr.toFixed(2) + ' · n=' + xs.length) + '</title></rect>');
@@ -13178,7 +13241,7 @@ class OkuChart extends HTMLElement {
       var color = palette[sg.color] || palette.accent;
       var payload = JSON.stringify({
         label: (sg.label || sg.id) + ' → ' + (tg.label || tg.id),
-        kv: [{ k: 'flow', v: fmtReading(r.value) }]
+        kv: [{ kit: 'flow', v: fmtReading(r.value) }]
       });
       parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.28" class="okc-chord-ribbon" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((sg.label || sg.id) + ' → ' + (tg.label || tg.id) + ': ' + fmtReading(r.value)) + '</title></path>');
     });
@@ -13297,7 +13360,7 @@ class OkuChart extends HTMLElement {
         var f = fillFor(+r.value);
         var payload = JSON.stringify({
           label: r.label || id,
-          kv: [{ k: 'value', v: fmtReading(+r.value) }, { k: 'region', v: id }]
+          kv: [{ kit: 'value', v: fmtReading(+r.value) }, { kit: 'region', v: id }]
         });
         attrs = ' fill="' + f.color + '" fill-opacity="' + f.opacity.toFixed(2) + '" data-hover-payload="' + escapeXml(payload) + '"';
         parts.push('<g class="okc-geo-cell okc-geo-cell-on" tabindex="0">');
@@ -13369,7 +13432,7 @@ class OkuChart extends HTMLElement {
       parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-dot-plot-label">' + escapeXml(labelFit.fit(r.label || '')) + '<title>' + escapeXml(r.label || '') + '</title></text>');
       // Connector from axis-left to dot (light) so the row reads as a single beat.
       parts.push('<line x1="' + pad.left + '" y1="' + y + '" x2="' + xOf(+r.value || 0).toFixed(1) + '" y2="' + y + '" class="okc-dot-plot-track"/>');
-      var payload = JSON.stringify({ label: r.label || '', kv: [{ k: 'value', v: fmtReading(+r.value || 0) }] });
+      var payload = JSON.stringify({ label: r.label || '', kv: [{ kit: 'value', v: fmtReading(+r.value || 0) }] });
       parts.push('<circle cx="' + xOf(+r.value || 0).toFixed(1) + '" cy="' + y + '" r="6" fill="' + color + '" class="okc-dot-plot-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((r.label || '') + ' · ' + fmtReading(+r.value || 0)) + '</title></circle>');
     });
     parts.push('</svg>');
@@ -13476,8 +13539,8 @@ class OkuChart extends HTMLElement {
           return {
             label: fmtAt(v, (vMax - vMin) / plotW),
             kv: [
-              { k: 'density', v: Math.round((nearest.d / maxDensity) * 100) + '% of peak' },
-              { k: 'at or below', v: Math.round((lo / values.length) * 100) + '%' }
+              { kit: 'density', vkit: ['{0}% of peak', Math.round((nearest.d / maxDensity) * 100)] },
+              { kit: 'at or below', v: Math.round((lo / values.length) * 100) + '%' }
             ]
           };
         }
@@ -13532,10 +13595,10 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: e.date || '',
         kv: [
-          { k: 'O', v: fmtReading(+e.open) },
-          { k: 'H', v: fmtReading(+e.high) },
-          { k: 'L', v: fmtReading(+e.low) },
-          { k: 'C', v: fmtReading(+e.close) }
+          { kit: 'O', v: fmtReading(+e.open) },
+          { kit: 'H', v: fmtReading(+e.high) },
+          { kit: 'L', v: fmtReading(+e.low) },
+          { kit: 'C', v: fmtReading(+e.close) }
         ]
       });
       // Wick.
@@ -13588,10 +13651,10 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: e.date || '',
         kv: [
-          { k: 'O', v: fmtReading(+e.open) },
-          { k: 'H', v: fmtReading(+e.high) },
-          { k: 'L', v: fmtReading(+e.low) },
-          { k: 'C', v: fmtReading(+e.close) }
+          { kit: 'O', v: fmtReading(+e.open) },
+          { kit: 'H', v: fmtReading(+e.high) },
+          { kit: 'L', v: fmtReading(+e.low) },
+          { kit: 'C', v: fmtReading(+e.close) }
         ]
       });
       // Wick (horizontal).
@@ -13703,11 +13766,11 @@ class OkuChart extends HTMLElement {
         var payload = JSON.stringify({
           label: label,
           kv: [
-            { k: 'value', v: fmtReading(node._value) },
-            { k: 'share', v: sharePct + '%' },
-            { k: 'depth', v: String(d) }
+            { kit: 'value', v: fmtReading(node._value) },
+            { kit: 'share', v: sharePct + '%' },
+            { kit: 'depth', v: String(d) }
           ],
-          footer: 'of ' + fmtReading(totalValue)
+          footerKit: ['of {0}', fmtReading(totalValue)]
         });
         var rIn = rMin + (d - 1) * ringW;
         var rOut = rIn + ringW;
@@ -13793,8 +13856,8 @@ class OkuChart extends HTMLElement {
         var payload = JSON.stringify({
           label: (ser.label || '') + ' · ' + cat,
           kv: [
-            { k: 'value', v: fmtReading(v) },
-            { k: '% of col', v: Math.round((v / colTotal) * 100) + '%' }
+            { kit: 'value', v: fmtReading(v) },
+            { kit: '% of col', v: Math.round((v / colTotal) * 100) + '%' }
           ]
         });
         bySeries[si].push('<rect x="' + xCursor.toFixed(1) + '" y="' + yCursor.toFixed(1) + '" width="' + colW.toFixed(1) + '" height="' + segH.toFixed(1) + '" fill="' + color + '" stroke="var(--bg)" stroke-width="1" class="okc-marimekko-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((ser.label || '') + ' · ' + cat + ' · ' + fmtReading(v)) + '</title></rect>');
@@ -13872,7 +13935,7 @@ class OkuChart extends HTMLElement {
         d += ' L ' + b.bottom[j].x.toFixed(1) + ' ' + b.bottom[j].y.toFixed(1);
       }
       d += ' Z';
-      var payload = JSON.stringify({ label: series[si].label || '', kv: [{ k: 'series', v: series[si].label || '' }] });
+      var payload = JSON.stringify({ label: series[si].label || '', kv: [{ kit: 'series', v: series[si].label || '' }] });
       // Wrapped, so the legend chip above has something to mute. The
       // shared wiring toggles `.okc-series[data-series-idx]`; a band
       // that is not inside one leaves a chip that takes focus, reads
@@ -13992,7 +14055,7 @@ class OkuChart extends HTMLElement {
       // numbers. `tabindex` because the same payload is the keyboard's
       // only way in — `rich()` binds focus and blur beside the pointer.
       var vRead = okuDistributionPayload(dist.label || '', values, q1, median, q3);
-      parts.push('<path d="' + topPath + bottomPath + ' Z" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(vRead.json) + '"><title>' + escapeXml(vRead.title) + '</title></path>');
+      parts.push('<path d="' + topPath + bottomPath + ' Z" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(vRead.json) + '">' + vRead.titleHtml + '</path>');
       // IQR box.
       var vIqr = markSpan(xOf(q1), xOf(q3), 0);
       parts.push('<rect x="' + vIqr.start.toFixed(1) + '" y="' + (rowMid - 5).toFixed(1) + '" width="' + vIqr.size.toFixed(1) + '" height="10" fill="' + color + '" fill-opacity="0.7" stroke="none"/>');
@@ -14092,7 +14155,7 @@ class OkuChart extends HTMLElement {
       // of this method — so before this it answered the pointer with
       // nothing whatsoever.
       var vRead = okuDistributionPayload(dist.label || '', values, q1, median, q3);
-      parts.push('<path d="' + leftPath + rightPath + ' Z" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(vRead.json) + '"><title>' + escapeXml(vRead.title) + '</title></path>');
+      parts.push('<path d="' + leftPath + rightPath + ' Z" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(vRead.json) + '">' + vRead.titleHtml + '</path>');
       // IQR box (vertical).
       var vIqr = markSpan(yOf(q3), yOf(q1), 0);
       parts.push('<rect x="' + (colMid - 5).toFixed(1) + '" y="' + vIqr.start.toFixed(1) + '" width="10" height="' + vIqr.size.toFixed(1) + '" fill="' + color + '" fill-opacity="0.7" stroke="none"/>');
@@ -14162,7 +14225,7 @@ class OkuChart extends HTMLElement {
     parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Beeswarm') + '" class="okc-svg okc-beeswarm">');
     if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
     placed.forEach(function (p) {
-      var payload = JSON.stringify({ label: '', kv: [{ k: 'value', v: fmtReading(p.v) }] });
+      var payload = JSON.stringify({ label: '', kv: [{ kit: 'value', v: fmtReading(p.v) }] });
       parts.push('<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + dotR + '" fill="' + color + '" fill-opacity="0.78" class="okc-beeswarm-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(fmtReading(p.v)) + '</title></circle>');
     });
     // Bottom axis ticks at min / mid / max.
@@ -14256,8 +14319,8 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: e.label,
         kv: [
-          { k: 'change',     v: (e.value >= 0 ? '+' : '') + fmtReading(e.value) },
-          { k: 'cumulative', v: fmtReading(e.running) }
+          { kit: 'change',     v: (e.value >= 0 ? '+' : '') + fmtReading(e.value) },
+          { kit: 'cumulative', v: fmtReading(e.running) }
         ]
       });
       parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + color + '" class="okc-waterfall-bar ' + kindClass + '" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(e.label + ' · ' + (e.value >= 0 ? '+' : '') + fmtReading(e.value) + ' → ' + fmtReading(e.running)) + '</title></rect>');
@@ -14299,7 +14362,7 @@ class OkuChart extends HTMLElement {
       var cx = xOf(+r.value || 0);
       parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-lollipop-label">' + escapeXml(labelFit.fit(r.label || '')) + '<title>' + escapeXml(r.label || '') + '</title></text>');
       parts.push('<line x1="' + x0.toFixed(1) + '" y1="' + y + '" x2="' + cx.toFixed(1) + '" y2="' + y + '" stroke="' + color + '" stroke-width="2" class="okc-lollipop-stem"/>');
-      var payload = JSON.stringify({ label: r.label || '', kv: [{ k: 'value', v: fmtReading(+r.value || 0) }] });
+      var payload = JSON.stringify({ label: r.label || '', kv: [{ kit: 'value', v: fmtReading(+r.value || 0) }] });
       parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + y + '" r="6" fill="' + color + '" class="okc-lollipop-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((r.label || '') + ' · ' + fmtReading(+r.value || 0)) + '</title></circle>');
     });
     // Bottom ticks.
@@ -14345,8 +14408,8 @@ class OkuChart extends HTMLElement {
       var connectorColor = change >= 0 ? 'var(--success)' : 'var(--danger)';
       parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-dumbbell-label">' + escapeXml(labelFit.fit(r.label || '')) + '<title>' + escapeXml(r.label || '') + '</title></text>');
       parts.push('<line x1="' + fromX.toFixed(1) + '" y1="' + y + '" x2="' + toX.toFixed(1) + '" y2="' + y + '" stroke="' + connectorColor + '" stroke-width="3" stroke-opacity="0.4" class="okc-dumbbell-connector"/>');
-      var fromPayload = JSON.stringify({ label: r.label + ' · ' + (x.from_label || 'from'), kv: [{ k: 'value', v: fmtReading(+r.from || 0) }] });
-      var toPayload   = JSON.stringify({ label: r.label + ' · ' + (x.to_label || 'to'), kv: [{ k: 'value', v: fmtReading(+r.to || 0) }, { k: 'Δ', v: (change >= 0 ? '+' : '') + fmtReading(change) }] });
+      var fromPayload = JSON.stringify({ label: r.label + ' · ' + (x.from_label || 'from'), kv: [{ kit: 'value', v: fmtReading(+r.from || 0) }] });
+      var toPayload   = JSON.stringify({ label: r.label + ' · ' + (x.to_label || 'to'), kv: [{ kit: 'value', v: fmtReading(+r.to || 0) }, { kit: 'Δ', v: (change >= 0 ? '+' : '') + fmtReading(change) }] });
       parts.push('<circle cx="' + fromX.toFixed(1) + '" cy="' + y + '" r="5" fill="' + fromColor + '" class="okc-dumbbell-dot okc-dumbbell-from" tabindex="0" data-hover-payload="' + escapeXml(fromPayload) + '"><title>' + escapeXml((x.from_label || 'from') + ': ' + fmtReading(+r.from || 0)) + '</title></circle>');
       parts.push('<circle cx="' + toX.toFixed(1)   + '" cy="' + y + '" r="6" fill="' + toColor   + '" class="okc-dumbbell-dot okc-dumbbell-to"   tabindex="0" data-hover-payload="' + escapeXml(toPayload)   + '"><title>' + escapeXml((x.to_label   || 'to')   + ': ' + fmtReading(+r.to   || 0)) + '</title></circle>');
     });
@@ -14417,10 +14480,10 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: s.label || '',
         kv: [
-          { k: 'value', v: fmtReading(v) },
-          { k: 'share', v: sharePct + '%' }
+          { kit: 'value', v: fmtReading(v) },
+          { kit: 'share', v: sharePct + '%' }
         ],
-        footer: 'of ' + fmtReading(totalValue)
+        footerKit: ['of {0}', fmtReading(totalValue)]
       });
       parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.72" stroke="var(--bg)" stroke-width="1" class="okc-polar-area-sector" tabindex="0" data-slice-idx="' + i + '" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + fmtReading(v) + ' (' + sharePct + '%)') + '</title></path>');
       // Label on outer perimeter.
@@ -14475,9 +14538,9 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: task.label || '',
         kv: [
-          { k: 'start',    v: x.tick_format === 'date' ? new Date(+task.start).toISOString().slice(0,10) : fmtReading(+task.start || 0) },
-          { k: 'end',      v: x.tick_format === 'date' ? new Date(+task.end).toISOString().slice(0,10)   : fmtReading(+task.end   || 0) },
-          { k: 'duration', v: fmtReading((+task.end || 0) - (+task.start || 0)) }
+          { kit: 'start',    v: x.tick_format === 'date' ? new Date(+task.start).toISOString().slice(0,10) : fmtReading(+task.start || 0) },
+          { kit: 'end',      v: x.tick_format === 'date' ? new Date(+task.end).toISOString().slice(0,10)   : fmtReading(+task.end   || 0) },
+          { kit: 'duration', v: fmtReading((+task.end || 0) - (+task.start || 0)) }
         ]
       });
       parts.push('<rect x="' + bx.toFixed(1) + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="18" rx="3" fill="' + color + '" class="okc-gantt-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((task.label || '') + ' · ' + fmtReading(+task.start || 0) + ' → ' + fmtReading(+task.end || 0)) + '</title></rect>');
@@ -14533,8 +14596,8 @@ class OkuChart extends HTMLElement {
       categories.forEach(function (_, ci) {
         var rank = ranks[ci][si];
         var payload = JSON.stringify({ label: (s.label || '') + ' · ' + categories[ci], kv: [
-          { k: 'rank', v: '#' + rank },
-          { k: 'value', v: fmtReading(+(s.values && s.values[ci]) || 0) }
+          { kit: 'rank', v: '#' + rank },
+          { kit: 'value', v: fmtReading(+(s.values && s.values[ci]) || 0) }
         ]});
         parts.push('<circle cx="' + xOf(ci).toFixed(1) + '" cy="' + yOf(rank).toFixed(1) + '" r="5" fill="' + color + '" class="okc-bump-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + categories[ci] + ' · #' + rank) + '</title></circle>');
       });
@@ -14564,10 +14627,8 @@ class OkuChart extends HTMLElement {
             if (d < bestDelta) { bestDelta = d; nearestIdx = i; }
           }
           var rows = series.map(function (s, si) {
-            return {
-              k: s.label || ('series ' + (si + 1)),
-              v: '#' + ranks[nearestIdx][si] + ' (' + fmtReading(+(s.values && s.values[nearestIdx]) || 0) + ')'
-            };
+            var rv = '#' + ranks[nearestIdx][si] + ' (' + fmtReading(+(s.values && s.values[nearestIdx]) || 0) + ')';
+            return s.label ? { k: s.label, v: rv } : { kit: ['series {0}', si + 1], v: rv };
           });
           return { label: categories[nearestIdx], kv: rows };
         }
@@ -14625,8 +14686,8 @@ class OkuChart extends HTMLElement {
       var rv = Math.abs(rightVals[i] || 0);
       var lw = (lv / maxAbs) * sideW;
       var rw = (rv / maxAbs) * sideW;
-      var leftPayload = JSON.stringify({ label: (left.label || 'Left') + ' · ' + cat, kv: [{ k: 'value', v: fmtReading(lv) }] });
-      var rightPayload = JSON.stringify({ label: (right.label || 'Right') + ' · ' + cat, kv: [{ k: 'value', v: fmtReading(rv) }] });
+      var leftPayload = JSON.stringify({ label: (left.label || 'Left') + ' · ' + cat, kv: [{ kit: 'value', v: fmtReading(lv) }] });
+      var rightPayload = JSON.stringify({ label: (right.label || 'Right') + ' · ' + cat, kv: [{ kit: 'value', v: fmtReading(rv) }] });
       // Left bar — extends leftward from leftStart.
       parts.push('<rect x="' + (leftStart - lw) + '" y="' + (rowY - barH / 2) + '" width="' + lw + '" height="' + barH + '" rx="2" fill="' + leftColor + '" fill-opacity="0.78" class="okc-pop-bar" tabindex="0" data-hover-payload="' + escapeXml(leftPayload) + '"><title>' + escapeXml((left.label || 'left') + ' · ' + cat + ' · ' + fmtReading(lv)) + '</title></rect>');
       // Right bar — extends rightward from rightStart.
@@ -14712,7 +14773,7 @@ class OkuChart extends HTMLElement {
         var isLast = i === pts.length - 1;
         var payload = JSON.stringify({
           label: (s.label || ('series ' + (si + 1))) + (p.label ? ' · ' + p.label : ''),
-          kv: [{ k: 'x', v: fmtReading(+p.x) }, { k: 'y', v: fmtReading(+p.y) }, { k: 'step', v: String(i + 1) + '/' + pts.length }]
+          kv: [{ kit: 'x', v: fmtReading(+p.x) }, { kit: 'y', v: fmtReading(+p.y) }, { kit: 'step', v: String(i + 1) + '/' + pts.length }]
         });
         if (isFirst) {
           parts.push('<circle cx="' + px + '" cy="' + py + '" r="5" fill="var(--bg)" stroke="' + color + '" stroke-width="2" class="okc-conn-dot okc-conn-start" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>start: (' + fmtReading(+p.x) + ', ' + fmtReading(+p.y) + ')</title></circle>');
@@ -14823,7 +14884,7 @@ class OkuChart extends HTMLElement {
         var rectX = xOf(i) - w / 2;
         var payload = JSON.stringify({
           label: (s.label || '') + ' · ' + categories[i],
-          kv: [{ k: 'value', v: fmtReading(v) }]
+          kv: [{ kit: 'value', v: fmtReading(v) }]
         });
         parts.push('<rect x="' + rectX + '" y="' + laneTop + '" width="' + w + '" height="' + markSize(laneH - 2) + '" fill="transparent" class="okc-horizon-hit" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + categories[i] + ' · ' + fmtReading(v)) + '</title></rect>');
       });
@@ -14941,7 +15002,7 @@ class OkuChart extends HTMLElement {
       var h = hexAt(col, row);
       var count = bins[key];
       var alpha = (0.25 + (count / maxCount) * 0.7).toFixed(2);
-      var payload = JSON.stringify({ label: 'cell', kv: [{ k: 'count', v: String(count) }] });
+      var payload = JSON.stringify({ label: 'cell', kv: [{ kit: 'count', v: String(count) }] });
       parts.push('<path d="' + hexPath(h.hx, h.hy) + '" fill="var(--accent)" fill-opacity="' + alpha + '" stroke="var(--bg)" stroke-width="0.6" class="okc-hex-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>count: ' + count + '</title></path>');
     });
     parts.push('</svg>');
@@ -14999,7 +15060,7 @@ class OkuChart extends HTMLElement {
       var d = 'M ' + x1.toFixed(1) + ' ' + baselineY + ' A ' + rx.toFixed(1) + ' ' + rx.toFixed(1) + ' 0 0 1 ' + x2.toFixed(1) + ' ' + baselineY;
       var label = (srcNode.label || l.source) + ' → ' + ((nodes[ti] && nodes[ti].label) || l.target);
       var v = +l.value || 0;
-      var payload = JSON.stringify({ label: label, kv: v ? [{ k: 'value', v: fmtReading(v) }] : [] });
+      var payload = JSON.stringify({ label: label, kv: v ? [{ kit: 'value', v: fmtReading(v) }] : [] });
       parts.push('<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + strokeOf(v) + '" stroke-opacity="0.62" class="okc-arc-link" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(label + (v ? ' · ' + fmtReading(v) : '')) + '</title></path>');
     });
     // Node markers + labels (rotated 35° so long labels do not collide).
@@ -15085,14 +15146,16 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: label,
         kv: [
-          { k: 'low', v: fmtReading(rl) },
-          { k: 'high', v: fmtReading(rh) }
-        ].concat(midDisplay ? [{ k: 'mid', v: midDisplay }] : [])
+          { kit: 'low', v: fmtReading(rl) },
+          { kit: 'high', v: fmtReading(rh) }
+        ].concat(midDisplay ? [{ kit: 'mid', v: midDisplay }] : [])
       });
       // Row label on the left.
       parts.push('<text x="' + (pad.left - 8) + '" y="' + (rowY + 4) + '" text-anchor="end" class="okc-range-row-label">' + escapeXml(labelFit.fit(label)) + '<title>' + escapeXml(label) + '</title></text>');
       // Range band — filled rect.
-      parts.push('<rect x="' + band.start.toFixed(1) + '" y="' + (rowY - bandH / 2) + '" width="' + band.size.toFixed(1) + '" height="' + bandH + '" rx="3" fill="' + color + '" fill-opacity="0.45" stroke="' + color + '" stroke-opacity="0.85" class="okc-range-band" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(label + ' · [' + fmtReading(rl) + ', ' + fmtReading(rh) + ']' + (midDisplay ? ' · mid ' + midDisplay : '')) + '</title></rect>');
+      parts.push('<rect x="' + band.start.toFixed(1) + '" y="' + (rowY - bandH / 2) + '" width="' + band.size.toFixed(1) + '" height="' + bandH + '" rx="3" fill="' + color + '" fill-opacity="0.45" stroke="' + color + '" stroke-opacity="0.85" class="okc-range-band" tabindex="0" data-hover-payload="' + escapeXml(payload) + '">' + (midDisplay
+        ? okuReadingTitle('{0} · [{1}, {2}] · mid {3}', label, fmtReading(rl), fmtReading(rh), midDisplay)
+        : '<title>' + escapeXml(label + ' · [' + fmtReading(rl) + ', ' + fmtReading(rh) + ']') + '</title>') + '</rect>');
       // Optional midpoint tick.
       if (r.mid != null && !isNaN(+r.mid)) {
         var mx = sx(+r.mid);
@@ -15170,11 +15233,11 @@ class OkuChart extends HTMLElement {
       var payload = JSON.stringify({
         label: r.label || ('row ' + (i + 1)),
         kv: [
-          { k: 'value', v: fmtReading(v) },
-          { k: 'cumulative', v: Math.round(cumPct[i] * 100) + '%' }
+          { kit: 'value', v: fmtReading(v) },
+          { kit: 'cumulative', v: Math.round(cumPct[i] * 100) + '%' }
         ]
       });
-      parts.push('<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + color + '" fill-opacity="0.78" class="okc-pareto-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((r.label || '') + ' · ' + fmtReading(v) + ' · cum ' + Math.round(cumPct[i] * 100) + '%') + '</title></rect>');
+      parts.push('<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + color + '" fill-opacity="0.78" class="okc-pareto-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '">' + okuReadingTitle('{0} · {1} · cum {2}%', r.label || '', fmtReading(v), Math.round(cumPct[i] * 100)) + '</rect>');
       // Category label below the bar (rotated -30° if many rows).
       var labelX = bx + barW / 2;
       var labelY = pad.top + plotH + 14;
@@ -15193,7 +15256,7 @@ class OkuChart extends HTMLElement {
     lineCoords.forEach(function (p, i) {
       var payload = JSON.stringify({
         label: rows[i].label || '',
-        kv: [{ k: 'cumulative', v: Math.round(cumPct[i] * 100) + '%' }]
+        kv: [{ kit: 'cumulative', v: Math.round(cumPct[i] * 100) + '%' }]
       });
       parts.push('<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3" fill="var(--bg)" stroke="var(--danger)" stroke-width="2" class="okc-pareto-line-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>cum ' + Math.round(cumPct[i] * 100) + '%</title></circle>');
     });
@@ -15873,15 +15936,7 @@ class OkuChart extends HTMLElement {
       cursorReading = payload;
       var tip = ensureTip();
       var html = '';
-      if (payload.label) html += '<div class="okc-tt-label">' + escapeXml(payload.label) + '</div>';
-      if (payload.kv && payload.kv.length) {
-        html += '<dl class="okc-tt-kv">';
-        payload.kv.forEach(function (row) {
-          html += '<dt>' + escapeXml(row.k) + '</dt><dd>' + escapeXml(row.v) + '</dd>';
-        });
-        html += '</dl>';
-      }
-      if (payload.footer) html += '<div class="okc-tt-coords">' + escapeXml(payload.footer) + '</div>';
+      html += okuReadingBody(payload);
       html += '<span class="okc-tt-pin-hint">' + escapeXml(okuT('click to pin')) + '</span>';
       rebuildTipBody(tip, html);
       tip.setAttribute('aria-hidden', 'false');
@@ -15905,16 +15960,7 @@ class OkuChart extends HTMLElement {
       if (pinnedFree) return;
       var tip = ensureTip();
       var html = '';
-      if (payload.series) html += '<div class="okc-tt-series">' + escapeXml(payload.series) + '</div>';
-      if (payload.label)  html += '<div class="okc-tt-label">'  + escapeXml(payload.label)  + '</div>';
-      if (payload.kv && payload.kv.length) {
-        html += '<dl class="okc-tt-kv">';
-        payload.kv.forEach(function (row) {
-          html += '<dt>' + escapeXml(row.k) + '</dt><dd>' + escapeXml(row.v) + '</dd>';
-        });
-        html += '</dl>';
-      }
-      if (payload.footer) html += '<div class="okc-tt-coords">' + escapeXml(payload.footer) + '</div>';
+      html += okuReadingBody(payload);
       // A mark whose gesture is already spoken for makes no pin offer.
       // A network node is DRAGGED, and the drag takes the pointer with
       // it: `_wireNetworkDrag` calls `svg.setPointerCapture` on
@@ -16065,10 +16111,10 @@ class OkuChart extends HTMLElement {
       return {
         label: label,
         kv: [
-          { k: 'value', v: fmtReading(value) },
-          { k: 'share', v: Math.round(share * 100) + '%' }
+          { kit: 'value', v: fmtReading(value) },
+          { kit: 'share', v: Math.round(share * 100) + '%' }
         ],
-        footer: 'of ' + fmtReading(total)
+        footerKit: ['of {0}', fmtReading(total)]
       };
     });
     // Treemap cells — already tagged from renderer.
@@ -16079,8 +16125,8 @@ class OkuChart extends HTMLElement {
       return {
         label: label,
         kv: [
-          { k: 'value', v: fmtReading(value) },
-          { k: 'share', v: Math.round(share * 100) + '%' }
+          { kit: 'value', v: fmtReading(value) },
+          { kit: 'share', v: Math.round(share * 100) + '%' }
         ]
       };
     });
@@ -16091,10 +16137,10 @@ class OkuChart extends HTMLElement {
       var share = +el.getAttribute('data-stage-share') || 0;
       var dropPct = el.getAttribute('data-stage-drop');
       var kv = [
-        { k: 'value', v: fmtReading(value) },
-        { k: 'share', v: Math.round(share * 100) + '%' }
+        { kit: 'value', v: fmtReading(value) },
+        { kit: 'share', v: Math.round(share * 100) + '%' }
       ];
-      if (dropPct !== null) kv.push({ k: 'drop-off', v: dropPct + '%' });
+      if (dropPct !== null) kv.push({ kit: 'drop-off', v: dropPct + '%' });
       return { label: label, kv: kv };
     });
     // Histogram bins, heatmap cells, waffle units — generic
@@ -16308,7 +16354,7 @@ function __okuEnhanceBarCharts(root) {
               try {
                 var p = JSON.parse(f.getAttribute('data-hover-payload') || '{}');
                 var v = '';
-                (p.kv || []).forEach(function (kv) { if (kv.k === 'value') v = String(kv.v); });
+                (p.kv || []).forEach(function (kv) { if (kv.kit === 'value') v = String(kv.v); });
                 vals.push(v);
               } catch (e) { vals.push(''); }
             });
@@ -16441,8 +16487,8 @@ function __okuEnhanceBarCharts(root) {
       if (!p) return '';
       var value = '', share = '';
       (p.kv || []).forEach(function (kv) {
-        if (kv.k === 'value') value = kv.v;
-        else if (kv.k === 'share') share = kv.v;
+        if (kv.kit === 'value') value = kv.v;
+        else if (kv.kit === 'share') share = kv.v;
       });
       var name = p.series ? ((p.label ? p.label + ' · ' : '') + p.series) : (p.label || '');
       var sw = showSwatch ? swatchOf(fill) : '';
@@ -16473,7 +16519,7 @@ function __okuEnhanceBarCharts(root) {
       // stacked one it names the row, so it is only printed when every
       // crossing entry agrees — otherwise it would state one row's total
       // over a list spanning several.
-      var feet = fills.map(function (f) { var p = payloadOf(f); return (p && p.footer) || ''; });
+      var feet = fills.map(function (f) { var p = payloadOf(f); return p ? okuReadingText(p.footerKit, p.footer) : ''; });
       if (feet[0] && feet.every(function (s) { return s === feet[0]; })) {
         html += '<div class="okc-tt-coords">' + escapeXml(feet[0]) + '</div>';
       }
@@ -17275,15 +17321,15 @@ function okuDistributionPayload(label, sorted, q1, median, q3) {
     json: JSON.stringify({
       label: label,
       kv: [
-        { k: 'n',      v: String(sorted.length) },
-        { k: 'min',    v: fmtReading(sorted[0]) },
-        { k: 'q1',     v: fmtReading(q1) },
-        { k: 'median', v: fmtReading(median) },
-        { k: 'q3',     v: fmtReading(q3) },
-        { k: 'max',    v: fmtReading(sorted[sorted.length - 1]) }
+        { kit: 'n',      v: String(sorted.length) },
+        { kit: 'min',    v: fmtReading(sorted[0]) },
+        { kit: 'q1',     v: fmtReading(q1) },
+        { kit: 'median', v: fmtReading(median) },
+        { kit: 'q3',     v: fmtReading(q3) },
+        { kit: 'max',    v: fmtReading(sorted[sorted.length - 1]) }
       ]
     }),
-    title: label + ' · median ' + fmtReading(median) + ' · IQR ' + fmtReading(q1) + '–' + fmtReading(q3)
+    titleHtml: okuReadingTitle('{0} · median {1} · IQR {2}–{3}', label, fmtReading(median), fmtReading(q1), fmtReading(q3))
   };
 }
 

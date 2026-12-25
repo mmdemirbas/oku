@@ -78,12 +78,12 @@ def test_a_grouped_row_shows_its_values_not_their_sum(rows) -> None:
 def test_a_grouped_bar_reads_no_share_of_a_sum(rows) -> None:
     for row in rows["grouped"]:
         for p in row["payloads"]:
-            assert [kv["k"] for kv in p["kv"]] == ["value"], p
+            assert [kv["kit"] for kv in p["kv"]] == ["value"], p
             assert not p.get("footer"), p
 
 
 def test_a_stacked_row_still_reads_its_total_and_shares(rows) -> None:
     """The control: stacking IS a whole, so the sum and the shares stay."""
     assert [r["value"] for r in rows["stacked"]] == ["18", "36"]
-    kinds = {kv["k"] for r in rows["stacked"] for p in r["payloads"] for kv in p["kv"]}
+    kinds = {kv["kit"] for r in rows["stacked"] for p in r["payloads"] for kv in p["kv"]}
     assert "share" in kinds

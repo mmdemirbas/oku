@@ -78,6 +78,12 @@ UNTRANSLATED = {
     "TL;DR": "an established abbreviation, used as-is in Turkish technical writing",
     "Markdown": "the name of the format, written the same way in Turkish",
     "Esc": "the key cap, which is printed on the keyboard in English",
+    # A chart reading's statistical symbols, written the same way in a
+    # Turkish statistics text: the sample size, the two axes, a change.
+    "reading:n": "the sample-size symbol, as in any Turkish statistics text",
+    "reading:x": "the name of the horizontal axis",
+    "reading:y": "the name of the vertical axis",
+    "reading:Δ": "the symbol for a change, read the same in every language",
 }
 
 
@@ -194,6 +200,27 @@ def _file_kinds(source: str) -> set[str]:
     return {"file:" + w for w in re.findall(r":\s*'([^']+)'", block.group(1))}
 
 
+# A reading payload names the kit's own words in four fields — `kit` (a
+# row's key), `vkit` (a row's value), `labelKit` and `footerKit` — each
+# a word or `[template, arg…]`; a mark's `<title>` goes through
+# `okuReadingTitle('template', …)`, anything else through `readingWord`.
+_READING_SPEC = re.compile(r"\b(?:kit|vkit|labelKit|footerKit):\s*\[?\s*'([^']+)'")
+_READING_CALL = re.compile(r"(?:readingWord\(\s*\[?|okuReadingTitle\()\s*'([^']+)'")
+
+
+def _reading_words(source: str) -> set[str]:
+    """A chart reading's own words, under the keys the kit looks them up by.
+
+    `value`, `share`, `start`, `median` are words an author writes — as a
+    column key, a series name, a table cell — so they take `reading:`, and
+    the split is structural: a payload row's `k` is the author's field
+    name and is shown verbatim, its `kit` is the kit's word and is looked
+    up. Derived from those fields, so a statistic added to a chart's
+    reading fails here the day it is written.
+    """
+    return {"reading:" + w for w in _READING_SPEC.findall(source) + _READING_CALL.findall(source)}
+
+
 @pytest.fixture(scope="module")
 def kit_source(repo_root: Path) -> str:
     return "\n".join(
@@ -213,7 +240,7 @@ def kit_strings(kit_source: str) -> set[str]:
             if text in NOT_STRINGS:
                 continue
             found.add(text)
-    return found | _rail_kinds(source) | _file_kinds(source) | _menu_words(source)
+    return found | _rail_kinds(source) | _file_kinds(source) | _menu_words(source) | _reading_words(source)
 
 
 @pytest.fixture(scope="module")
@@ -260,7 +287,12 @@ def test_no_namespaced_word_is_a_key_in_its_own_right(kit_source, tables):
     all of them. The presentation menu's `Theme` / `Language` / `Light` /
     `Dark` are the same class of word and take the same prefix. Held on the runtime side by
     `browser/test_i18n_runtime.py::test_a_rail_word_in_author_content_survives_the_pass`."""
-    namespaced = _rail_kinds(kit_source) | _file_kinds(kit_source) | _menu_words(kit_source)
+    namespaced = (
+        _rail_kinds(kit_source)
+        | _file_kinds(kit_source)
+        | _menu_words(kit_source)
+        | _reading_words(kit_source)
+    )
     bare = {k.split(":", 1)[1] for k in namespaced}
     assert bare, "no namespaced words were derived, so this asserts nothing"
     for code, table in tables.items():
@@ -269,6 +301,24 @@ def test_no_namespaced_word_is_a_key_in_its_own_right(kit_source, tables):
             f"{code} table keys {clash} are rail, file-kind or menu words. A key is "
             "matched against author content, so these must stay under their prefix."
         )
+
+
+def test_a_reading_names_the_kit_s_words_as_kit_words(kit_source):
+    """The other half of the reading split: nothing may write a kit word
+    into a row's `k`, which is shown verbatim and never looked up.
+
+    Before the split every row was `{ k: 'median', v: … }`, so a reading
+    was English on every page; `k: s.label || ('series ' + n)` mixed both
+    voices in one field, the author's name or the kit's fallback, and no
+    lookup could tell them apart. A row with a literal `k`, or a `k` that
+    falls back to a literal, is the shape that brings that back."""
+    assert _reading_words(kit_source), "no reading words were derived, so this asserts nothing"
+    literal_key = re.findall(r"\{\s*k:\s*'([^']*)'\s*,\s*v:", kit_source)
+    assert literal_key == [], f"reading rows with a literal `k` (use `kit:`): {literal_key}"
+    fallback = re.findall(r"\bk:\s*\(?[\w.]+\s*\|\|\s*\(?\s*'([^']+)'", kit_source)
+    assert fallback == [], (
+        f"reading rows whose `k` falls back to a kit word (split into `k` / `kit`): {fallback}"
+    )
 
 
 def test_a_placeholder_template_keeps_its_slots(tables):

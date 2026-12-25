@@ -798,7 +798,10 @@ class TestPayloadBudget:
     # Then by point labels that keep a leader to their dot, stay off
     # other dots and are never under 8 screen px: 1,602,401.
     # With the end-of-page reading rule landed beside the W3 follow-up: 1,604,514.
-    KIT_BUDGET_BYTES = 1_605_600
+    # Then by chart readings in the page's language (`readingWord`,
+    # `okuReadingBody`, `okuReadingTitle`; `kit:` rows beside the
+    # author's `k:`): 1,607,788.
+    KIT_BUDGET_BYTES = 1_608_900
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

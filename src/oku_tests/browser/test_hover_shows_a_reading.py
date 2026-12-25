@@ -405,7 +405,7 @@ def test_a_violin_names_the_summary_its_shape_draws(browser, tmp_path_factory, o
         for body, dist in zip(got, dists, strict=True):
             assert body["focusable"] == "0", body
             assert body["payload"]["label"] == dist["label"], body
-            kv = {row["k"]: row["v"] for row in body["payload"]["kv"]}
+            kv = {row["kit"]: row["v"] for row in body["payload"]["kv"]}
             assert kv == _five_number(dist["values"]), (dist["label"], kv)
             # The native title is the same reading for anyone who never
             # gets a `mouseenter` — a touch reader, or a page whose

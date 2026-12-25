@@ -2180,7 +2180,7 @@ class TestSunburstPolarAreaInteractivity:
         js = self._read_chrome(repo_root)
         # The payload-building line must include both `value` and `share`
         # in the kv array.
-        assert "k: 'share'" in js, (
+        assert "kit: 'share'" in js, (
             "Sunburst hover payload must include `share: N%` of total "
             "— the user reported 'no visible values' on the wheel"
         )

@@ -3388,14 +3388,14 @@
             series: s.label || '',
             label: cat,
             kv: [
-              { k: 'value', v: numText(v) },
-              { k: 'share', v: Math.round(share * 100) + '%' }
+              { kit: 'value', v: numText(v) },
+              { kit: 'share', v: Math.round(share * 100) + '%' }
             ],
-            footer: 'in ' + cat + ' = ' + numText(rowTotal)
+            footerKit: ['in {0} = {1}', cat, numText(rowTotal)]
           } : {
             series: s.label || '',
             label: cat,
-            kv: [{ k: 'value', v: numText(v) }]
+            kv: [{ kit: 'value', v: numText(v) }]
           }));
           if (s.label) fill.title = s.label + ': ' + numText(v);
           track.appendChild(fill);
@@ -3450,10 +3450,10 @@
         fill.setAttribute('data-hover-payload', JSON.stringify({
           label: r.label || '',
           kv: [
-            { k: 'value', v: r.display !== undefined ? String(r.display) : numText(r.value) },
-            { k: 'share', v: Math.round(share * 100) + '%' }
+            { kit: 'value', v: r.display !== undefined ? String(r.display) : numText(r.value) },
+            { kit: 'share', v: Math.round(share * 100) + '%' }
           ],
-          footer: 'of ' + numText(total) + unit
+          footerKit: ['of {0}', numText(total) + unit]
         }));
         track.appendChild(fill);
         const val = document.createElement('span');

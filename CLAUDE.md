@@ -2361,11 +2361,24 @@ that runs once the table lands, under `menu:` because `Total` is a word
 an author writes in a table header. A namespaced key the table lacks
 falls back to its English word in that pass, never to the key. Held by
 `browser/test_words_built_on_demand.py`, which does each thing a reader
-does and sweeps after every step, in both delivery modes. What is left
-of this family is named, not fixed: a chart reading's field names
-(`value`, `median`, `share`, about fifty of them) are English on every
-page, and some are the author's own field names, so they cannot simply
-be looked up.
+does and sweeps after every step, in both delivery modes.
+
+**A chart reading has two voices, and the payload names them.** A row's
+`k` is the AUTHOR's field name (a series, an axis, a column key), shown
+verbatim. A row's `kit` is the kit's word for a statistic it computed
+(`median`, `share`, `count`), looked up as `reading:<word>`; `vkit`,
+`labelKit` and `footerKit` do the same for a value, a label and a footer
+the kit composed. They resolve when the reading is SHOWN
+(`okuReadingBody`), because most payloads are serialised at render,
+before a served page has its table. A mark's `<title>` goes through
+`okuReadingTitle`, which also carries `data-oku-t`. The reading body is
+`data-oku-verbatim`, so an author's series named `Close` is not given
+the close button's Turkish. Never write a kit word into `k`, and never
+`k: label || 'fallback'`: split it into `k` / `kit`.
+`test_i18n_coverage.py` derives the keys and guards both shapes;
+`browser/test_readings_in_the_page_language.py` holds both voices in
+both delivery modes. Still English: the placeholder names drawn when an
+author leaves a label out (`sparkline`, `Box 2`, `segment`, `Left`).
 
 **Search takes the reader to what it found.** The site index was each
 page's markdown source in one hidden `<p>`, so an excerpt read

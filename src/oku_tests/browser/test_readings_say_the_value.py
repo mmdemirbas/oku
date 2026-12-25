@@ -80,7 +80,7 @@ STATIC = """(names) => {
     for (const el of sec.querySelectorAll('[data-hover-payload]')) {
       try {
         const p = JSON.parse(el.getAttribute('data-hover-payload'));
-        texts.push(p.label || '', p.footer || '', ...(p.kv || []).map(r => String(r.v)));
+        texts.push(p.label || '', p.footer || '', ...(Array.isArray(p.footerKit) ? p.footerKit.slice(1).map(String) : []), ...(p.kv || []).map(r => String(r.v)));
       } catch (e) { texts.push(el.getAttribute('data-hover-payload')); }
     }
     for (const t of sec.querySelectorAll('svg title')) texts.push(t.textContent);
