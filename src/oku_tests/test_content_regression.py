@@ -3062,8 +3062,17 @@ class TestDocumentedFenceTags:
         from oku import cli
 
         repo_root = Path(__file__).resolve().parents[2]
-        for rel in ("skill/SKILL.md", "skill/references/islands.md"):
-            text = (repo_root / rel).read_text(encoding="utf-8")
+        # Every reference file, not a list of them: the fence table moved
+        # into references/figures.md when the briefing was cut down, and
+        # a list naming only the files it knew about would not follow it.
+        briefing = [
+            repo_root / "skill" / "SKILL.md",
+            *sorted((repo_root / "skill" / "references").glob("*.md")),
+        ]
+        assert len(briefing) >= 5, briefing
+        for path in briefing:
+            rel = path.relative_to(repo_root)
+            text = path.read_text(encoding="utf-8")
             named = set(re.findall(r"`oku-([a-z][a-z-]*)`", text))
             gone = sorted(named - cli._FENCE_KINDS - set(cli._MARKDOWN_FORM_OF))
             assert gone == [], f"{rel} names `oku-{gone}` — not a fence and not a markdown form"

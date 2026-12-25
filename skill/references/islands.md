@@ -15,7 +15,13 @@ summary: The escape hatch when no primitive fits, and how a hand-drawn figure ge
 A block-level HTML tag at column 0 passes through to the DOM untouched
 — custom elements, `<script>` and `<style>` included. Full capability,
 no restrictions. This is the intended escape hatch, and reaching for it
-is not a failure.
+is not a failure — but only after checking that no primitive covers the
+relationship you are showing; `oku spec` lists every one. `oku check`
+lists each island it finds (`html-island`).
+
+An inline `<style>` block earns `island-hand-styled`, like a hex
+literal: a page-level stylesheet reaches the whole page, follows neither
+the accent nor the theme, and rebuilds what the kit already styles.
 
 **Build on the kit, not beside it.** An island that carries its own
 colours ignores the page accent and breaks in the theme the author
@@ -37,6 +43,22 @@ variables to build on: `--bg`, `--surface`, `--surface-2`, `--text`,
 `--text-soft`, `--text-faint`, `--border`, `--accent`, `--accent-soft`,
 `--accent-strong`, `--warning`, `--danger`, `--success`, and
 `--series-1` … `--series-10` for categorical data.
+
+The same rule reaches two other places a colour gets written:
+
+- **A hand-drawn SVG** takes its colours from classes:
+  `.okt-diag-node` / `-edge` / `-arrow` / `-label` / `-group` (each with
+  `ok` / `warn` / `fail` / `accent` / `plain` / `soft` / `mono`
+  modifiers) and `.okt-diag-fill-1..10` for the chart ramp.
+- **A mermaid `classDef`** writes
+  `fill:var(--series-N-soft),stroke:var(--series-N),color:var(--text)`.
+  The `-soft` plate is what makes the node label readable in both
+  themes; the kit resolves the variables before mermaid sees them.
+
+A hardcoded colour is how a figure ends up invisible in the theme
+nobody was looking at, and `island-hand-styled` fails on it — in an
+island and in a mermaid fence alike. Before delivery, toggle the theme:
+nothing strobes, and the island or SVG stays legible.
 
 ### What goes inside one {#inside}
 
