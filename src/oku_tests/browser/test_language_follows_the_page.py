@@ -112,10 +112,32 @@ def _open(page, url: str) -> None:
     )
 
 
-def _follow(page, href: str, path: str) -> dict:
+def _follow(page, href: str, title: str, *, reload: bool) -> dict:
+    """Click the link and wait for the page it leads to.
+
+    A move across languages is a full load, and the address bar names the
+    target BEFORE that load starts: the click pushes the URL, the kit
+    fetches the page, sees another language and reloads. Waiting on
+    `location` and `readyState` therefore passed on the OLD document, and
+    `page_quiet` then polled a document the reload was tearing down (CI,
+    one run in two: "nan polls, last changes: None"). `expect_navigation`
+    is no answer either: Playwright counts the pushState as a navigation
+    and returns on it. The page's `load` event fires for a new document
+    only, so the reload is waited for as that, and only the new document
+    is asked anything. A move within one language renders in place and has no
+    navigation to wait for; `__okuCurrentPage` changes at the click, so
+    what is waited for is the new page's own heading."""
     page.evaluate("() => { window.__okuMarker = 1; }")
-    page.click(f'main a[href^="{href}"]')
-    until(page, f"() => location.pathname.endsWith('/{path}') && document.readyState === 'complete'")
+    link = page.locator(f'main a[href^="{href}"]')
+    if reload:
+        with page.expect_event("load"):
+            link.click()
+    else:
+        link.click()
+        until(
+            page,
+            f"() => ((document.querySelector('main h1') || {{}}).textContent || '').trim().startsWith('{title}')",
+        )
     page_quiet(page)
     until(page, "() => !!document.querySelector('.okt-filter input')")
     return page.evaluate(CHROME)
@@ -133,7 +155,7 @@ def test_a_turkish_page_shows_turkish_chrome(page, base):
 
 def test_a_move_to_an_english_page_draws_english_chrome(page, base):
     _open(page, f"{base}/one.tr.html")
-    got = _follow(page, "two.html", "two.html")
+    got = _follow(page, "two.html", "Two", reload=True)
     assert got["lang"] == "en", got
     assert got["menu"] == "Display settings", got
     assert got["filter"] == "Filter…", got
@@ -145,7 +167,7 @@ def test_a_move_within_one_language_stays_in_place(page, base):
     """The full load is for a change of language only; a move between two
     Turkish pages keeps the in-place render and everything it keeps."""
     _open(page, f"{base}/one.tr.html")
-    got = _follow(page, "two.tr.html", "two.tr.html")
+    got = _follow(page, "two.tr.html", "İki", reload=False)
     assert got["lang"] == "tr", got
     assert got["sameDocument"] is True, "a move within one language renders in place"
     assert got["menu"] != "Display settings", got
