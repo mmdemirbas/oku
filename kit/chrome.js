@@ -3513,8 +3513,17 @@ window.addEventListener('resize', function () {
   else if (__okuDrawerState === 'closed' && canPinDrawer() && drawerWasPinned()) setDrawerState('pinned', false);
 }, { passive: true });
 
+// A reader who has never chosen gets the contents pinned on a wide
+// screen: the page reads as an app with its navigation beside it, not
+// as a sheet with a drawer hidden behind a button. A stored choice, in
+// either direction, wins.
+var DRAWER_PIN_DEFAULT_PX = 1100;
 function drawerWasPinned() {
-  try { return localStorage.getItem(DRAWER_PIN_KEY) === '1'; } catch (e) { return false; }
+  try {
+    var stored = localStorage.getItem(DRAWER_PIN_KEY);
+    if (stored === null) return window.matchMedia('(min-width: ' + DRAWER_PIN_DEFAULT_PX + 'px)').matches;
+    return stored === '1';
+  } catch (e) { return false; }
 }
 
 /* ============ Hash-based SPA navigation ========================== *

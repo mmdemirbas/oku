@@ -9187,3 +9187,120 @@ table td { font-variant-numeric: tabular-nums; }
 page-nav { border-right-color: var(--sheet-edge); }
 
 ::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
+
+/* =====================================================================
+ * Direction B — cards on the field
+ *
+ * A bolder trial on top of "Field and sheet", asked for by the owner to
+ * compare by hand. It deliberately overrides three earlier look rules:
+ * the TL;DR is a tinted card again, a callout is a tinted card in its
+ * type's colour, and every `##` section is a card on the field. Every
+ * functional rule stays: the section card bleeds outward by its own
+ * padding, so the text inside keeps the column's left and right edges
+ * (one column, one right edge), and nothing clips its content, so a
+ * table header still sticks to the viewport.
+ * ===================================================================== */
+:root {
+  --sec-pad: 36px;
+  --r-card: 20px;
+  --card-shadow: 0 0 0 1px var(--sheet-edge), 0 1px 2px var(--shadow-soft), 0 10px 28px -16px var(--shadow-strong);
+  --fs-h1: 60px;
+  --fs-h2: 31px;
+}
+@media (max-width: 1100px) { :root { --sec-pad: 28px; } }
+@media (max-width: 768px) { :root { --fs-h1: 38px; --fs-h2: 25px; } }
+@media (max-width: 700px) { :root { --sec-pad: 16px; --r-card: 16px; } }
+
+/* Sections are cards. */
+main > section {
+  position: relative;
+  margin: 28px calc(-1 * var(--sec-pad));
+  padding: 4px var(--sec-pad) calc(var(--sec-pad) - 8px);
+  background: var(--surface);
+  border-radius: var(--r-card);
+  box-shadow: var(--card-shadow);
+}
+main > section > h2:first-child,
+main > section > :first-child:not(h2) { margin-top: 30px; }
+main > section > :last-child { margin-bottom: 0; }
+/* A code block on a card needs its own fill to read as a sheet. */
+main > section .okt-pre-host { background: var(--code-bg); }
+h2 { font-weight: 760; letter-spacing: -0.03em; }
+header.cover h1 { font-weight: 780; letter-spacing: -0.04em; line-height: 1.02; }
+
+/* The eyebrow is the accent's one place on the cover: a tinted pill. */
+header.cover .eyebrow {
+  display: inline-block;
+  padding: 5px 12px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
+}
+
+/* The TL;DR is the hero card: tinted in the accent, larger type. */
+.tldr {
+  border-left: 0;
+  margin: 0 calc(-1 * var(--sec-pad)) 36px;
+  padding: 28px var(--sec-pad) 26px;
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+.tldr .tldr-label {
+  color: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
+  font-weight: 700;
+}
+.tldr .tldr-label::before {
+  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px;
+  border-radius: 2px; background: var(--accent); vertical-align: 1px;
+}
+/* A TL;DR that sits alone in a section is not wrapped in a second card. */
+main > section:has(> .tldr):not(:has(> :not(.tldr, h2.okt-sr-only, .okt-sr-only))) {
+  background: none; box-shadow: none; padding: 0; margin-inline: 0;
+}
+
+/* Callouts are tinted cards in their type's colour, with the icon. */
+.callout { --callout-c: var(--accent); }
+.callout.warn, .callout.warning, .callout.caution { --callout-c: var(--warning); }
+.callout.danger { --callout-c: var(--danger); }
+.callout.success, .callout.tip { --callout-c: var(--success); }
+.callout.neutral { --callout-c: var(--text-soft); }
+.callout {
+  border-left: 0;
+  margin: 24px 0;
+  padding: 16px 20px 16px 54px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--callout-c) 9%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--callout-c) 30%, transparent);
+}
+.callout::before { left: 20px; top: 18px; background-color: var(--callout-c); }
+.callout .callout-title,
+.callout.note .callout-title,
+.callout.info .callout-title {
+  color: color-mix(in srgb, var(--callout-c) 62%, var(--text));
+  font-weight: 700;
+}
+.insight {
+  border-left: 0;
+  padding: 18px 22px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
+}
+
+/* The pinned contents are the app's sidebar: flush, no float. */
+body.drawer-pinned page-nav {
+  box-shadow: none;
+  border-right: 1px solid var(--sheet-edge);
+}
+/* The current page in the sidebar wears the accent, the way an app's
+   navigation marks where you are. */
+page-nav .page-nav-item.active > a {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: color-mix(in srgb, var(--accent-strong) 80%, var(--text));
+}
+.toc-h2.active > .toc-head {
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
