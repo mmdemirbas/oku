@@ -13133,7 +13133,21 @@ class OkuChart extends HTMLElement {
         if (i === j) {
           // Diagonal: variable label on a quiet frame.
           parts.push('<rect x="' + cx + '" y="' + cy + '" width="' + cell + '" height="' + cell + '" class="okc-sm-cell okc-sm-cell-diag"/>');
-          parts.push('<text x="' + (cx + cell / 2) + '" y="' + (cy + cell / 2 + 4) + '" text-anchor="middle" class="okc-sm-label">' + escapeXml(vars[i].label || vars[i].key) + '</text>');
+          /* The variable's name is the diagonal cell's only content, so it
+             wraps to the cell — up to three lines, the last shortened with
+             the whole name in a <title>. It was written on one line, centred
+             and unfitted, so a name longer than a word ran across the
+             neighbouring cells and over their dots: 53px past the cell at
+             390px with a sentence-long name. */
+          var smName = String(vars[i].label || vars[i].key);
+          var smFit = okuFitLabelGutter([smName], { width: cell, maxFrac: 1, minW: cell, pad: 10, fontPx: 12, maxLines: 3 });
+          var smLines = smFit.lines(smName);
+          var smY = cy + cell / 2 + 4 - (smLines.length - 1) * smFit.lineH / 2;
+          parts.push('<text x="' + (cx + cell / 2) + '" y="' + smY.toFixed(1) + '" text-anchor="middle" class="okc-sm-label">' +
+                     smLines.map(function (line, li) {
+                       return '<tspan x="' + (cx + cell / 2) + '"' + (li ? ' dy="' + smFit.lineH + '"' : '') + '>' + escapeXml(line) + '</tspan>';
+                     }).join('') +
+                     (smLines.join(' ') === smName ? '' : '<title>' + escapeXml(smName) + '</title>') + '</text>');
           continue;
         }
         var vx = vars[j], vy = vars[i];

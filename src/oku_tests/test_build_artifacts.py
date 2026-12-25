@@ -820,7 +820,8 @@ class TestPayloadBudget:
     # pareto diagonal thinning, connected-scatter stagger): 1,647,353.
     # Then by M and B beside k in fmtNum and fmtTicks: 1,648,047.
     # Then by the y gutter keeping the rotated title's column: 1,648,510.
-    KIT_BUDGET_BYTES = 1_649_000
+    # Then by scatter-matrix names wrapped to their diagonal cell: 1,649,543.
+    KIT_BUDGET_BYTES = 1_650_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
