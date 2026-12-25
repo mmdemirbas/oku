@@ -297,21 +297,68 @@ def page_quiet(page, *, rendered: bool = True, timeout: int = DEFAULT_TIMEOUT) -
             timeout=timeout,
             what="the renderer finished its walk",
         )
-        # The walk also starts work that finishes behind a fetch — a
-        # Mermaid draw, Prism's sweep, a KaTeX formula — and the document
-        # holds still while it is in flight, which the poll below cannot
-        # tell from finished. CI caught a diagram still `Rendering…` in
-        # one built tree and drawn in the other. The kit counts that work;
-        # a page without the kit has none to count.
-        until(
-            page,
-            "() => typeof window.__okuBusy !== 'function' || window.__okuBusy() === 0",
-            timeout=timeout,
-            what="the kit finished what the walk started (diagrams, code, math)",
-        )
+    # The walk also starts work that finishes behind a fetch — a
+    # Mermaid draw, Prism's sweep, a KaTeX formula — and the document
+    # holds still while it is in flight, which the poll below cannot
+    # tell from finished. CI caught a diagram still `Rendering…` in
+    # one built tree and drawn in the other. The kit counts that work;
+    # a page without the kit has none to count. Asked with or without
+    # the renderer: a page that uses the kit for its chrome alone still
+    # draws its figures behind a fetch.
+    until(
+        page,
+        "() => typeof window.__okuBusy !== 'function' || window.__okuBusy() === 0",
+        timeout=timeout,
+        what="the kit finished what the walk started (diagrams, code, math)",
+    )
     stable(
         page,
         "() => [document.body.scrollHeight, document.querySelectorAll('*').length]",
         timeout=timeout,
         what="the page stopped changing size",
     )
+
+
+def frames(page, n: int = 2) -> None:
+    """Wait for `n` animation frames.
+
+    For work the kit defers to `requestAnimationFrame` (the rail's swell,
+    a write moved out of a ResizeObserver callback, the ink after a theme
+    flip) and for a scroll event, which the browser dispatches in the
+    frame after the scroll. A frame is the browser's own step, so a
+    throttled CPU makes it later and never makes it wrong.
+    """
+    page.evaluate(
+        "(n) => new Promise((done) => { const step = () => (--n <= 0 ? done() : requestAnimationFrame(step));"
+        " requestAnimationFrame(step); })",
+        n,
+    )
+
+
+def transitions_done(page) -> None:
+    """Every finite CSS transition and animation on the page has finished.
+
+    A transition is an `Animation` with a `finished` promise, so a fade
+    has an end to wait for. The style is read first, because a transition
+    starts at the style change a pending class or attribute write has not
+    had yet. Infinite animations (a spinner) are left out, or this would
+    never return.
+    """
+    page.evaluate(
+        "async () => { getComputedStyle(document.body).opacity; document.body.getBoundingClientRect();"
+        " await Promise.all(document.getAnimations()"
+        "   .filter((a) => a.effect && a.effect.getComputedTiming().endTime !== Infinity)"
+        "   .map((a) => a.finished.catch(() => null))); }"
+    )
+
+
+# The same two waits for code that runs inside one `evaluate`, spliced in
+# at the top of an async function body.
+JS_WAITS = (
+    "const frames = (n = 2) => new Promise((done) => {"
+    " const step = () => (--n <= 0 ? done() : requestAnimationFrame(step)); requestAnimationFrame(step); });"
+    " const waitFor = (f, ms = 15000) => new Promise((done, fail) => { const t0 = performance.now();"
+    " (function poll() { let v; try { v = f(); } catch (e) { v = null; }"
+    " if (v) return done(v); if (performance.now() - t0 > ms) return fail(new Error('timed out waiting for ' + f));"
+    " requestAnimationFrame(poll); })(); });"
+)

@@ -33,6 +33,53 @@ def browser_type_launch_args(browser_type_launch_args):
 
 
 @pytest.fixture(scope="session", autouse=True)
+def _cpu_throttle(request, _require_chromium):
+    # After the chromium check: that check opens a Playwright of its own,
+    # and two sync instances cannot be open at once.
+    """`--cpu-throttle 4` runs every page at a quarter of the CPU.
+
+    A test that waits on a signal holds at any speed; one that waits on
+    the clock, or reads a value the page has not finished writing, fails
+    here first — which is how the CI flakes are reproduced on a fast
+    machine. Pages are made through `BrowserContext.new_page` and
+    `Browser.new_page` in this suite, so both are wrapped; the CDP
+    sessions are kept, because a collected session may take its
+    emulation with it. The rate is read back from each page by timing a
+    fixed loop against an unthrottled page, so a throttle that silently
+    did not apply fails the run instead of passing it.
+    """
+    rate = request.config.getoption("--cpu-throttle")
+    if not rate or rate <= 1:
+        yield
+        return
+    from playwright.sync_api import Browser, BrowserContext
+
+    sessions = []
+
+    def throttle(page):
+        cdp = page.context.new_cdp_session(page)
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": rate})
+        sessions.append(cdp)
+        return page
+
+    ctx_new_page, browser_new_page = BrowserContext.new_page, Browser.new_page
+    BrowserContext.new_page = lambda self, *a, **k: throttle(ctx_new_page(self, *a, **k))
+    Browser.new_page = lambda self, *a, **k: throttle(browser_new_page(self, *a, **k))
+    try:
+        browser = request.getfixturevalue("browser")
+        loop = "() => { const t = performance.now(); let x = 0; for (let i = 0; i < 2e7; i++) x += i % 7; return performance.now() - t; }"
+        plain = browser_new_page(browser)
+        slow = browser.new_page()
+        ratio = slow.evaluate(loop) / plain.evaluate(loop)
+        plain.close()
+        slow.close()
+        assert ratio > rate * 0.5, f"--cpu-throttle {rate} measured a {ratio:.1f}x slowdown: not applied"
+        yield
+    finally:
+        BrowserContext.new_page, Browser.new_page = ctx_new_page, browser_new_page
+
+
+@pytest.fixture(scope="session", autouse=True)
 def _require_chromium():
     from playwright.sync_api import sync_playwright
 

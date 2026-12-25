@@ -17,6 +17,20 @@ import pytest
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 
+def pytest_addoption(parser: pytest.Parser) -> None:
+    # Here and not in browser/conftest.py: an option is registered only by
+    # a conftest pytest reads before parsing the command line, and a run
+    # with no path argument starts from testpaths, one level up.
+    parser.addoption(
+        "--cpu-throttle",
+        type=float,
+        default=0,
+        metavar="RATE",
+        help="slow every browser page's CPU by RATE (CDP Emulation.setCPUThrottlingRate), "
+        "to show whether a test waits on a signal or on the machine being fast",
+    )
+
+
 @pytest.fixture(scope="session")
 def repo_root() -> Path:
     """Path to the oku repo root."""
