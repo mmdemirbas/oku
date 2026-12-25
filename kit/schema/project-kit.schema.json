@@ -176,6 +176,10 @@
       "type": "boolean",
       "description": "Add everything git ignores to the walk's skip set. Off by default, and that is the load-bearing part: gitignore is a version-control policy and this is a publication policy, so plenty of projects ignore generated pages they fully intend to publish, and with the flag on, editing .gitignore silently changes what the site contains. Switched on, it stands down where it cannot know better — no git, no repository, or a root that is itself ignored — and prints one line naming what it pruned."
     },
+    "lazy_figures": {
+      "type": "boolean",
+      "description": "Whether a figure (a chart, a Mermaid diagram) is drawn when it nears the screen instead of all at once while the page loads. A page of many figures shows sooner, and a figure above the reader keeps the text they are reading in place as it draws. Settable per page with the same front-matter key; the page's value wins. `false` draws every figure while the page loads."
+    },
     "rebuild_command": {
       "type": "boolean",
       "description": "Set false to drop the `cd <source> && oku build` line from the sidebar footer, taking its Rebuild button with it. The command names a path on the machine that built the page, so a project that ships pages off that machine turns it off. Everything about the ARTIFACT — version, kit stamp, build age, drift warning — stays, because the defect the footer exists for is a page that could not say how old it was, and this is the only field that names a machine. On by default."

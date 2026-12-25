@@ -10404,12 +10404,22 @@ var LEADER_MIN = 6;
    chart right after `oku:rendered` finds an empty host. `renderAll()`
    draws every waiting figure at once: `beforeprint` calls it, and so
    does `oku verify`. */
+var OKU_LAZY_FIGURES_DEFAULT = false;
 var __okuFigures = (function () {
   var queue = [];
   var io = null;
   var idleQueued = false;
+  /* `window.__okuLazyFigures` (true / false) when a script sets it, else
+     `<html data-oku-lazy-figures>` — "false" turns it off, any other
+     value or none on — which the build stamps from front-matter or
+     kit.json `lazy_figures` and the renderer sets from `m.lazy_figures`;
+     with neither, the default above. */
   function lazy() {
-    return window.__okuLazyFigures === true || document.documentElement.hasAttribute('data-oku-lazy-figures');
+    var v = window.__okuLazyFigures;
+    if (v === true || v === false) return v;
+    var a = document.documentElement.getAttribute('data-oku-lazy-figures');
+    if (a === null) return OKU_LAZY_FIGURES_DEFAULT;
+    return a !== 'false';
   }
   function run(item) {
     var i = queue.indexOf(item);
@@ -10449,6 +10459,7 @@ var __okuFigures = (function () {
     },
     pending: function () { return queue.length; },
     renderAll: function () { while (queue.length) run(queue[0]); },
+    lazy: lazy,
   };
 })();
 window.__okuFigures = __okuFigures;

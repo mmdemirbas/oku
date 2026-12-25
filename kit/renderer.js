@@ -2084,6 +2084,9 @@
    * table wiring, a chart drawing its SVG), and a signature read then
    * would never match a freshly built one. */
   let mountedUnits = [];
+  // The <html data-oku-lazy-figures> the document loaded with, read on
+  // the first render; undefined until then (see _begin).
+  let initialLazyFigures;
 
   function unitsOf(root) {
     const out = [];
@@ -2432,6 +2435,17 @@
       // ask, what is stamped stands.
       const tree = okuManifest();
       if (window.__okuStyle && (meta.style || tree)) window.__okuStyle.setPage(meta.style, tree && tree.style);
+      // Whether figures wait for the reader (__okuFigures), from the
+      // page — front matter, else kit.json, resolved by the build. Before
+      // the walk, because a figure asks the moment it is connected. A
+      // page that says nothing gets what the document had when it
+      // loaded, so a page reached in place does not keep its
+      // predecessor's choice.
+      const root = document.documentElement;
+      if (initialLazyFigures === undefined) initialLazyFigures = root.getAttribute('data-oku-lazy-figures');
+      const lazyWord = meta.lazy_figures === true ? 'true' : meta.lazy_figures === false ? 'false' : initialLazyFigures;
+      if (lazyWord === null) root.removeAttribute('data-oku-lazy-figures');
+      else root.setAttribute('data-oku-lazy-figures', lazyWord);
       if (meta.accent) this._applyAccent(meta.accent);
       return page;
     }
