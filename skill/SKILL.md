@@ -25,6 +25,21 @@ If the task is a one-off question, a small code change, or a quick
 clarification, **skip this skill** — HTML is overkill and slows the user
 down.
 
+## Files beside this one
+
+Read one only when its line applies.
+
+- `references/checks.md` — `oku check` failed and the message is not
+  enough; a figure looks missing in the browser; you found an oku defect;
+  the page's subject is a history; the document is long.
+- `references/figures.md` — a figure feels weak, two shapes compete, or
+  the sections start to look alike.
+- `references/authoring.md` — a file link needs a line range or does not
+  resolve; you wonder what the rail, mermaid or Prism does by itself, or
+  whether to commit the page; the docs tree is empty or holds `.json` pages.
+- `references/islands.md` — before writing any HTML island or
+  hand-drawn SVG.
+
 ## Design principles — apply to content, not just visual style
 
 `~/.claude/rules/design-principles.md` and `teaching-order.md` are
@@ -66,40 +81,14 @@ This applies to:
 - Every individual page edit during a multi-edit session — not just
   the last one. Schema errors compound and the path-pointer messages
   get less precise the more invalid blocks coexist.
-- Page sources under `docs/*.md` and any starter / template. Typed
-  fence payloads all validate against the same schema; the strict-GFM
-  subset and HTML-island audit run in the same pass.
-- Skill-file authoring (this file): not subject to the check, but if
-  you touch the kit's schema itself, ALSO re-run check across the
-  repo's existing pages.
 
-Failure recovery rules:
-
-- `additionalProperties: false` failures usually mean a typo'd key or
-  a property name that belongs on a different block kind. The message
-  names the offending key and the missing one — read it before doing
-  anything else. `oku spec <kind>` prints a correct payload to compare
-  against; never re-derive the shape from the schema.
-- `"is not of type 'array'"` on a `content` field means the caller
-  passed a string where a richString was expected, or vice-versa. The
-  error message is sometimes misleading — investigate the nearest
-  enclosing block, not just the literal pointer.
-- Chip-filter columns require BOTH the header object's `values: [...]`
-  AND each cell's `{ values: [...], value: "display text" }`. The
-  pipe-separated-string shape is invalid.
-- `engine` is NOT a valid key on `diagram` blocks — Mermaid is the
-  only engine; just pass `source: "..."`.
-- `info-tip.content` must be a **block array**, never a bare string —
-  the linter says so (`'…' is not of type 'array'`). The schema covers
-  the shape and cannot cover the render: a disclosure that drops its
-  whole body still paints its summary, so it reads as a healthy figure
-  from the outside. That is `oku verify`'s job, and it now fails a
-  disclosure that opens onto nothing.
+When it fails and the message does not say plainly what to change, read
+`references/checks.md`.
 
 **Never declare a page edit done if `oku check` exits non-zero.**
 
 **`oku check` passing is not proof the content rendered.** Blocks with
-a wrong-but-valid payload shape (see `info-tip` above) validate clean and
+a wrong-but-valid payload shape (see `info-tip` in `references/checks.md`) validate clean and
 vanish in the browser. For any block kind you have not used before,
 start from `oku spec <kind>` rather than from memory — a shape that came
 from the shipped examples is asserted valid against both the schema and
@@ -111,49 +100,9 @@ For the strict gate before delivery, use `oku check --strict`
 (exits 1 on warnings too). For partial passes during iteration, plain
 `oku check` is enough.
 
-### Checking a figure in the browser: query the figure, not `svg`
-
-The kit paints its own inline SVGs as chrome - copy buttons, wrap
-toggles, table view switches, the filter icon - and they are typically
-14x14. `container.querySelector('svg')` therefore returns a **button
-icon**, not your figure, whenever the container holds a code block or a
-table first. Concluding "the figure did not render" from that is a
-measurement that answered a different question, and it costs a page
-restructure to fix nothing.
-
-Query the figure's own host and assert on content, not on presence:
-
-```js
-// mermaid: the kit wraps the rendered SVG in .okd-render
-const svgs = [...el.querySelectorAll('.okd-render svg')];
-svgs.map(s => ({ w: s.getBoundingClientRect().width,
-                 nodes: s.querySelectorAll('.nodeLabel').length,
-                 label: s.textContent.includes('SomeNodeLabel') }));
-```
-
-Rules of thumb: filter by `getBoundingClientRect().width > 100`; assert a
-node/label count above zero, not just that an element exists; open every
-`<details>` (`d.forEach(x => x.open = true)`) and wait ~2.5s before
-measuring, because mermaid renders lazily; and check for a **marker
-string you put in the source**, so a stale render cannot pass.
-
-Established by running it (2026-08-18, oku 0.6.5, kit 2026-08-17-r43):
-`code`, `table`, `chart` and `diagram` blocks **all render correctly**
-inside `oku-info-tip.content`. A figure that looks missing there is a
-measurement error until a minimal reproduction says otherwise.
-
-### Reporting an oku defect
-
-Confirmed defects go to `~/dev/mmdemirbas/oku/BUGS.md`, newest
-first, in the schema its header states: symptom, minimal reproduction,
-expected vs actual, where the failure was localised, and - kept separate
-- what was *observed* versus what was *inferred from reading source*.
-
-Build the minimal reproduction inside `oku` first and confirm the
-failure there. A defect that only appears in a large page is not
-localised yet, and an entry written from a large page usually describes
-the wrong thing. If the reproduction renders correctly, there is no
-entry to write.
+**A figure looks missing or empty in the browser, or you have found a
+defect in oku itself:** read `references/checks.md` before changing the
+page. `querySelector('svg')` finds a button icon, not your figure.
 
 ## Workflow
 
@@ -182,11 +131,6 @@ entry to write.
    it once before authoring AND once after adding or updating a page
    — the second run is what makes the new entry visible in the site-
    tree sidebar when the user opens the file directly from their IDE.
-
-   In a docs tree with no pages yet — none in this directory or any
-   folder below it — init also drops a starter `index.md`: front-matter
-   skeleton plus a TL;DR block, ready to type into. It never adds one
-   to a tree that already has pages.
 
    Important: run `oku init` in the same directory the page lives
    under (typically `docs/`). Running from the project root when
@@ -244,20 +188,9 @@ entry to write.
      whole decision rule, and it holds *inside a table cell*, which is
      where a path most often ends up as a bare span and where the dead
      end costs the reader most: a table of files is a list of things to
-     go and find. `oku check` says `path-in-code-span` at **warning**
-     when it finds a span naming a file that is really there, and **`oku
-     check --fix` rewrites every one of them** — in prose, in GFM cells
-     and inside `oku-*` payloads alike. Reach for the chip while
-     writing; run `--fix` over a page you have converted from somewhere
-     else. The path resolves against the page's directory first, then
-     the project root, so the root-relative spelling prose already uses
-     works. A line or a range goes after a colon — `[`cli.py:120`](#f/src/oku/cli.py:120)`,
-     `#f/…:120-140` — the way a compiler prints it: the card previews
-     those rows and the viewer opens on them, so a sentence about one
-     function points at that function rather than at the top of a
-     2,000-line file. The bytes travel inside the page, so the file must
-     be inside the project and under the size cap; `oku check` reports
-     both, and a line past the end of the file.
+     go and find. `oku check --fix`
+     rewrites every such span. Line ranges, path resolution and the
+     size limit: `references/authoring.md`.
    - `oku spec` lists the three inline kinds (`filepath`,
      `glossary-term`, `ext-ref`) beside the fences, and `oku spec
      filepath` prints the syntax with a note on when to reach for it.
@@ -268,9 +201,6 @@ entry to write.
      kind, chart type or inline kind. `oku spec` alone lists every name
      it can answer for, grouped, with its own counts — do not carry a
      total in prose, it goes stale the day a primitive lands.
-
-   Hand-authored `.json` pages (v1 and v2) still render, and
-   `oku migrate` converts one to markdown, but new pages are markdown.
 
 5. **Keep the chrome out of it.** Do not write `<page-chrome>`,
    `<page-toc>`, `<main>`, a cover header or a `<style>` block — the
@@ -306,24 +236,6 @@ delivery mechanism.
 
 ### Visuals are not equal — rank them before you pick one
 
-Three properties separate a figure that does the work from one that
-merely occupies the space. Aim for all three; accept two.
-
-1. **It shows the whole at a glance.** The reader sees the shape of
-   the answer before reading a single label — which bar is tallest,
-   where the line turns, which box everything flows into. A figure
-   that has to be read left-to-right like a sentence has not bought
-   anything over the sentence.
-2. **It packs information into a small space, meaningfully.** Density
-   is only a virtue when every mark is carrying a value: position,
-   length, angle, colour scale, containment. Twelve numbers in one
-   sparkline beats twelve tiles. Twelve *labels* in one diagram is
-   just a list drawn sideways.
-3. **It tells the story without stopping the reader.** No legend to
-   decode before the point lands, no mental arithmetic, no "compare
-   the third row against the seventh". If the reader has to *work* the
-   figure out, the figure is the work, not the answer.
-
 Ranked by what they typically achieve:
 
 | Tier | Shapes | Why |
@@ -343,44 +255,14 @@ still get the point from the diagram alone? If not, the diagram is
 either missing or too small to carry the point. Add it; don't paste
 more text.
 
-**The repetition test:** are you producing the same shape (table,
-KPI grid, callout) for every section? Vary the visual vocabulary so
-each section gives the eye fresh information. A document that's "just
-tables" is not visually richer than one that's "just paragraphs".
-
-**The pretty-prose trap:** colored callouts, status pills, and KPI
-tiles dressed around paragraphs are the most common failure mode.
-They feel visual to the writer (because adding them was an extra
-step) and read as decorated text to the reader. Test by removing
-the prose around them — is the surviving thing self-explanatory? If
-not, you've decorated text, not built a visual.
-
-**Two of these are decidable, so `oku check` enforces them:**
-`figure-restates-headings` fires when a diagram's boxes are the page's
-own section titles, and `group-of-one` fires on a compare-grid, step
-flow, KPI grid or chart grid carrying a single member — a primitive
-whose entire job is the relationship between members, used where there
-is no second member. The rest of this section needs your judgement and
-no linter will do it for you.
-
 ## File conventions
 
 - Path: `docs/<area>/review-YYYY-MM-DD.html`, `<task-dir>/REVIEW.html`,
   or `<task-dir>/notes/<topic>.html`. Place alongside the source artifact
   so the user can read both side-by-side.
 - Multiple replies in one day: suffix `-01`, `-02`.
-- Commit policy depends on what the artifact IS — don't assume:
-  - **One-off / throwaway** (a single-reply review HTML, a postmortem
-    or audit doc generated alongside one answer): don't commit by
-    default; it's a personal aid, not project history. User opts in.
-  - **An ongoing project or knowledge base** the user is actively
-    building with the kit (a multi-session study guide, a docs site,
-    a living reference): this IS real project work. Version-control it
-    like any code — follow the repo's commit conventions and the
-    user's `commit.md` cadence. Do NOT label it a "study aid" and skip
-    committing; that mislabels real work. If unsure which kind it is,
-    ask — the difference is "wrote it once to answer a question" vs.
-    "we keep coming back to grow it."
+- Commit: a one-off reply, not by default; an ongoing project or
+  knowledge base, like any code. Unsure which: `references/authoring.md`.
 
 ## What the kit owns — don't rebuild any of it
 
@@ -393,18 +275,8 @@ scroll-spy, section permalinks, the top rail, back-to-top, code
 line numbers with a language pill and brace folds, glossary tooltips,
 the lightbox with pan and zoom, and the print stylesheet.
 
-The rail changes what a heading costs you. It is the capsule in the row
-of the corner buttons: the name of the section being read, read
-progress as a track and a percentage, plus
-a tick for every heading — thicker the higher its level — and a mark for
-every figure, shaped by kind: a square is a table, a circle is a chart,
-a diamond is a diagram, a hollow square is any other figure. Each one
-is a button that jumps there, and hovering the capsule opens it so the
-shapes resolve. So a page with clear section titles and real figures
-gets a usable map — and a name for where the reader is — for free, and
-a page that is one long undivided section gets a rail with nothing on
-it. That is a reason to break a
-page into sections, not a reason to write anything extra.
+Clear section titles and real figures also give the reader a map in the
+rail: `references/authoring.md`.
 
 There is no stylesheet to write and no `:root` block to define. Two
 complete CSS variable sets ship in the kit, light and dark, and every
@@ -457,7 +329,7 @@ oku spec table --json   # the payload alone
 Median output is ~100 tokens. The alternatives are worse in both
 directions: reading `page.schema.json` costs 11.6k tokens, and guessing
 risks a payload that validates clean and renders empty (see `info-tip`
-above) — the one failure the linter cannot catch for you.
+in `references/checks.md`) — the one failure the linter cannot catch for you.
 
 `docs/reference.md` and `docs/charts.md` show every primitive beside its
 rendered output, but they live in the kit repo and are **not** in the
@@ -479,14 +351,8 @@ label readable in both themes. A hardcoded colour is how a figure ends up
 invisible in the theme nobody was looking at, and `island-hand-styled`
 fails on it — in an island and in a mermaid fence alike.
 
-**A blank line inside an island does not end it.** It ends the HTML
-block, which is what lets you write markdown between the tags, and the
-element stays open until its closing tag. Multi-line code inside one is
-a real `<pre>`, never `<br>` — a `<br>` renders three lines and copies
-as one. An island that never closes takes the rest of the section with
-it, and `oku check` says so as `island-unclosed`.
-
-Everything else — what goes inside an island, images and other files
+Everything else — blank lines and unclosed tags, what goes
+inside an island, images and other files
 beside the page, the two-pass layout test, the full class vocabulary,
 why `<style>` blocks are refused — is in
 `references/islands.md` beside this file. Read it before writing one.
@@ -587,14 +453,8 @@ against the tool independently, and the tool is the one that is right.
 info-level nudges, `--errors-only` to hide warnings. Zero exit under
 `--strict` means the doctree is clean.
 
-One finding a correct document can earn: `process-breadcrumb`. This
-skill's own vocabulary is rounds, and a report that corrects an earlier
-round has to cite it by name. A page whose SUBJECT is a history — that
-report, an audit, a changelog — sets `documents_history: true` in its
-front-matter. It exempts that one rule on that one page; every other
-check, `placeholder-text` included, still applies. Do not reach for it
-to silence a breadcrumb in a page that documents current behaviour —
-there the warning is right and the sentence is the thing to fix.
+`process-breadcrumb` on a page whose subject is a history:
+`references/checks.md`.
 
 **Rendered (every artifact):**
 
@@ -624,32 +484,8 @@ What is left for your eyes, because it needs judgement:
    rather than hardcoded hex.
 2. Does the figure carry the point when you cover the prose?
 
-Anchors and placeholders were on this list and are checks now
-(`unresolved-anchor`, `placeholder-text`); opening the page, narrow
-width and empty figures are `oku verify`. A step you have to remember is
-a step that gets skipped.
-
-**Heavier (long reference documents):**
-
-4. Mermaid blocks re-render correctly after a theme toggle.
-5. Take screenshots in both modes for the user.
-
-Not on this list any more: blocking the CDN (mermaid and Prism are
-vendored — `test_vendor_offline.py` asserts a built page draws with
-every origin refused), and "disable JavaScript; the body is still
-readable". The second was never true: renderer.js builds the DOM, so a
-no-JS page measures 0 characters of body text. Asking for a check that
-cannot pass teaches you to report passes you did not get.
-
 After the checks, announce the file with a 1-3 sentence pointer plus
 the top 1-3 takeaways.
-
-## Mermaid and Prism are already handled
-
-The kit lazy-loads both and re-renders Mermaid on a theme toggle,
-caching the source so a re-render never reads an emptied node. Write a
-`mermaid` fence or a fenced code block with a language; there is
-nothing to wire.
 
 ## After the round
 

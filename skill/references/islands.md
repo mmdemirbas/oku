@@ -137,3 +137,11 @@ flex-wrap row of self-contained boxes — or use Mermaid, which solves
 collision for you. **Reach for Mermaid whenever a custom diagram would
 need four or more hand-positioned labels.**
 
+## Blank lines and unclosed tags {#blank-lines}
+
+**A blank line inside an island does not end it.** It ends the HTML
+block, which is what lets you write markdown between the tags, and the
+element stays open until its closing tag. Multi-line code inside one is
+a real `<pre>`, never `<br>` — a `<br>` renders three lines and copies
+as one. An island that never closes takes the rest of the section with
+it, and `oku check` says so as `island-unclosed`.
