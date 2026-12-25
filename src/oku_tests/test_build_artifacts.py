@@ -795,6 +795,8 @@ class TestPayloadBudget:
     # relationship words taken from the kit's ramps: 1,595,739.
     # Then by `__okuGeoInk`, each choropleth cell's words in the ink its
     # fill can carry, again on a theme flip: 1,598,783.
+    # Then by point labels that keep a leader to their dot, stay off
+    # other dots and are never under 8 screen px: 1,602,401.
     KIT_BUDGET_BYTES = 9_999_999
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit

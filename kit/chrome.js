@@ -9922,6 +9922,11 @@ function __okuPickColor(name, idx) {
   return 'var(--series-' + i + ')';
 }
 
+/* A point label is never drawn under 8 screen px, and one moved further
+   than its own offset plus 6 units from its dot gets a leader. */
+var POINT_LABEL_MIN_PX = 8;
+var LEADER_MIN = 6;
+
 /* ============ <oku-chart> Custom Element ============ *
  * Generic data-driven SVG chart. Scatter and line types.
  * Series data lives in a child <script type="application/json">.
@@ -10524,7 +10529,7 @@ class OkuChart extends HTMLElement {
             '<text x="' + lx + '" y="' + (py + 4) +
             '" text-anchor="' + anchor + '"' +
             ' class="okc-point-label" data-point-key="' + key + '"' +
-            ' data-dot-x="' + px + '" data-dot-off="' + labelOffset + '" tabindex="0">' +
+            ' data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="' + labelOffset + '" tabindex="0">' +
             escapeXml(p.label) + '</text>'
           );
         }
@@ -10790,10 +10795,25 @@ class OkuChart extends HTMLElement {
     var labels = Array.prototype.slice.call(svg.querySelectorAll('.okc-point-label'));
     if (labels.length < 1) return;
     // Reset any prior adjustments (re-render path: zoom/pan).
+    Array.prototype.forEach.call(svg.querySelectorAll('.okc-label-leader'), function (l) { l.remove(); });
     labels.forEach(function (l) {
       l.classList.remove('okc-label-hidden', 'okc-label-shifted');
       if (l.dataset.origY) l.setAttribute('y', l.dataset.origY);
       else l.dataset.origY = l.getAttribute('y');
+    });
+    /* A label is set in viewBox units and the svg is drawn at whatever
+       its column gives it: a 640-unit scatter at 360px wide drew its
+       10.5-unit labels at about 5px, which no one reads. The label's
+       size is raised in units until it is 8px on screen; that costs
+       room, and what no longer fits is hidden below (hover or focus on
+       its dot brings it back, and the dot's reading names it). */
+    var vbw = svg.viewBox && svg.viewBox.baseVal && svg.viewBox.baseVal.width;
+    var onScreen = svg.getBoundingClientRect().width;
+    var unitPx = vbw && onScreen ? onScreen / vbw : 1;
+    labels.forEach(function (l) {
+      l.style.fontSize = '';
+      var fs = parseFloat(getComputedStyle(l).fontSize) || 10.5;
+      if (fs * unitPx < POINT_LABEL_MIN_PX) l.style.fontSize = (POINT_LABEL_MIN_PX / unitPx).toFixed(2) + 'px';
     });
     // Side before stacking. The emit picks the side from the dot's
     // position alone (`px < plotMidX`), which is right for a short
@@ -10865,6 +10885,23 @@ class OkuChart extends HTMLElement {
     }
     var offsets = [0, -lineH, lineH, -2 * lineH, 2 * lineH, -3 * lineH, 3 * lineH];
     var placed = [];
+    /* A label is not drawn over another point either: the stagger only
+       knew about labels, so at 390px a name landed on a neighbour's dot
+       and read 1.46:1 on its fill. Dots block with a 1-unit margin, not
+       the label gap — a label may sit close to a dot, not on it. */
+    var dots = [];
+    Array.prototype.forEach.call(svg.querySelectorAll('.okc-dot'), function (d) {
+      var db;
+      try { db = d.getBBox(); } catch (e) { return; }
+      if (db && db.width) dots.push({ x1: db.x - 1, x2: db.x + db.width + 1, y1: db.y - 1, y2: db.y + db.height + 1 });
+    });
+    function onDot(c) {
+      for (var q = 0; q < dots.length; q++) {
+        var d = dots[q];
+        if (c.x1 < d.x2 && d.x1 < c.x2 && c.y1 < d.y2 && d.y1 < c.y2) return true;
+      }
+      return false;
+    }
     function hitsNoFly(cand) {
       // The plot clip is a no-fly zone from the outside in: an offset
       // that solves a collision by moving the label past the clip has
@@ -10876,7 +10913,7 @@ class OkuChart extends HTMLElement {
       for (var k = 0; k < offsets.length; k++) {
         var oy = offsets[k];
         var cand = { x1: box.x1, x2: box.x2, y1: box.y1 + oy, y2: box.y2 + oy };
-        if (hitsNoFly(cand)) continue;
+        if (hitsNoFly(cand) || onDot(cand)) continue;
         var hit = false;
         for (var p = 0; p < placed.length; p++) {
           if (clash(placed[p], cand)) { hit = true; break; }
@@ -10896,6 +10933,33 @@ class OkuChart extends HTMLElement {
         // via the CSS reveal rule.
         box.el.classList.add('okc-label-hidden');
       }
+    });
+    /* A label the stagger moved off its dot names a dot it no longer
+       sits beside: on a 40-point scatter, names floated where no point
+       was. A leader runs from the dot to the nearest edge of the
+       label's box, behind the label's halo, once the gap passes
+       LEADER_MIN units (a label at its own offset needs none). */
+    var NS = 'http://www.w3.org/2000/svg';
+    labels.forEach(function (el) {
+      if (!el.classList.contains('okc-label-shifted')) return;
+      var dx = parseFloat(el.dataset.dotX), dy = parseFloat(el.dataset.dotY);
+      var bb;
+      try { bb = el.getBBox(); } catch (e) { return; }
+      if (!bb || !isFinite(dx) || !isFinite(dy)) return;
+      var nx = Math.max(bb.x, Math.min(dx, bb.x + bb.width));
+      var ny = Math.max(bb.y, Math.min(dy, bb.y + bb.height));
+      var off = parseFloat(el.dataset.dotOff) || 0;
+      if (Math.hypot(nx - dx, ny - dy) <= off + LEADER_MIN) return;
+      var len = Math.hypot(nx - dx, ny - dy);
+      var r = Math.max(0, off - 8);  // the dot's radius: the emit offset is r + 8
+      var line = document.createElementNS(NS, 'line');
+      line.setAttribute('class', 'okc-label-leader');
+      line.setAttribute('data-point-key', el.dataset.pointKey || '');
+      line.setAttribute('x1', (dx + (nx - dx) * (r + 1) / len).toFixed(1));
+      line.setAttribute('y1', (dy + (ny - dy) * (r + 1) / len).toFixed(1));
+      line.setAttribute('x2', nx.toFixed(1));
+      line.setAttribute('y2', ny.toFixed(1));
+      el.parentNode.insertBefore(line, el);
     });
   }
 

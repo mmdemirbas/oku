@@ -7574,9 +7574,12 @@ oku-chart .okc-point-label.hovered {
    y-shift; labels that couldn't fit anywhere are hidden until their
    dot is hovered/focused. The existing setHover(key,on) toggles the
    .hovered class on the matching label, which reveals it. */
-oku-chart .okc-point-label.okc-label-shifted {
-  /* Visual hint that the label has been moved off the line. */
-  fill: var(--text-faint);
+/* A moved label says so with its leader line, so it keeps the label's
+   own ink: --text-faint measured 3.85:1 on the plot. */
+oku-chart .okc-label-leader {
+  stroke: var(--text-faint);
+  stroke-width: 0.75;
+  pointer-events: none;
 }
 oku-chart .okc-point-label.okc-label-shifted.hovered {
   fill: var(--accent-strong);
