@@ -120,6 +120,8 @@ IN_SECTIONS = """() => {
       // its buttons, and a 12px icon reads as a degenerate figure.
       ' .okt-tl-item, aside.insight, details.info-tip, .okt-copy-region,'  +
       ' td, th, pre code, .okt-diag-node,' +
+      // A reference list is text by nature: each entry's box is its ink.
+      ' ol.okt-references > li,' +
       // KaTeX draws a formula in HTML and its own faces, not in SVG:
       // the glyph box is the ink. A formula that failed or never loaded
       // keeps its TeX as text and has no such box.
