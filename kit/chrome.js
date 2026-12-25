@@ -16766,7 +16766,10 @@ function okuFitLabelGutter(labels, opts) {
     widest = Math.max(widest, String(l == null ? '' : l).length * chW);
   });
   var gutter = Math.min(maxW, Math.max(minW, widest + pad));
-  var maxChars = Math.max(3, Math.floor((gutter - pad) / chW));
+  // Never fewer than OKU_MIN_LABEL_CHARS kept in front of the ellipsis:
+  // a stub names nothing, and what still does not fit after paint is
+  // hidden by the post-paint fit rather than drawn as one.
+  var maxChars = Math.max(OKU_MIN_LABEL_CHARS + 1, Math.floor((gutter - pad) / chW));
   /* How many lines the caller's rows have room for. One by default:
      a chart with 20px rows cannot take a second line without the
      labels colliding. Charts with tall rows (bullet 42px, box-plot
@@ -16891,8 +16894,11 @@ function okuFitAxisTicks(labels, opts) {
   shown.forEach(function (i) { isShown[i] = true; });
   function cut(sTxt, room) {
     var max = room === undefined ? chars : Math.floor((room - gap) / chW);
-    if (max < 1) max = 1;
-    return sTxt.length <= max ? sTxt : sTxt.slice(0, Math.max(1, max - 1)).replace(/\s+$/, '') + '…';
+    // A cut keeps at least OKU_MIN_LABEL_CHARS in front of its ellipsis.
+    // `k…` is a stub, not a label; a label that still overflows at that
+    // length is hidden by the post-paint fit, its words on the reading.
+    if (max < OKU_MIN_LABEL_CHARS + 1) max = OKU_MIN_LABEL_CHARS + 1;
+    return sTxt.length <= max ? sTxt : sTxt.slice(0, max - 1).replace(/\s+$/, '') + '…';
   }
   return {
     step: step,
@@ -17084,6 +17090,10 @@ function __okuTextRowBounds(svg) {
       var tf = n.getAttribute && n.getAttribute('transform');
       if (tf && /rotate|matrix|skew/.test(tf)) return;
     }
+    // A label nobody can see takes no room from one they can: the point
+    // stagger hides what it cannot place with opacity, and that box would
+    // otherwise still push its visible neighbour into a stub.
+    if (el.checkVisibility && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return;
     var r = el.getBoundingClientRect();
     if (!r.width || !r.height) return;
     var cls = el.getAttribute('class') || '';
@@ -17109,18 +17119,81 @@ function __okuTextRowBounds(svg) {
     var had = out.get(el);
     out.set(el, { lo: had ? Math.max(had.lo, lo) : lo, hi: had ? Math.min(had.hi, hi) : hi });
   }
+  //
+  // And where splitting would leave either label under the readable
+  // minimum, the row is labelled FEWER instead: the later one is dropped
+  // and the earlier keeps its room. Two labels cut to `E…` and `K…` say
+  // nothing; one whole label and a gap say what the row is, and the
+  // dropped name is still on its mark's reading. The same move
+  // okuFitAxisTicks makes before paint, made here from measured boxes.
   rows.forEach(function (row) {
     if (row.items.length < 2) return;
     row.items.sort(function (a, b) { return a.r.left - b.r.left; });
+    var last = row.items[0], lastLo = -Infinity;
     for (var i = 1; i < row.items.length; i++) {
-      var a = row.items[i - 1], b = row.items[i];
-      if (a.r.right <= b.r.left + 1) continue;
-      var split = (a.r.right + b.r.left) / 2;
-      narrow(a.el, -Infinity, split - 2);
+      var b = row.items[i];
+      if (last.r.right <= b.r.left + 1) { last = b; lastLo = -Infinity; continue; }
+      var split = (last.r.right + b.r.left) / 2;
+      if (__okuSoleTextRun(b.el) &&
+          (__okuRoomInBand(last, lastLo, split - 2) < __okuReadableWidth(last) ||
+           __okuRoomInBand(b, split + 2, Infinity) < __okuReadableWidth(b))) {
+        out.set(b.el, { lo: -Infinity, hi: Infinity, drop: true });
+        continue;
+      }
+      narrow(last.el, -Infinity, split - 2);
       narrow(b.el, split + 2, Infinity);
+      last = b;
+      lastLo = split + 2;
     }
   });
   return out;
+}
+
+/* The fewest characters a shortened label may keep. One letter and an
+   ellipsis (`E…`) names nothing — a reader cannot tell which of a dozen
+   categories it was — so under this the post-paint fit hides the label
+   rather than drawing a stub; its full text stays on the mark's reading.
+   Three is where a prefix starts to tell names apart (`Mar…`, `Nor…`). */
+var OKU_MIN_LABEL_CHARS = 3;
+
+/* How wide a label is once cut to the minimum: that many characters plus
+   the ellipsis, at the label's own measured advance — or the whole label,
+   if it is shorter than that. */
+function __okuReadableWidth(item) {
+  var len = (item.el.textContent || '').length;
+  if (!len) return 0;
+  return Math.min(item.r.width, item.r.width / len * (OKU_MIN_LABEL_CHARS + 1));
+}
+
+/* How much of a label survives a band [lo, hi] along its row. Shortening
+   pulls a label toward its anchor, so what decides the room is where the
+   anchor sits: a start-anchored label keeps its left edge, an end-anchored
+   one its right, a centred one its middle. */
+function __okuRoomInBand(item, lo, hi) {
+  var anchor = 'start';
+  try { anchor = getComputedStyle(item.el).textAnchor || 'start'; } catch (e) { /* keep start */ }
+  var l = item.r.left, r = item.r.right;
+  var room;
+  if (anchor === 'end') room = hi < r ? 0 : r - lo;
+  else if (anchor === 'middle') room = 2 * Math.min((l + r) / 2 - lo, hi - (l + r) / 2);
+  else room = lo > l ? 0 : hi - l;
+  return Math.max(0, room);
+}
+
+/* Hide a label the fit could not keep readable, and say so on the node so
+   the next pass (a resize, the lightbox) starts from the whole label. The
+   text stays the full text and keeps a <title>, so the document still
+   holds the word; the reader reaches it on the mark's own reading. */
+function __okuFitHide(el, run, full) {
+  if (run) run.nodeValue = full;
+  el.__okuFitHidden = true;
+  el.style.visibility = 'hidden';
+  el.setAttribute('data-oku-fit-hidden', '');
+  if (!el.querySelector('title')) {
+    var t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+    t.textContent = full;
+    el.appendChild(t);
+  }
 }
 
 function __okuFitSvgTextToViewBox(svg) {
@@ -17145,6 +17218,11 @@ function __okuFitSvgTextToViewBox(svg) {
     var r = __okuSoleTextRun(el);
     if (r && el.__okuFullText != null) r.nodeValue = el.__okuFullText;
     if (el.__okuAnchor) el.setAttribute('text-anchor', el.__okuAnchor);
+    if (el.__okuFitHidden) {
+      el.__okuFitHidden = false;
+      el.style.visibility = '';
+      el.removeAttribute('data-oku-fit-hidden');
+    }
   });
   var slack = __okuFitSlack(svg, outer);
   var rows = __okuTextRowBounds(svg);
@@ -17155,6 +17233,11 @@ function __okuFitSvgTextToViewBox(svg) {
     if (clipped.right - clipped.left < 12 || clipped.bottom - clipped.top < 6) clipped = outer;
     var box = { left: clipped.left, right: clipped.right, top: clipped.top, bottom: clipped.bottom };
     var rb = rows.get(el);
+    if (rb && rb.drop) {
+      var dropRun = __okuSoleTextRun(el);
+      __okuFitHide(el, dropRun, dropRun ? dropRun.nodeValue : el.textContent);
+      return;
+    }
     if (rb) {
       if (isFinite(rb.lo)) box.left = Math.max(box.left, rb.lo);
       if (isFinite(rb.hi)) box.right = Math.min(box.right, rb.hi);
@@ -17191,10 +17274,11 @@ function __okuFitSvgTextToViewBox(svg) {
       if (__okuTextOverflow(el, box) <= slack) { best = run.nodeValue; lo = mid + 1; }
       else hi = mid - 1;
     }
-    // Nothing fits when the anchor itself sits outside the box. One
-    // character plus the ellipsis still says "there is more here", and
-    // the title carries the whole of it.
-    run.nodeValue = best === null ? full.slice(0, 1) + '…' : best;
+    // Nothing fits when the anchor itself sits outside the box, and a
+    // prefix under OKU_MIN_LABEL_CHARS says nothing: both are hidden
+    // below rather than drawn as a stub.
+    if (best === null) { __okuFitHide(el, run, full); return; }
+    run.nodeValue = best;
     // Then check the answer instead of trusting it. Reading a rect back
     // in the same task as the write that caused it can return the
     // measurement of the PREVIOUS string, which lands the search one
@@ -17208,6 +17292,11 @@ function __okuFitSvgTextToViewBox(svg) {
       var shown = run.nodeValue.replace(/…$/, '');
       if (shown.length < 2) break;
       run.nodeValue = shown.slice(0, shown.length - 1).replace(/\s+$/, '') + '…';
+    }
+    var kept = run.nodeValue.replace(/…$/, '').replace(/\s+$/, '');
+    if (kept.length < OKU_MIN_LABEL_CHARS) {
+      __okuFitHide(el, run, full);
+      return;
     }
     if (!el.querySelector('title')) {
       var t = document.createElementNS('http://www.w3.org/2000/svg', 'title');
