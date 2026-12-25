@@ -1060,7 +1060,10 @@ def _coerce_front_matter_value(raw: str):
 # must be the same character and at least as long. Tilde fences are the
 # GFM way to show a backtick-fenced sample verbatim, so the CLI has to
 # agree with the renderer on them.
-_FENCE_OPEN_RE = re.compile(r"^([`~]{3,})\s*([\w-]*)[^\n]*$")
+_FENCE_OPEN_RE = re.compile(r"^([`~]{3,})\s*([\w-]*)([^\n]*)$")
+# `{#id}` in the rest of an info string: ```` ```math {#eq-energy} ```` is
+# an equation a `[](#eq-energy)` names. Mirrors renderer.js.
+_FENCE_INFO_ID_RE = re.compile(r"\{#([^\s{}]+)\}")
 
 
 def _fence_close_re(opener: str) -> re.Pattern[str]:
@@ -1235,6 +1238,10 @@ def md_to_v2_page(
                     body_lines.append(lines[j])
                     j += 1
                 block = _lift_fence_block(lang, "\n".join(body_lines))
+                if block is not None and lang == "math":
+                    eq_id = _FENCE_INFO_ID_RE.search(m.group(3) or "")
+                    if eq_id:
+                        block["id"] = eq_id.group(1)
                 if block is None:
                     buf.append(line)
                     buf.extend(body_lines)
@@ -2259,8 +2266,10 @@ def page_to_md(page: dict) -> str:
                     seg += " {#" + str(blk["id"]) + "}"
             parts.append(seg)
             continue
-        if kind == "math" and isinstance(blk.get("tex"), str) and set(blk) <= {"k", "tex"}:
-            parts.append("```math\n" + blk["tex"] + "\n```")
+        if kind == "math" and isinstance(blk.get("tex"), str) and set(blk) <= {"k", "tex", "id"}:
+            eq_id = blk.get("id")
+            info = f" {{#{eq_id}}}" if isinstance(eq_id, str) and eq_id else ""
+            parts.append("```math" + info + "\n" + blk["tex"] + "\n```")
             continue
         payload = {kk: v for kk, v in blk.items() if kk != "k"}
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
@@ -3286,7 +3295,7 @@ _HTML_ATTR_RE = re.compile(r"""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 # A same-page link with no words: `[](#id)`. The fragment may be
 # percent-encoded, as any href may.
 _MD_XREF_RE = re.compile(r"(?<!!)\[\]\(#(?![gxf]/)([^)\s]+)\)")
-_NUMBERED_KINDS = {"diagram", "image", "svg", "chart", "chart-grid", "table"}
+_NUMBERED_KINDS = {"diagram", "image", "svg", "chart", "chart-grid", "table", "math"}
 _MD_LINK_TARGET_RE = re.compile(r"\]\(\s*<?([^)\s<>]+?)>?(?:\s+[\"'(][^\n]*?)?\s*\)")
 # A destination the kit does not own: another origin, a registry
 # reference (checked separately), or a data URI.
@@ -3519,6 +3528,23 @@ def _split_md_fences(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, 
     if close_re is not None:
         fences.append((fence_start, fence_lang, "\n".join(fence_body), False))
     return prose, fences
+
+
+def _md_math_fence_ids(text: str) -> list[tuple[int, str]]:
+    """`(line, id)` for every ```math {#id} fence left in a markdown
+    string — a JSON page's string or an `example` block's output, which
+    the renderer lifts and numbers in the browser. A fence inside another
+    fence is a sample and lifts nothing, which `_split_md_fences` decides."""
+    lines = text.split("\n")
+    out: list[tuple[int, str]] = []
+    for lineno, lang, _body, _closed in _split_md_fences(text)[1]:
+        if lang != "math":
+            continue
+        m = _FENCE_OPEN_RE.match(lines[lineno - 1])
+        found = _FENCE_INFO_ID_RE.search(m.group(3) or "") if m else None
+        if found:
+            out.append((lineno, found.group(1)))
+    return out
 
 
 def _math_string_issues(
@@ -4886,7 +4912,7 @@ def check_pages(
                         absolute = _abs(int(m_line.group(1))) if m_line else None
                         shown = re.sub(r"\bline \d+", f"line {absolute}", loc) if absolute else loc
                     add(p, severity, code, f"{where} {shown}", message, line=absolute)
-                for lineno, hid in heading_ids:
+                for lineno, hid in [*heading_ids, *_md_math_fence_ids(blk)]:
                     if hid in seen_ids:
                         add(
                             p,
@@ -5041,6 +5067,8 @@ def check_pages(
             # ext-ref resolution and process-prose rules.
             link_refs.extend((where, h, None) for h in _iter_block_hrefs(blk))
             for s in _iter_block_strings(blk):
+                for _lineno, eq_id in _md_math_fence_ids(s):
+                    seen_ids[eq_id] = seen_ids.get(eq_id, 0) + 1
                 s_refs = _INLINE_CODE_RE.sub("", s)
                 gloss_refs.extend((where, t, None, None) for t in _MD_GLOSS_REF_RE.findall(s_refs))
                 extref_refs.extend((where, x, None, None) for x in _MD_EXTREF_REF_RE.findall(s_refs))
@@ -5102,8 +5130,8 @@ def check_pages(
                 f"{where} #{ident}",
                 f"`[](#{ident})` refers to nothing on this page, so the sentence shows `#{ident}` where "
                 'it meant to say "Figure N" or a section\'s title. Give the figure that id '
-                '(`"id"` in its payload, or `*Caption* {#id}` under a mermaid fence), or fix the reference.'
-                + _did_you_mean(ident, set(seen_ids)),
+                '(`"id"` in its payload, `*Caption* {#id}` under a mermaid fence, or ```math {#id} on a '
+                "formula), or fix the reference." + _did_you_mean(ident, set(seen_ids)),
                 line=ref_line,
             )
         links_by_page[p] = [r for r in link_refs if not (r[1].startswith("#") and r[1][1:] in dangling)]

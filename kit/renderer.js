@@ -903,22 +903,27 @@
   // GitHub and every other renderer uses.
   let __anchorIds = new Set();
 
-  function resetAnchorIds() { __anchorIds = new Set(); __figureCount = { figure: 0, table: 0 }; }
+  function resetAnchorIds() { __anchorIds = new Set(); __figureCount = { figure: 0, table: 0, equation: 0 }; }
 
   /* Figures and tables are numbered per page, in document order, each
      on its own count. A block takes a number when it has a caption or an
      `id`: the caption makes it a figure the text talks about, the id
      makes it one the text points at, and a reference needs a number to
      say. Numbered here, while the page is built, so both delivery modes
-     and an editor's preview give the same number from the same walk. */
-  let __figureCount = { figure: 0, table: 0 };
-  const FIGURE_KINDS = { diagram: 'figure', image: 'figure', svg: 'figure', chart: 'figure', 'chart-grid': 'figure', table: 'table' };
+     and an editor's preview give the same number from the same walk.
+
+     A display formula is numbered on a third count, and only when it has
+     an id (```math {#eq-x}): a formula carries no caption, and a number
+     nobody refers to is noise beside every formula on the page. */
+  let __figureCount = { figure: 0, table: 0, equation: 0 };
+  const FIGURE_KINDS = { diagram: 'figure', image: 'figure', svg: 'figure', chart: 'figure', 'chart-grid': 'figure', table: 'table', math: 'equation' };
 
   /* "Figure 3" / "Table 2", in the page's language. `Figure` and `Table`
      are words an author writes, so the keys are namespaced (`menu:`) and
      the element carries its template for the localize pass, which runs
      after a served page's string table arrives. */
   function figureWord(kind, n) {
+    if (kind === 'equation') return '(' + n + ')';
     return typeof okuFigureWord === 'function'
       ? okuFigureWord(kind, n)
       : (kind === 'table' ? 'Table ' : 'Figure ') + n;
@@ -954,9 +959,21 @@
     const caption = typeof block.caption === 'string' && block.caption.trim() ? block.caption : '';
     const id = typeof block.id === 'string' && block.id.trim() ? block.id.trim() : '';
     if (!caption && !id) return el;
+    if (kind === 'equation' && !id) return el;
     const n = ++__figureCount[kind];
     let host = el;
-    if (block.k === 'image' || block.k === 'svg') {
+    if (kind === 'equation') {
+      // The number sits at the formula's right, outside it: KaTeX
+      // rewrites the <oku-math> it draws into, and "(3)" is not TeX.
+      const eq = document.createElement('div');
+      eq.className = 'okt-equation';
+      eq.appendChild(el);
+      const num = document.createElement('span');
+      num.className = 'okt-eqnum';
+      num.textContent = figureWord(kind, n);
+      eq.appendChild(num);
+      host = eq;
+    } else if (block.k === 'image' || block.k === 'svg') {
       let cap = el.querySelector(':scope > figcaption');
       if (!cap) { cap = document.createElement('figcaption'); el.appendChild(cap); }
       prependFigureLabel(cap, kind, n, !!caption);
@@ -998,6 +1015,7 @@
         const kind = t.getAttribute('data-oku-numkind');
         const n = t.getAttribute('data-oku-num');
         a.textContent = figureWord(kind, n);
+        if (kind === 'equation') return;
         a.setAttribute('data-oku-t', kind === 'table' ? 'menu:Table {0}' : 'menu:Figure {0}');
         a.setAttribute('data-oku-t0', n);
         return;
@@ -1047,7 +1065,7 @@
       // Lets authors nest a 3-tick fenced sample inside a 4-tick outer
       // fence — the CommonMark-compliant way to show markdown code
       // samples that contain code fences.
-      const fence = line.match(/^(`{3,}|~{3,})\s*([\w-]*)[^\n]*$/);
+      const fence = line.match(/^(`{3,}|~{3,})\s*([\w-]*)([^\n]*)$/);
       if (fence) {
         const openLen = fence[1].length;
         const fenceChar = fence[1].charAt(0);
@@ -1062,6 +1080,12 @@
         i++; // skip closing fence
         const fsrc = body.join('\n');
         const typed = liftTypedFence(lang, fsrc);
+        // ```math {#eq-x}: the rest of the info string names the
+        // equation. Mirrors `_FENCE_INFO_ID_RE` in cli.py.
+        if (typed && typed.k === 'math') {
+          const eqId = (fence[3] || '').match(/\{#([^\s{}]+)\}/);
+          if (eqId) typed.id = eqId[1];
+        }
         if (typed) {
           // Italic-caption convention — diagrams only (the one typed
           // block whose schema carries `caption`).

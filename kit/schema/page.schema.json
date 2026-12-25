@@ -193,6 +193,11 @@
           "type": "string",
           "minLength": 1,
           "description": "TeX source, in the subset KaTeX supports."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this equation, written ```math {#id}. Giving a formula an id numbers it, \"(N)\" at its right, and a `[](#id)` link elsewhere on the page renders as \"(N)\"."
         }
       }
     },

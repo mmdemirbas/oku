@@ -35,10 +35,16 @@ def test_an_id_with_no_caption_still_migrates() -> None:
     assert cli.md_to_v2_page(cli.page_to_md(page))["b"] == page["b"]
 
 
-@pytest.mark.parametrize("kind", sorted(cli._NUMBERED_KINDS))
+@pytest.mark.parametrize("kind", sorted(cli._NUMBERED_KINDS - {"math"}))
 def test_every_numbered_kind_takes_an_id_and_a_caption(kind: str) -> None:
     props = SCHEMA["$defs"][kind]["properties"]
     assert "id" in props and "caption" in props
+
+
+def test_an_equation_takes_an_id_and_no_caption() -> None:
+    """A formula is numbered by its id alone (test_equation_numbers.py)."""
+    props = SCHEMA["$defs"]["math"]["properties"]
+    assert "id" in props and "caption" not in props
 
 
 def _check(tmp_path: Path, body: str) -> list[dict]:

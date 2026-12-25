@@ -187,6 +187,12 @@ KaTeX yalnızca formül içeren sayfada, kitin kendi kopyasından yüklenir (sab
 {"code":{"k":"code","src":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nEnerji $E = mc^2$'dir ve $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ yakınsar. Fiyatı $5 ile $10 arası — para metin olarak kalır.","lang":"markdown"},"output":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nEnerji $E = mc^2$'dir ve $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ yakınsar. Fiyatı $5 ile $10 arası — para metin olarak kalır."}
 ```
 
+Kimliği olan bir ayrık formül numaralanır. Kimliği çitin bilgi dizgesine yazın, ```` ```math {#eq-energy} ````; formül, sütunun sağ kenarında belge sırasıyla kendi sayacından "(N)" alır. Kimliği olmayan formül numara almaz, sayaçta da yer tutmaz; kimsenin anmadığı bir numara yalnızca gürültüdür. Sayfanın başka bir yerindeki `[](#eq-energy)`, bir şekle yapılan başvurunun "Şekil 1" demesi gibi "(1)" der ve formülden önce de gelebilir. Numara her dilde aynı biçimdedir, çevrilecek bir sözcük yoktur. Kimlik, başlık ve şekil kimlikleriyle aynı ad alanını paylaşır; sayfada olmayan bir kimliğe başvuru `oku check` içinde `xref-dangling` olur. JSON yükünde blok `"id"` alır.
+
+```oku-example
+{"code":{"k":"code","src":"Kütle ve enerji tek bir niceliktir, [](#eq-ref-energy) bunu söyler.\n\n```math {#eq-ref-energy}\nE = mc^2\n```","lang":"markdown"},"output":"Kütle ve enerji tek bir niceliktir, [](#eq-ref-energy) bunu söyler.\n\n```math {#eq-ref-energy}\nE = mc^2\n```"}
+```
+
 ## Vurgu yapı taşları {#emphasis}
 
 callout, insight, info-tip — içeriği farklı ağırlıklarla öne çıkarmanın üç yolu. Ağırlığı, okuyucuya vermek istediğiniz işarete göre seçin.
@@ -515,7 +521,7 @@ Satır içi örnek — bu paragrafın üzerine gelin ya da odaklanın, aşağıd
 
 Metnin sözünü ettiği şekle bir numara verilir. `caption` ya da `id` taşıyan bir diyagram, grafik, grafik ızgarası, görsel ya da svg "Şekil N" olur; bunlardan birini taşıyan tablo "Tablo N" olur. Her sayfada ikisinin de kendi sayacı vardır ve belge sırasını izler. Numara alt yazının başında, eğik değil dik harfle, alt yazının kendi sözcüklerinden önce gelir. Tablonun alt yazısı tablonun üstünde, şeklinki altında durur.
 
-Kendi sözcüğü olmayan bir bağlantı, `[](#id)`, gösterdiği şeyi söyler: o tablo için "Tablo 1", o şekil için "Şekil 2", bir bölüm için başlığı. Başvuru adını andığı şekilden önce gelebilir; üstüne başka bir şekil eklendiğinde de şekli izler. JSON yükünde şekil `"id"` ve `"caption"` alır. Mermaid çitinin altında kimliği eğik alt yazı satırı taşır: `*Akış.* {#flow}`. Sözcükler sayfanın dilini izler (İngilizce sayfada "Figure 2"); kenar şeridi de numaralı bir şekli numarasıyla anar. Hiçbir yere varmayan `[](#id)`, `oku check` içinde satırıyla bir hata olan `xref-dangling` olur; çünkü cümle "Şekil 2" demek isterken `#id` gösterir. Şeklin kimliği başlık kimlikleriyle aynı ad alanını paylaşır.
+Kendi sözcüğü olmayan bir bağlantı, `[](#id)`, gösterdiği şeyi söyler: o tablo için "Tablo 1", o şekil için "Şekil 2", bir bölüm için başlığı. Başvuru adını andığı şekilden önce gelebilir; üstüne başka bir şekil eklendiğinde de şekli izler. JSON yükünde şekil `"id"` ve `"caption"` alır. Mermaid çitinin altında kimliği eğik alt yazı satırı taşır: `*Akış.* {#flow}`. Kimliği olan bir formül kendi sayacından "(N)" alır, başvurusu da "(N)" der ([math](#math)). Sözcükler sayfanın dilini izler (İngilizce sayfada "Figure 2"); kenar şeridi de numaralı bir şekli numarasıyla anar. Hiçbir yere varmayan `[](#id)`, `oku check` içinde satırıyla bir hata olan `xref-dangling` olur; çünkü cümle "Şekil 2" demek isterken `#id` gösterir. Şeklin kimliği başlık kimlikleriyle aynı ad alanını paylaşır.
 
 ````markdown
 Çalıştırma maliyeti [](#ref-costs) içinde.

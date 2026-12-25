@@ -8984,6 +8984,26 @@ oku-math.okt-math-error {
   text-decoration: underline wavy var(--danger);
   text-underline-offset: 3px;
 }
+/* A numbered equation (```math {#id}): the formula keeps the centre of
+   the column and its "(3)" sits at the right edge, as in print. A grid
+   rather than a float, so a formula wide enough to scroll scrolls inside
+   its own track and never runs under the number. */
+.okt-equation {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 12px;
+  margin: 1.2em 0;
+}
+.okt-equation > oku-math[display] {
+  margin: 0;
+}
+.okt-eqnum {
+  font-family: var(--font-read);
+  font-variant-numeric: tabular-nums lining-nums;
+  color: var(--text-soft);
+  white-space: nowrap;
+}
 
 /* ============ Figure numbers and cross-references ============ *
  * A captioned or anchored figure carries "Figure 3" at the head of its

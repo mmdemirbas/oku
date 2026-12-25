@@ -187,6 +187,12 @@ KaTeX loads only on a page that has a formula, from the kit's vendored copy (one
 {"code":{"k":"code","src":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nThe energy is $E = mc^2$, and $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ converges. It costs $5 and $10 — money stays prose.","lang":"markdown"},"output":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nThe energy is $E = mc^2$, and $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ converges. It costs $5 and $10 — money stays prose."}
 ```
 
+A display formula with an id is numbered. Write the id in the fence's info string, ```` ```math {#eq-energy} ````, and the formula gets "(N)" at the right edge of the column, on its own count in document order. A formula with no id takes no number and no count, because a number nobody refers to is noise. `[](#eq-energy)` elsewhere on the page says "(1)", like a figure reference says "Figure 1", and it may come before the formula. The number is the same word in every language, so nothing is translated. The id shares the namespace of heading and figure ids, and a reference to an id that is not on the page is `xref-dangling` in `oku check`. In a JSON payload the block takes `"id"`.
+
+```oku-example
+{"code":{"k":"code","src":"Mass and energy are one quantity, as [](#eq-ref-energy) says.\n\n```math {#eq-ref-energy}\nE = mc^2\n```","lang":"markdown"},"output":"Mass and energy are one quantity, as [](#eq-ref-energy) says.\n\n```math {#eq-ref-energy}\nE = mc^2\n```"}
+```
+
 ## Emphasis primitives {#emphasis}
 
 callout, insight, info-tip — three ways to highlight content with different weight. Match weight to reader signal.
@@ -515,7 +521,7 @@ Inline sample — hover or focus this paragraph and the callout below tints in s
 
 A figure the text talks about gets a number. A diagram, chart, chart grid, image or svg with a `caption` or an `id` is "Figure N"; a table with either is "Table N". Each has its own count, in document order, on every page. The number opens the caption, upright, before the caption's own words. A table's caption sits above the table and a figure's below it.
 
-A link with no words, `[](#id)`, says what it points at: "Table 1" for that table, "Figure 2" for that figure, the title for a section. A reference may come before the figure it names, and it follows the figure when another one is inserted above it. In a JSON payload, the figure takes `"id"` and `"caption"`. Under a mermaid fence, the italic caption line takes the id: `*The pipeline.* {#flow}`. The words follow the page's language ("Şekil 2" on a Turkish page), and the rail names a numbered figure by its number. A `[](#id)` that lands on nothing is `xref-dangling` in `oku check`, an error at its line, because the sentence would show `#id` where it meant to say "Figure 2". A figure's id shares the namespace of heading ids.
+A link with no words, `[](#id)`, says what it points at: "Table 1" for that table, "Figure 2" for that figure, the title for a section. A reference may come before the figure it names, and it follows the figure when another one is inserted above it. In a JSON payload, the figure takes `"id"` and `"caption"`. Under a mermaid fence, the italic caption line takes the id: `*The pipeline.* {#flow}`. A formula with an id is numbered "(N)" on its own count, and its reference says "(N)" ([math](#math)). The words follow the page's language ("Şekil 2" on a Turkish page), and the rail names a numbered figure by its number. A `[](#id)` that lands on nothing is `xref-dangling` in `oku check`, an error at its line, because the sentence would show `#id` where it meant to say "Figure 2". A figure's id shares the namespace of heading ids.
 
 ````markdown
 Run cost is in [](#ref-costs).

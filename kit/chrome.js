@@ -4904,6 +4904,9 @@ function okuReadingBody(payload) {
    literal calls rather than one built key, so the coverage test sees
    both. */
 function okuFigureWord(kind, n) {
+  // An equation is named by its number alone, as a formula is in print:
+  // "(3)". No word, so nothing to translate.
+  if (kind === 'equation') return '(' + n + ')';
   var out = kind === 'table' ? okuT('menu:Table {0}', n) : okuT('menu:Figure {0}', n);
   return out.indexOf('menu:') === 0 ? out.slice(5) : out;
 }

@@ -95,6 +95,12 @@ figure is inserted above it. In a payload the figure takes `"id"` and
 `"caption"`; under a mermaid fence the italic caption line takes the id:
 `*The pipeline.* {#flow}`.
 
+**Numbers on equations.** A display formula is numbered only when it has
+an id, written in the info string: ```` ```math {#eq-energy} ````. It
+gets "(N)" at the column's right, on its own count, and `[](#eq-energy)`
+writes "(N)". Give an id to the formulas the text refers to, and to no
+others.
+
 ## How figures fail
 
 **The repetition test:** are you producing the same shape (table,
