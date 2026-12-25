@@ -119,7 +119,11 @@ IN_SECTIONS = """() => {
       // this list the only thing matching is the clipboard glyph on
       // its buttons, and a 12px icon reads as a degenerate figure.
       ' .okt-tl-item, aside.insight, details.info-tip, .okt-copy-region,'  +
-      ' td, th, pre code, .okt-diag-node'
+      ' td, th, pre code, .okt-diag-node,' +
+      // KaTeX draws a formula in HTML and its own faces, not in SVG:
+      // the glyph box is the ink. A formula that failed or never loaded
+      // keeps its TeX as text and has no such box.
+      ' oku-math .katex-html'
     );
     let widest = 0;
     painted.forEach((el) => {
@@ -143,6 +147,14 @@ def _render(page, url: str, group: str) -> dict:
     page.wait_for_function(
         "() => { const d = document.querySelectorAll('oku-diagram');"
         "        return [...d].every((x) => x._rendered || /Parse error/.test(x.textContent)); }",
+        timeout=45000,
+    )
+    # A formula waits on KaTeX the way a diagram waits on mermaid: the
+    # vendored copy, else the CDN. Measuring before it lands reads the
+    # loading state as an empty box.
+    page.wait_for_function(
+        "() => [...document.querySelectorAll('oku-math')].every((m) => m.querySelector('.katex')"
+        "        || m.matches('.okt-math-error, .okt-math-unloaded'))",
         timeout=45000,
     )
     # The kit marks images `loading="lazy"`, so one below the fold has
