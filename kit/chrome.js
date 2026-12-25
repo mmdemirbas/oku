@@ -17493,9 +17493,15 @@ function markSpan(a, b, gap) {
   return { start: lo + g / 2, size: markSize(hi - lo - g) };
 }
 
+/* Compact, by magnitude: k, M and B. With k alone a population or a
+   revenue figure read `1200000k` on every axis and label that printed it
+   — seven digits and a suffix, which is longer than the number and says
+   less. */
 function fmtNum(n) {
   if (n === undefined || n === null) return '';
   var abs = Math.abs(n);
+  if (abs >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
+  if (abs >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
   if (abs >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
   if (abs >= 10) return n.toFixed(0);
   if (abs >= 1) return n.toFixed(1).replace(/\.0$/, '');
@@ -17564,8 +17570,13 @@ function fmtTicks(values) {
     }
     return out;
   }
+  // The largest unit the axis reaches that can still say every tick in
+  // one decimal: B, then M, then k. With k alone an axis to 80 million
+  // read `80000k`.
   var got = null;
-  if (maxAbs >= 1000) got = spell(1000, 0, 'k') || spell(1000, 1, 'k');
+  if (maxAbs >= 1e9) got = spell(1e9, 0, 'B') || spell(1e9, 1, 'B');
+  if (!got && maxAbs >= 1e6) got = spell(1e6, 0, 'M') || spell(1e6, 1, 'M');
+  if (!got && maxAbs >= 1000) got = spell(1000, 0, 'k') || spell(1000, 1, 'k');
   for (var dp = 0; !got && dp <= 6; dp++) got = spell(1, dp, '');
   return got || values.map(String);
 }

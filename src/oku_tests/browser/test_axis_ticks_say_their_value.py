@@ -198,6 +198,13 @@ def kit_page(browser):
         ([0, 9.25, 18.5, 27.75, 37], ["0", "9", "19", "28", "37"]),
         # k cannot say a log axis's small end in one decimal: plain.
         ([1, 10, 100, 1000, 10000], ["1", "10", "100", "1000", "10000"]),
+        # The largest unit that says every tick in one decimal. With k
+        # alone an axis to 80 million read `80000k`.
+        ([0, 2e7, 4e7, 6e7, 8e7], ["0", "20M", "40M", "60M", "80M"]),
+        ([0, 1.2e6, 2.4e6], ["0", "1.2M", "2.4M"]),
+        ([0, 1.5e9, 3e9], ["0", "1.5B", "3B"]),
+        # M would need two decimals here, so the axis stays in k.
+        ([0, 250000, 500000, 750000, 1000000], ["0", "250k", "500k", "750k", "1000k"]),
     ],
 )
 def test_fmt_ticks(kit_page, values, labels) -> None:

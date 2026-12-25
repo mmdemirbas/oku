@@ -818,7 +818,8 @@ class TestPayloadBudget:
     # Then by hexbin and horizon marks kept inside the plot: 1,641,700.
     # Then by dense labels kept apart (slope spread, polar-area chord cap,
     # pareto diagonal thinning, connected-scatter stagger): 1,647,353.
-    KIT_BUDGET_BYTES = 1_647_800
+    # Then by M and B beside k in fmtNum and fmtTicks: 1,648,047.
+    KIT_BUDGET_BYTES = 1_648_500
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
