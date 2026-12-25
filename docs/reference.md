@@ -175,6 +175,18 @@ Each annotation can also declare `lines` (a 1-based line spec — `"3"`, `"1-3"`
 {"code":{"k":"code","src":"{\n  \"kind\": \"annotated-code\",\n  \"language\": \"javascript\",\n  \"source\": \"const x = 1; // (1)\\nfunction greet(name) {\\n  return `Hello, ${name}!`;\\n}\",\n  \"annotations\": [\n    { \"id\": 1, \"content\": \"<code>const</code> creates a block-scoped binding.\" },\n    { \"id\": 2, \"content\": \"Function body — highlights lines 2-4.\", \"lines\": \"2-4\" },\n    { \"id\": 3, \"content\": \"Template-literal interpolation.\", \"match\": \"${name}\" }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","src":"const x = 1; // (1)\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}","lang":"javascript","annotations":[{"id":1,"content":"<code>const</code> creates a block-scoped binding."},{"id":2,"content":"Function body — hovering this chip highlights lines 2-4 in the gutter.","lines":"2-4"},{"id":3,"content":"Template-literal interpolation — hovering this chip highlights the <code>${name}</code> substring.","match":"${name}"}]}}
 ```
 
+### math {#math}
+
+A formula, drawn by KaTeX. A ```` ```math ```` fence is a display formula, set on its own line and centred. Inside a sentence, `$…$` is an inline formula and `$$…$$` a display one. GitHub draws both forms too, so the source stays portable.
+
+A `$` is usually money, so a formula has to look like one. The opening `$` is followed by a character that is not a space, the closing `$` follows one, and no digit comes straight after the closing `$`. A `$` before punctuation and `${` never open a formula. `\$` is a literal dollar sign, and a `$` inside a code span is code. So `$5 and $10`, `$10-$20` and `${HOME}` stay prose.
+
+KaTeX loads only on a page that has a formula, from the kit's vendored copy (one pinned release, its fonts included, so formulas draw offline). Formulas use the text colour, so they follow the theme. `oku check` reports a formula KaTeX will refuse at its line: unbalanced braces or environments are `math-invalid`, and a command KaTeX does not define is `math-unknown-command`. A formula that still fails in the browser shows its source in place and raises a warning in the indicator.
+
+```oku-example
+{"code":{"k":"code","src":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nThe energy is $E = mc^2$, and $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ converges. It costs $5 and $10 — money stays prose.","lang":"markdown"},"output":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nThe energy is $E = mc^2$, and $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ converges. It costs $5 and $10 — money stays prose."}
+```
+
 ## Emphasis primitives {#emphasis}
 
 callout, insight, info-tip — three ways to highlight content with different weight. Match weight to reader signal.

@@ -121,6 +121,8 @@ _MARKDOWN_MARKER = {
     "code": "```python",
     "image": "![What the pipeline does](diagram.png)",
     "svg": "<svg",
+    # The fence lifts to a typed block; the sentence after it stays prose.
+    "math": "$E = mc^2$",
 }
 
 

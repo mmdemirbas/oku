@@ -1222,8 +1222,8 @@ _EXPORT_DIRS = ("glossary", "extrefs", "i18n")
 
 # The export is layers, each a directory named for its content,
 # `<name>-<16 hex>`: the core (oku's own files: the four a stub names,
-# i18n, the registries) and one per vendored dependency (fonts, mermaid,
-# prism). A host that keeps each address for good — pano's /k/ — then
+# i18n, the registries) and one per vendored dependency (fonts, katex,
+# mermaid, prism). A host that keeps each address for good — pano's /k/ — then
 # takes an oku release that changed only oku's code as one new core
 # layer, and readers download only that: mermaid's 3.3 MB, the fonts and
 # the grammars keep their addresses and stay in every browser's cache.

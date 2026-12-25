@@ -214,7 +214,9 @@ def test_every_inline_prefix_the_renderer_dispatches_is_a_named_kind() -> None:
 # a pattern that stops matching fails here instead of passing with an
 # empty set — the failure mode of every source-scraping check.
 
-CLI_SRC = Path(cli.__file__).read_text(encoding="utf-8")
+# The check's own module and the one it hands formulas to: `oku check`
+# reports what tex.py finds, so those codes are the table's business too.
+CLI_SRC = Path(cli.__file__).read_text(encoding="utf-8") + Path(cli._tex.__file__).read_text(encoding="utf-8")
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 
 

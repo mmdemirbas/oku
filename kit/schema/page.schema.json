@@ -100,6 +100,9 @@
           "$ref": "#/$defs/diagram"
         },
         {
+          "$ref": "#/$defs/math"
+        },
+        {
           "$ref": "#/$defs/image"
         },
         {
@@ -166,6 +169,25 @@
         },
         "caption": {
           "type": "string"
+        }
+      }
+    },
+    "math": {
+      "type": "object",
+      "required": [
+        "k",
+        "tex"
+      ],
+      "additionalProperties": false,
+      "description": "A display formula, drawn by KaTeX. Written as a ```math fence; inside a sentence, `$…$` is an inline formula and `$$…$$` a display one.",
+      "properties": {
+        "k": {
+          "const": "math"
+        },
+        "tex": {
+          "type": "string",
+          "minLength": 1,
+          "description": "TeX source, in the subset KaTeX supports."
         }
       }
     },

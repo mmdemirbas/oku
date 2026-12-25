@@ -517,7 +517,7 @@ class TestTheKitExport:
 
     def test_it_holds_what_a_page_loads_and_no_schema(self, exported: Path) -> None:
         layers = _layers(exported)
-        assert sorted(layers) == ["core", "fonts", "mermaid", "prism"]
+        assert sorted(layers) == ["core", "fonts", "katex", "mermaid", "prism"]
         files = _files(exported)
         core = layers["core"]
         for name in ("chrome.js", "renderer.js", "chrome-boot.js"):

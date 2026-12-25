@@ -3,7 +3,8 @@
   "markdown": {
     "code": "```python\nprint(\"hello\")\n```",
     "image": "![What the pipeline does](diagram.png)\n\n*Pipeline overview*",
-    "svg": "<svg viewBox=\"0 0 100 40\" role=\"img\" aria-label=\"Hand-drawn figure\"><rect class=\"okt-diag-node\" x=\"4\" y=\"4\" width=\"92\" height=\"32\" rx=\"6\"/></svg>"
+    "svg": "<svg viewBox=\"0 0 100 40\" role=\"img\" aria-label=\"Hand-drawn figure\"><rect class=\"okt-diag-node\" x=\"4\" y=\"4\" width=\"92\" height=\"32\" rx=\"6\"/></svg>",
+    "math": "```math\n\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}\n```\n\nInline, inside a sentence: the energy is $E = mc^2$. A dollar sign stays prose: $5 and $10, or \\$x."
   },
   "blocks": {
     "annotated-code": {
@@ -137,6 +138,9 @@
     "diagram": {
       "src": "flowchart LR\n    JSON[*.json pages] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + glossary] --> CJ[chrome.js]\n    CJ --> DOM",
       "caption": "Build pipeline at a glance."
+    },
+    "math": {
+      "tex": "\\hat f(\\xi) = \\int_{-\\infty}^{\\infty} f(x)\\, e^{-2\\pi i x \\xi}\\, dx"
     },
     "example": {
       "code": {

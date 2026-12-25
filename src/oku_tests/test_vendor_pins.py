@@ -61,3 +61,36 @@ def test_bytes_that_are_not_the_pinned_release_are_not_written(tmp_path: Path, m
     # to the pinned CDN copy rather than serving the release the pin left.
     assert not dest.exists()
     assert not cli.vendor_is_complete()
+
+
+# ---------- KaTeX ----------
+#
+# The same rule for the second pinned dependency, with one more file
+# kind: the stylesheet names twenty faces beside itself, so the pin is
+# per file, and a face the sheet asks for that the pin does not carry
+# would be a request that fails offline.
+
+
+def test_katex_is_one_release_with_every_file_pinned() -> None:
+    assert re.fullmatch(r"\d+\.\d+\.\d+", cli._KATEX_VERSION), "a range is not a pin"
+    assert cli._KATEX_CDN == f"https://cdn.jsdelivr.net/npm/katex@{cli._KATEX_VERSION}/dist/"
+    vendored = {rel for rel, _url in cli._vendor_files() if rel.startswith("katex/")}
+    assert vendored == {f"katex/{name}" for name in cli._KATEX_FILES}
+    assert all(cli._VENDOR_SRI[rel].startswith("sha384-") for rel in vendored)
+
+
+def test_the_katex_fallback_is_the_vendored_release_with_its_digests() -> None:
+    cdn = re.findall(r"var CDN = '(https://cdn\.jsdelivr\.net/npm/katex@[^']+)'", CHROME)
+    assert cdn == [cli._KATEX_CDN], cdn
+    assert re.findall(r"var SRI_JS = '([^']+)'", CHROME) == [cli._KATEX_FILES["katex.min.js"]]
+    assert re.findall(r"var SRI_CSS = '([^']+)'", CHROME) == [cli._KATEX_FILES["katex.min.css"]]
+
+
+def test_every_face_the_katex_sheet_names_is_pinned() -> None:
+    css = cli.vendor_dir() / "katex" / "katex.min.css"
+    if not css.exists() or cli._sri(css.read_bytes()) != cli._KATEX_FILES["katex.min.css"]:
+        import pytest
+
+        pytest.skip("no vendored KaTeX sheet of the pinned release")
+    named = set(re.findall(r"url\((fonts/[^)]+\.woff2)\)", css.read_text(encoding="utf-8")))
+    assert named and named == {n for n in cli._KATEX_FILES if n.startswith("fonts/")}

@@ -17602,6 +17602,99 @@ var __mermaidLoader = (function () {
   return { load: load, reset: reset };
 })();
 
+/* ============ Math: KaTeX, loaded only where a formula is ============ *
+ * `<oku-math>` is what renderer.js makes of a ```math fence and of a
+ * `$…$` in a sentence; its text is the TeX. KaTeX (about 270 KB of
+ * script, 28 KB of sheet and twenty woff2 faces) is asked for by the
+ * first formula that connects, so a page with none pays nothing.
+ *
+ * The vendored copy first, as mermaid's is: `oku vendor` pins every file
+ * by digest, and the sheet names its faces beside itself (`fonts/…`), so
+ * the formulas draw in KaTeX's own faces with no network. The CDN is the
+ * fallback, the same release, each file under its `integrity`
+ * (test_vendor_pins holds both digests against cli.py). */
+var __katexLoader = (function () {
+  var loadPromise = null;
+  var CDN = 'https://cdn.jsdelivr.net/npm/katex@0.19.1/dist/';
+  var SRI_JS = 'sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE';
+  var SRI_CSS = 'sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG';
+
+  function sheet(href, integrity) {
+    var link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = href;
+    link.setAttribute('data-oku-katex', '');
+    if (integrity) { link.integrity = integrity; link.crossOrigin = 'anonymous'; }
+    return link;
+  }
+  function script(src, integrity) {
+    return new Promise(function (resolve, reject) {
+      var s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      if (integrity) { s.integrity = integrity; s.crossOrigin = 'anonymous'; }
+      s.onload = function () { window.katex ? resolve(window.katex) : reject(new Error('KaTeX did not define itself')); };
+      s.onerror = function () { reject(new Error('KaTeX failed to load from ' + src)); };
+      document.head.appendChild(s);
+    });
+  }
+  function load() {
+    if (loadPromise) return loadPromise;
+    if (window.katex) return (loadPromise = Promise.resolve(window.katex));
+    var base = __okuVendorPath('katex') + 'katex/';
+    var css = sheet(base + 'katex.min.css');
+    css.onerror = function () {
+      css.remove();
+      document.head.appendChild(sheet(CDN + 'katex.min.css', SRI_CSS));
+    };
+    document.head.appendChild(css);
+    loadPromise = script(base + 'katex.min.js').catch(function () {
+      return script(CDN + 'katex.min.js', SRI_JS);
+    });
+    return loadPromise;
+  }
+  return { load: load };
+})();
+
+class OkuMath extends HTMLElement {
+  connectedCallback() {
+    // Reparenting (a copy region's clone, the lightbox) fires this again,
+    // and the first pass replaced the TeX with KaTeX's markup.
+    if (this._initialized) return;
+    this._initialized = true;
+    var tex = this.textContent;
+    this._tex = tex;
+    // A formula is never the kit's words: the localize pass leaves it be.
+    this.setAttribute('data-oku-verbatim', '');
+    var self = this;
+    __katexLoader.load().then(function (katex) {
+      try {
+        katex.render(tex, self, {
+          displayMode: self.hasAttribute('display'),
+          throwOnError: true,
+          // `\href` and friends need trust, and a viewed file is read,
+          // not run; Unicode text in math mode is fine in Turkish prose.
+          trust: false,
+          strict: 'ignore',
+        });
+      } catch (e) {
+        self.textContent = tex;
+        self.classList.add('okt-math-error');
+        var msg = String((e && e.message) || e).replace(/^KaTeX parse error:\s*/, '');
+        self.title = msg;
+        window.dispatchEvent(new CustomEvent('oku:warnings', {
+          detail: [{ code: 'math-render-failed', msg: 'Formula `' + tex.slice(0, 60) + '` — ' + msg, level: 'warn' }],
+        }));
+      }
+    }, function (e) {
+      // Neither copy loaded: the TeX stays as written, which reads.
+      self.classList.add('okt-math-unloaded');
+      if (window.console && console.warn) console.warn('[oku] ' + ((e && e.message) || e));
+    });
+  }
+}
+__okuDefine('oku-math', OkuMath);
+
 /* Resolves once this document has a layout. Mermaid measures labels
  * with getBBox() on <body>, and in a frame whose box is display:none
  * every label is 0 x 0 and it throws; see CLAUDE.md, "A diagram is

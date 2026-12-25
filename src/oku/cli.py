@@ -53,6 +53,8 @@ from html import unescape
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote
 
+from oku import tex as _tex
+
 
 try:  # installed distribution
     from importlib.metadata import PackageNotFoundError, version as _dist_version
@@ -1098,6 +1100,9 @@ def _lift_fence_block(lang: str, body: str) -> dict | None:
     """
     if lang == "mermaid":
         return {"k": "diagram", "src": body}
+    if lang == "math":
+        # GitHub draws ```math natively too, so the source stays portable.
+        return {"k": "math", "tex": body}
     kind = lang[len("oku-") :]
     if kind not in _FENCE_KINDS:
         return None
@@ -1188,7 +1193,7 @@ def md_to_v2_page(
         m = _FENCE_OPEN_RE.match(line)
         if m:
             ticks, lang = m.group(1), (m.group(2) or "").lower()
-            if lang == "mermaid" or lang.startswith("oku-"):
+            if lang in ("mermaid", "math") or lang.startswith("oku-"):
                 close_re = _fence_close_re(ticks)
                 body_lines: list[str] = []
                 j = i + 1
@@ -1292,6 +1297,7 @@ _MARKDOWN_FORM_OF = {
     "code": "a plain fenced code block with a language, e.g. ```python",
     "image": "`![alt](src.png)`",
     "svg": "an HTML island — the `<svg>` tag at column 0",
+    "math": "a ```math fence for a display formula, or `$…$` inside a sentence",
     "heading": "a `##` / `###` markdown heading",
     "paragraph": "plain markdown prose",
     "list": "a markdown list",
@@ -2199,6 +2205,9 @@ def page_to_md(page: dict) -> str:
                 seg += "\n\n*" + str(blk["caption"]) + "*"
             parts.append(seg)
             continue
+        if kind == "math" and isinstance(blk.get("tex"), str) and set(blk) <= {"k", "tex"}:
+            parts.append("```math\n" + blk["tex"] + "\n```")
+            continue
         payload = {kk: v for kk, v in blk.items() if kk != "k"}
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
         parts.append(f"```oku-{kind}\n{body}\n```")
@@ -3015,6 +3024,7 @@ _KNOWN_BLOCK_KINDS = {
     "live-snippet",
     "example",
     "copy",
+    "math",
 }
 
 _KNOWN_INLINE_KINDS = {"glossary-term", "ext-ref", "code", "em", "strong", "link", "html"}
@@ -3446,6 +3456,36 @@ def _split_md_fences(text: str) -> tuple[list[tuple[int, str]], list[tuple[int, 
     return prose, fences
 
 
+def _math_string_issues(
+    text: str, fences: list[tuple[int, str, str, bool]]
+) -> list[tuple[str, str, str, str]]:
+    """What KaTeX will refuse in one markdown string: a ```math fence
+    the converter left in it (a JSON page's string, lifted in the
+    browser) and every `$…$` / `$$…$$` in its prose.
+
+    The prose is scanned with fences, code spans and raw-text elements
+    blanked, keeping offsets: a `$` in any of those is text on the page,
+    and the line reported has to be the line the author sees."""
+    out: list[tuple[str, str, str, str]] = []
+    for lineno, lang, body, _closed in fences:
+        if lang == "math":
+            out.extend(
+                (sev, code, f"line {lineno}", f"```math: {msg}") for sev, code, msg in _tex.math_issues(body)
+            )
+    if "$" not in text:
+        return out
+    masked = _RAW_TEXT_ELEMENT_RE.sub(
+        lambda m: re.sub(r"[^\n]", " ", m.group(0)), _mask_code_spans(_md_fence_mask(text))
+    )
+    for off, tex, display in _tex.inline_math_spans(masked):
+        lineno = masked[:off].count("\n") + 1
+        shown = ("$$" if display else "$") + (tex if len(tex) <= 40 else tex[:40] + "…")
+        out.extend(
+            (sev, code, f"line {lineno}", f"{shown}: {msg}") for sev, code, msg in _tex.math_issues(tex)
+        )
+    return out
+
+
 def _lint_md_string(
     text: str,
     *,
@@ -3536,6 +3576,8 @@ def _lint_md_string(
                     "Code fence has no language tag; Prism syntax highlighting and the language pill are skipped.",
                 )
             )
+
+    issues.extend(_math_string_issues(text, fences))
 
     prev_nonblank: str | None = None
     prev_blank = True
@@ -4810,6 +4852,13 @@ def check_pages(
                     "Code block has no `language` field; Prism syntax highlighting and the language pill are skipped.",
                 )
 
+            # 5b. A display formula KaTeX will refuse draws as an error
+            # in place; say so here, at the fence's line.
+            if kind == "math":
+                tex = blk.get("tex")
+                for severity, code, message in _tex.math_issues(tex if isinstance(tex, str) else ""):
+                    add(p, severity, code, where, f"```math: {message}", line=base)
+
             # 6. Chart shape sanity by type.
             if kind == "chart":
                 for code, message in _chart_shape_issues(blk):
@@ -4876,6 +4925,9 @@ def check_pages(
                 link_refs.extend((where, h, None) for h in _MD_LINK_TARGET_RE.findall(s_refs))
                 file_refs.extend((where, f, None) for f in _MD_FILE_REF_RE.findall(s_refs))
                 code_spans.extend((where, text, None) for _rel, text in _md_code_spans(s))
+                for _off, tex, _display in _tex.inline_math_spans(_mask_code_spans(s)) if "$" in s else []:
+                    for severity, code, message in _tex.math_issues(tex):
+                        add(p, severity, code, where, f"${tex[:40]}: {message}", line=base)
                 if not is_materialised:
                     # `s_refs` already has the code spans out. Prose in a
                     # step body, a card, a KPI label or a table cell is
@@ -9951,6 +10003,41 @@ _MERMAID_VERSION = "12.4.1"
 _MERMAID_SRI = "sha384-z0cuOi4jvuyyFKlaE/uufTDT1IuX+FasUgwIYWcQpTQbzihEruzZs4waB7YMxREO"
 _PRISM_CDN = f"https://cdn.jsdelivr.net/npm/prismjs@{_PRISM_VERSION}/"
 _MERMAID_CDN = f"https://cdn.jsdelivr.net/npm/mermaid@{_MERMAID_VERSION}/dist/mermaid.min.js"
+# KaTeX draws ```math fences and `$…$` spans. Its own release, not the
+# copy inside mermaid's bundle: that one is mermaid's to move, and whether
+# the bundle exposes it is not something a page should depend on. 0.19.1
+# is past GHSA-238p-pmpm-9mq7 (fixed in 0.18.2). Every file is pinned by
+# its SRI digest — the script, the stylesheet and the twenty woff2 faces
+# the stylesheet names beside itself (`fonts/…`), so a vendored copy is
+# one release and the fonts work with no network. chrome.js's CDN
+# fallback names the same release with the script's and the sheet's
+# digests as `integrity` (test_vendor_pins).
+_KATEX_VERSION = "0.19.1"
+_KATEX_CDN = f"https://cdn.jsdelivr.net/npm/katex@{_KATEX_VERSION}/dist/"
+_KATEX_FILES = {
+    "katex.min.js": "sha384-a1WQdjRj162i159OYq041X6I4K8NenkrI09LlPmiHg0YOb7CR+wJOraXwK9abpnE",
+    "katex.min.css": "sha384-WwGtaC6ywCHxA5cstpj/3+xIZvTez8dq2IcBQaXRkenHZ7FVVq1ZROtURwfbtTlG",
+    "fonts/KaTeX_AMS-Regular.woff2": "sha384-PY9KakbvJJoGRFr9TsImY6e9PzVmMRFtphQ0xTPhQj7VgIR9nnPXP2nA4P49sNux",
+    "fonts/KaTeX_Caligraphic-Bold.woff2": "sha384-GhFwF3Lk94gRRX3fKvK8qVRIaPRKBawaOWoLpTeJCC1rYaTrY7A8sjVjyaJCdvb0",
+    "fonts/KaTeX_Caligraphic-Regular.woff2": "sha384-0LpsQdZ8FRkW+0vIhMl+kNMsgYPhTA7pbCJDt43k6AHTpq7dv67sLl+bIaMuOiON",
+    "fonts/KaTeX_Fraktur-Bold.woff2": "sha384-23N9yDc6628Shv+2pdeDIDYIXemJPKfZaANtneHGjhBoaxqeQsZQFBRLj+0/drG9",
+    "fonts/KaTeX_Fraktur-Regular.woff2": "sha384-N4B5/o3aSwC8EE7MIGghu2mB6cSIwYHNyiY9bhuVnozyLoHpYT+VEEjdYqJ+7mN7",
+    "fonts/KaTeX_Main-Bold.woff2": "sha384-MnzwPa3V5+Sly78huHTxfNszB+vQQmvhX4O4+m3UZ7LzQoA9wxEhsgxQsvW1y8dV",
+    "fonts/KaTeX_Main-BoldItalic.woff2": "sha384-XtHiL6YLLShFl6oq2ZOcqTQBsloU+AvJDaGE7Xz/76bt4BWZuJn8tsj7dHnKndKi",
+    "fonts/KaTeX_Main-Italic.woff2": "sha384-pZ+saBD2/qiUjsKqk1z1NqixWQMZGxYCRcit0Dqfscp5Mj2xUX8bxMm8iKOYsAsQ",
+    "fonts/KaTeX_Main-Regular.woff2": "sha384-K4rU/m6R4ygdFA2s4iphVuNOm4ksiQlo7BPut2DKbuGQFsmOTsh1vie2QdS8+qD/",
+    "fonts/KaTeX_Math-BoldItalic.woff2": "sha384-/bG/IuB65SsDidFgz28e7vwT1pxHih+EkPgQpjqmDVtOaSsPi/CXI7uT4nJnozAI",
+    "fonts/KaTeX_Math-Italic.woff2": "sha384-ahAgpD3waV7F+QiHuM0WaQnVF/FMS0RXhS0dsThbGBuwv3RPHoxvT/8UGwzyOATH",
+    "fonts/KaTeX_SansSerif-Bold.woff2": "sha384-FWRmzdMUcxpbgWzOqA1THk/7QOuMshS6cTUeprW3TVnzjVrGnO9oCvWhE9lEwgGX",
+    "fonts/KaTeX_SansSerif-Italic.woff2": "sha384-cIAn4buHZvRkXL5LFuK8pAPVzxv0niY78zTOBRHvRmalHZh9IYFAzZQPwNnHj05g",
+    "fonts/KaTeX_SansSerif-Regular.woff2": "sha384-hFb2fFUxKsM3r80syP3hRUPdmRjMS09eYDF7almTU926xWabYjc1wdbrC7CaV5N/",
+    "fonts/KaTeX_Script-Regular.woff2": "sha384-A6AdZ/mywRJao07EiGdwk4swWZyx+X1pi9aYMAdEYNUcIzbZzbrOlEnIBFn2tUvI",
+    "fonts/KaTeX_Size1-Regular.woff2": "sha384-vXXP3yBdT6+htUbz5gNLFqA/PE6AUmW++GDGZTnxOaHX2IFPIG1ie1qo3Ra6QXHy",
+    "fonts/KaTeX_Size2-Regular.woff2": "sha384-hCKAtKJzh4FhbOKEWInGgZoaS+sek0VFv7B866K51w2+KRZ5E6GJcpWQHbEPGPZz",
+    "fonts/KaTeX_Size3-Regular.woff2": "sha384-dJES0vnXQqt06SV8gVM87Qsddvp2jjMCSjJ/jfADNWOP1feq4AqxkHeo/HZRTeya",
+    "fonts/KaTeX_Size4-Regular.woff2": "sha384-N0i7aW7M3/ioHKtRjR78Td+YATjbmUh0waMuUQOjBtv/bp4qTWd58I4etzZ71USy",
+    "fonts/KaTeX_Typewriter-Regular.woff2": "sha384-EwGF1si4JOX2592vVUMe7CnToRBlq2lo+w+8tVWLrJW5ZiwBuSry7Ozgs+cGHjmB",
+}
 # The five the loader preloads, plus the languages this kit's own pages
 # and its likely consumers actually use. An unlisted language falls back
 # to no highlighting offline, which is the same degradation as today.
@@ -10127,6 +10214,7 @@ def _vendor_files() -> list[tuple[str, str]]:
         for ident in prism_components_needed(_PRISM_LANGS)
     ]
     out += [(f"fonts/{name}", f"{_FONTSOURCE}{pkg}/files/{name}") for name, pkg in _VENDOR_FONTS]
+    out += [(f"katex/{name}", _KATEX_CDN + name) for name in _KATEX_FILES]
     return out
 
 
@@ -10136,7 +10224,7 @@ def vendor_dir() -> Path:
 
 # Files whose bytes are pinned, not just their names: a vendored copy
 # whose digest differs is a different release and is never served.
-_VENDOR_SRI = {"mermaid.min.js": _MERMAID_SRI}
+_VENDOR_SRI = {"mermaid.min.js": _MERMAID_SRI, **{f"katex/{name}": sri for name, sri in _KATEX_FILES.items()}}
 
 
 def _sri(data: bytes) -> str:

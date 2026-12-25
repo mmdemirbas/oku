@@ -497,14 +497,30 @@
     .filter(function (t) { return t !== 'br'; })
     .sort(function (a, b) { return b.length - a.length || (a < b ? -1 : 1); });
 
+  /* A formula inside a sentence: `$$…$$` (group 23, display) or `$…$`
+     (group 24, inline). Money is the hazard, so the rule is pandoc's: a
+     non-space after the opening `$`, a non-space before the closing one
+     and no digit straight after it, and `\$` is a dollar sign (the
+     escape group takes `$` for that). `$5 and $10` and `$10-$20` stay
+     prose, and so do `$` before punctuation and `${`; a formula never
+     holds a backtick, so a later code span keeps its own `$`. Spliced in last, so a code span, a link or an escape that
+     starts at the same place still wins. `INLINE_MATH_SOURCE` in
+     src/oku/tex.py is the same pattern, and test_math.py holds the two
+     together: the check and the page must agree about which `$` opened
+     a formula. */
+  const INLINE_MATH_SOURCE = /\$\$((?:[^$\\`]|\\[\s\S])+?)\$\$|\$(?![{,.;:!?)\]}])((?:[^\s$\\`]|\\[\s\S])(?:(?:[^$\\`]|\\[\s\S])*?(?:[^\s$\\`]|\\[\s\S]))?)\$(?![0-9])/.source;
+
   /* Written as a literal with `__TAGS__` standing in for the tag
      alternation — `__TAGS__` is ordinary regex text, so the literal
      still parses and stays readable, and the one place the tag set
      enters the pattern is a substitution rather than a copy. Compiled
      per parseInline call (as the literal was), because parseInline
      recurses and `lastIndex` is per-object state. */
-  const INLINE_RE_SOURCE = /\\([\\`*_{}[\]()#+\-.!|~<>&"'])|(`+)([\s\S]+?)\2(?!`)|!\[((?:[^\[\]]|\[[^\[\]]*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_|\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])+?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"([^"]*)")?\)|<((?:https?|mailto):[^>\s]+|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>|<(__TAGS__)(\s+[^<>]*)?>([\s\S]*?)<\/\15\s*>|<br\s*\/?>|\[\^([^\]]+?)\]|\[([^\]]+?)\]\[([^\]]*?)\]|\[([^\]^][^\]]*?)\]|((?:https?:\/\/|www\.)[^\s<]+|(?:mailto:)?[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)/
-    .source.replace('__TAGS__', INLINE_HTML_PAIRED.join('|'));
+  const INLINE_RE_SOURCE = /\\([\\`*_{}[\]()#+\-.!|~<>&"'$])|(`+)([\s\S]+?)\2(?!`)|!\[((?:[^\[\]]|\[[^\[\]]*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_|\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])+?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"([^"]*)")?\)|<((?:https?|mailto):[^>\s]+|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>|<(__TAGS__)(\s+[^<>]*)?>([\s\S]*?)<\/\15\s*>|<br\s*\/?>|\[\^([^\]]+?)\]|\[([^\]]+?)\]\[([^\]]*?)\]|\[([^\]^][^\]]*?)\]|((?:https?:\/\/|www\.)[^\s<]+|(?:mailto:)?[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|__MATH__/
+    .source.replace('__TAGS__', INLINE_HTML_PAIRED.join('|'))
+    // A function, not the string: the pattern is full of `$$`, which a
+    // replacement string reads as one literal `$`.
+    .replace('__MATH__', function () { return INLINE_MATH_SOURCE; });
 
   /* An allow-listed inline tag is REBUILT, never passed through: the
      element is created by name, its body parsed as markdown (which is
@@ -563,7 +579,7 @@
     // 6,7 strong · 8 strike · 9,10 em · 11,12,13 link · 14 autolink ·
     // 15,16,17 inline HTML · 18 footnote ref · 19,20 reference link ·
     // 21 shortcut reference · 22 bare URL or email address (GFM's
-    // extended autolinks). Group 14 takes CommonMark's `<a@b.c>` too.
+    // extended autolinks) · 23 display formula · 24 inline formula. Group 14 takes CommonMark's `<a@b.c>` too.
     // A code span opens with N backticks and
     // closes on the next run of exactly N — the CommonMark rule that
     // lets ``a `b` c`` hold a backtick.
@@ -640,6 +656,8 @@
         host.appendChild(inlineHtmlElement(m[15], m[16], m[17]));
       } else if (m[18] !== undefined) {
         host.appendChild(renderFootnoteRef(m[18]));
+      } else if (m[23] !== undefined || m[24] !== undefined) {
+        host.appendChild(mathElement(m[23] !== undefined ? m[23] : m[24], m[23] !== undefined));
       } else if (m[19] !== undefined || m[21] !== undefined) {
         // [text][label] · [label][] · [label] — all resolve against the
         // page's link-reference definitions.
@@ -717,6 +735,17 @@
      JSON is both what the body is and a grammar that exists. */
   function codeLanguage(lang) {
     return /^oku-/.test(lang) ? 'json' : lang;
+  }
+
+  /* A formula, inline or display. The TeX stays the element's text until
+     KaTeX arrives (chrome.js loads it only on a page that has one), so a
+     page with no script, or offline with no vendored copy, still shows
+     the formula as written rather than nothing. */
+  function mathElement(tex, display) {
+    const e = document.createElement('oku-math');
+    if (display) e.setAttribute('display', '');
+    e.textContent = tex;
+    return e;
   }
 
   function renderImage(alt, src) {
@@ -832,6 +861,7 @@
 
   function liftTypedFence(lang, src) {
     if (lang === 'mermaid') return { k: 'diagram', src: src };
+    if (lang === 'math') return { k: 'math', tex: src };
     if (!lang.startsWith('oku-')) return null;
     const kind = lang.slice(4);
     if (FENCE_KINDS.indexOf(kind) < 0) return null;
@@ -2206,6 +2236,7 @@
       let el;
       switch (block.k) {
         case 'diagram':        el = this._renderDiagram(block); break;
+        case 'math':           el = this._renderMath(block); break;
         case 'code':           el = this._renderCode(block); break;
         case 'annotated-code': el = this._renderAnnotatedCode(block); break;
         case 'live-snippet':   el = this._renderLiveSnippet(block); break;
@@ -2377,6 +2408,10 @@
         fig.appendChild(cap);
       }
       return fig;
+    }
+
+    _renderMath(block) {
+      return mathElement(String(block.tex || ''), true);
     }
 
     _renderDiagram(block) {
@@ -3505,6 +3540,7 @@
     'insight': { required: ['b'] },
     'kpi-grid': { required: ['tiles'], items: { tiles: ['num', 'label'] } },
     'live-snippet': { required: ['src'] },
+    'math': { required: ['tex'] },
     'step-flow': { required: ['steps'], items: { steps: ['t'] } },
     'timeline': { required: ['events'], items: { events: ['t'] } },
     'svg': { required: ['src'] },

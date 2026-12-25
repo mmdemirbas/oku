@@ -8936,3 +8936,48 @@ oku-chart .okc-pareto .okc-pareto-80-label {
 .okt-resume-x:hover,
 .okt-resume-x:focus-visible { color: var(--text); background: var(--fill-hover); }
 @media print { .okt-resume { display: none; } }
+
+/* ============ Math ============ *
+ * `<oku-math>` holds TeX until KaTeX replaces it (chrome.js loads KaTeX
+ * only on a page that has a formula). KaTeX draws in currentColor, so a
+ * formula follows the theme with no rule of its own. Its 1.21em suits a
+ * text face with a small x-height; beside Literata that reads large, so
+ * the kit sets 1.1em, scoped to the element so the order the two sheets
+ * arrive in does not decide it. A display formula wider than the column
+ * scrolls inside its own box: the page never scrolls sideways for it. */
+oku-math {
+  -webkit-hyphens: manual;
+  hyphens: manual;
+  text-align: initial;
+}
+oku-math .katex {
+  font-size: 1.1em;
+}
+oku-math[display] {
+  display: block;
+  min-width: 0;
+  max-width: 100%;
+  margin: 1.2em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  text-align: center;
+  /* Room for KaTeX's tall delimiters, so the scroller does not clip
+     what it does not scroll. */
+  padding: 0.15em 0;
+}
+oku-math[display] .katex-display {
+  margin: 0;
+}
+oku-math.okt-math-error,
+oku-math.okt-math-unloaded {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: var(--fs-sm);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+oku-math.okt-math-error {
+  color: var(--danger);
+  text-decoration: underline wavy var(--danger);
+  text-underline-offset: 3px;
+}
+

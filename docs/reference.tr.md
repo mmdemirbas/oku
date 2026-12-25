@@ -175,6 +175,18 @@ Her açıklama ayrıca bir aralık ya da küme işaretlemek için `lines` (1'den
 {"code":{"k":"code","src":"{\n  \"kind\": \"annotated-code\",\n  \"language\": \"javascript\",\n  \"source\": \"const x = 1; // (1)\\nfunction greet(name) {\\n  return `Hello, ${name}!`;\\n}\",\n  \"annotations\": [\n    { \"id\": 1, \"content\": \"<code>const</code> blok kapsamlı bir bağ oluşturur.\" },\n    { \"id\": 2, \"content\": \"İşlev gövdesi — 2-4. satırları vurgular.\", \"lines\": \"2-4\" },\n    { \"id\": 3, \"content\": \"Şablon dizgesinde değer yerleştirme.\", \"match\": \"${name}\" }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","src":"const x = 1; // (1)\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}","lang":"javascript","annotations":[{"id":1,"content":"<code>const</code> blok kapsamlı bir bağ oluşturur."},{"id":2,"content":"İşlev gövdesi — bu rozetin üzerine gelmek 2-4. satırları kenar sütununda vurgular.","lines":"2-4"},{"id":3,"content":"Şablon dizgesinde değer yerleştirme — bu rozetin üzerine gelmek <code>${name}</code> parçasını vurgular.","match":"${name}"}]}}
 ```
 
+### math {#math}
+
+KaTeX'in çizdiği bir formül. ```` ```math ```` çiti, kendi satırında ortalanmış bir gösterim formülüdür. Cümle içinde `$…$` satır içi, `$$…$$` gösterim formülüdür. GitHub da iki biçimi çizer; kaynak taşınabilir kalır.
+
+`$` çoğu zaman paradır, bu yüzden bir formülün formüle benzemesi gerekir. Açılış `$` işaretinden sonra boşluk olmayan bir karakter gelir, kapanış `$` boşluk olmayan bir karakterden sonra gelir ve kapanıştan hemen sonra rakam gelmez. Noktalama işaretinden önceki `$` ve `${` hiçbir zaman formül açmaz. `\$` düz bir dolar işaretidir; kod parçası içindeki `$` koddur. Böylece `$5 and $10`, `$10-$20` ve `${HOME}` metin olarak kalır.
+
+KaTeX yalnızca formül içeren sayfada, kitin kendi kopyasından yüklenir (sabitlenmiş tek sürüm, yazı tipleri dahil; formüller ağ olmadan da çizilir). Formüller metin rengini kullanır, böylece temayı izler. `oku check`, KaTeX'in reddedeceği formülü satırıyla bildirir: dengesiz ayraçlar ya da ortamlar `math-invalid`, KaTeX'in tanımadığı komut `math-unknown-command` olur. Tarayıcıda yine de çizilemeyen formül yerinde kaynağını gösterir ve uyarı göstergesine bir uyarı düşer.
+
+```oku-example
+{"code":{"k":"code","src":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nEnerji $E = mc^2$'dir ve $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ yakınsar. Fiyatı $5 ile $10 arası — para metin olarak kalır.","lang":"markdown"},"output":"```math\n\\int_0^1 x^2\\,dx = \\frac{1}{3}\n```\n\nEnerji $E = mc^2$'dir ve $a_n = \\sum_{k=1}^{n} \\frac{1}{k^2}$ yakınsar. Fiyatı $5 ile $10 arası — para metin olarak kalır."}
+```
+
 ## Vurgu yapı taşları {#emphasis}
 
 callout, insight, info-tip — içeriği farklı ağırlıklarla öne çıkarmanın üç yolu. Ağırlığı, okuyucuya vermek istediğiniz işarete göre seçin.
