@@ -2656,10 +2656,13 @@
         const code = document.createElement('code');
         code.textContent = block.src;
         head.appendChild(code);
-        head.appendChild(document.createTextNode(' could not be read'));
+        head.appendChild(document.createTextNode(' ' + viewedWord('could not be read.')));
         const msg = document.createElement('div');
         msg.className = 'okd-error-msg';
-        msg.textContent = 'This ' + block.k + ' names its rows in a file, and ' + why + '. `oku check` on the file says more.';
+        // Built when a reader opens the file, after the localize pass, so
+        // each kit word is looked up here rather than left to that pass.
+        msg.textContent = viewedWord('The rows this block names are in a file the page did not carry: {0}.', viewedWord(why))
+          + ' ' + viewedWord('`oku check` on the file says more.');
         card.appendChild(head);
         card.appendChild(msg);
         return card;
@@ -4239,6 +4242,11 @@
      (`collect_file_data`), and renderMarkdownInto's `data` option hands
      them over; set only for the length of that call. */
   let __dataFor = null;
+  // okuT when chrome.js has defined it, else the English template filled in.
+  function viewedWord(key, ...args) {
+    if (typeof okuT === 'function') return okuT(key, ...args);
+    return key.replace(/\{(\d+)\}/g, (m, i) => (args[i] !== undefined ? String(args[i]) : m));
+  }
   const DATA_NOT_CARRIED = {
     'data-missing': 'there is no file at that path beside the file that names it',
     'data-outside': 'it is outside the project, so a page does not carry it',

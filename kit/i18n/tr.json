@@ -280,5 +280,13 @@
   "reading:{0} · {1} · cum {2}%": "{0} · {1} · birikimli %{2}",
   "reading:{0} · median {1} · IQR {2}–{3}": "{0} · medyan {1} · ÇAA {2}–{3}",
   "menu:Since last visit": "Son ziyaretten beri",
-  "Blocks changed since your last visit: {0}": "Son ziyaretinizden beri değişen bloklar: {0}"
+  "Blocks changed since your last visit: {0}": "Son ziyaretinizden beri değişen bloklar: {0}",
+  "The rows this block names are in a file the page did not carry: {0}.": "Bu bloğun satırları, sayfanın yanında taşımadığı bir dosyada: {0}.",
+  "`oku check` on the file says more.": "Dosya üzerinde `oku check` daha fazlasını söyler.",
+  "the page that opened this file did not carry it": "bu dosyayı açan sayfa onu taşımadı",
+  "there is no file at that path beside the file that names it": "onu anan dosyanın yanında o yolda bir dosya yok",
+  "it is outside the project, so a page does not carry it": "proje dışında olduğu için sayfa onu taşımaz",
+  "it is not a .csv, .tsv or .json file that reads as one": "okunabilen bir .csv, .tsv ya da .json dosyası değil",
+  "it is over the size a page carries": "bir sayfanın taşıdığı boyutun üstünde",
+  "the page already carries as much data for the files it opens as it may": "sayfa, açtığı dosyalar için taşıyabileceği kadar veriyi zaten taşıyor"
 }

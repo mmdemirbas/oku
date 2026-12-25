@@ -70,6 +70,17 @@ FROM_LOOKUP = {
     # The two region roles, passed to region() as an argument.
     "Replace",
     "With",
+    # kit/renderer.js, the card for a viewed file's data the page did not
+    # carry: viewedWord() and DATA_NOT_CARRIED, keyed by issue code.
+    "could not be read.",
+    "The rows this block names are in a file the page did not carry: {0}.",
+    "`oku check` on the file says more.",
+    "the page that opened this file did not carry it",
+    "there is no file at that path beside the file that names it",
+    "it is outside the project, so a page does not carry it",
+    "it is not a .csv, .tsv or .json file that reads as one",
+    "it is over the size a page carries",
+    "the page already carries as much data for the files it opens as it may",
 }
 
 # Strings that are deliberately the same in every language. Each needs a
