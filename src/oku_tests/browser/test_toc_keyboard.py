@@ -82,9 +82,14 @@ def served(tmp_path_factory):
 @pytest.fixture
 def page(browser, served):
     pg = browser.new_page(viewport={"width": 1440, "height": 900})
+    # The drawer open, as a reader who keeps it pinned has it. Closed, the
+    # panel is `inert` (browser/test_closed_drawer_takes_no_tab.py), so no
+    # key reaches a fold control in it, and none should.
+    pg.add_init_script("localStorage.setItem('oku-drawer-pinned', '1')")
     pg.goto(f"{served}/page.html")
     pg.wait_for_function("() => window.__okuRendered === true", timeout=60000)
     pg.wait_for_selector('.toc-list li.toc-h2[data-target="deep"]', timeout=30000)
+    pg.wait_for_function("() => document.querySelector('page-nav').inert === false", timeout=10000)
     try:
         yield pg
     finally:
@@ -160,6 +165,9 @@ def test_the_keyboard_reaches_the_fold_control(page) -> None:
     in the header, so from the link Shift+Tab must land on it."""
     page.evaluate("""() => document.querySelector(
       '.toc-list li.toc-h2[data-target="deep"] .toc-head > a').focus()""")
+    # A focus() that did not land would leave Tab starting from <body>,
+    # and the assertion below would be about the page, not the panel.
+    assert page.evaluate("() => document.activeElement.matches('.toc-head > a')")
     page.keyboard.press("Shift+Tab")
     where = page.evaluate("""() => {
       const a = document.activeElement;
@@ -178,6 +186,7 @@ def test_the_fold_control_answers_enter_and_space(page, key) -> None:
     }"""
     page.evaluate("""() => document.querySelector(
       '.toc-list li.toc-h2[data-target="deep"] .toc-head > .chevron').focus()""")
+    assert page.evaluate("() => document.activeElement.matches('.toc-head > .chevron')"), key
     before = page.evaluate(read)
     page.keyboard.press(key)
     # The fold animates, and `expanded` is what the assertion reads — so
