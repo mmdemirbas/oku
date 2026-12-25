@@ -129,12 +129,18 @@ def test_every_block_in_a_section_ends_at_the_same_x(rendered):
 
 def test_the_tldr_panel_ends_where_the_section_does(rendered):
     """It is the block the report pointed at, and it sits outside the
-    section, so the rule above does not cover it."""
+    section, so the rule above does not cover it. In direction B the
+    TL;DR is a card that bleeds outward by its own padding, exactly as a
+    section card does, so the edge the reader reads is its CONTENT edge:
+    measured as the box's right minus its right padding and border."""
     got = rendered.evaluate(
         """() => {
         const r = s => { const e = document.querySelector(s);
                          return e ? Math.round(e.getBoundingClientRect().right) : null; };
-        return { tldr: r('.tldr'), cover: r('header.cover'), para: r('main > section > p') };
+        const t = document.querySelector('.tldr'), cs = t && getComputedStyle(t);
+        const tldr = t ? Math.round(t.getBoundingClientRect().right
+                         - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth)) : null;
+        return { tldr, cover: r('header.cover'), para: r('main > section > p') };
     }"""
     )
     assert got["tldr"] and got["cover"] and got["para"], got

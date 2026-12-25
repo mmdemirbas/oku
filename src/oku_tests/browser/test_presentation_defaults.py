@@ -201,25 +201,20 @@ def test_a_titled_tldr_still_shows_its_title(defaults_url, browser):
         page.close()
 
 
-def test_the_summary_is_a_lead_and_not_a_panel(rendered):
-    """The TL;DR was a tinted, bordered card with a gradient, and beside
-    a callout it made two coloured boxes on the first screen, before a
-    word of the document. It is a lead now: no fill, no frame, one rule
-    in the accent down its left. (The gradient's far stop was also how a
-    violet tint reached pages under every other accent; with no gradient
-    there is no stop to get wrong.)"""
+def test_the_summary_is_a_tinted_card(rendered):
+    """Direction B, at the owner's request: the TL;DR is the page's hero
+    card again, tinted in the accent, rounded, with no left rule. (It was
+    a lead with one accent rule in the earlier look.) The tint is mixed
+    from the page's own accent, so it follows whatever accent the tree
+    picks."""
     got = rendered.evaluate(
         """() => { const t = getComputedStyle(document.querySelector('.tldr'));
-        const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim();
-        const probe = document.createElement('i'); probe.style.color = accent; document.body.appendChild(probe);
-        const accentRgb = getComputedStyle(probe).color; probe.remove();
-        return { image: t.backgroundImage, color: t.backgroundColor, top: t.borderTopWidth,
-                 left: t.borderLeftWidth, leftColor: t.borderLeftColor, accentRgb, radius: t.borderTopLeftRadius }; }"""
+        return { image: t.backgroundImage, color: t.backgroundColor,
+                 left: t.borderLeftWidth, radius: parseFloat(t.borderTopLeftRadius) }; }"""
     )
-    assert got["image"] == "none", got
-    assert got["color"] in ("rgba(0, 0, 0, 0)", "transparent"), got
-    assert got["top"] == "0px" and got["radius"] == "0px", got
-    assert got["left"] == "3px" and got["leftColor"] == got["accentRgb"], got
+    assert got["color"] not in ("rgba(0, 0, 0, 0)", "transparent"), got
+    assert got["left"] == "0px", got
+    assert got["radius"] >= 12, got
 
 
 # ---------- cover ----------

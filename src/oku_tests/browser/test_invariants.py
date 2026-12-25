@@ -54,12 +54,26 @@ def _literal_tag_text_nodes(page) -> int:
     )
 
 
+# Direction B pins the contents by default on a screen of 1100px or more
+# when the reader has never chosen. The drawer-state tests below are
+# about what a reader's own gestures do from the closed state, so they
+# start as a reader who once unpinned: the stored choice wins over the
+# default, and every gesture they check is unchanged. Only written when
+# nothing is stored, so a pin a test makes survives its own reloads.
+def _reader_chose_unpinned(page) -> None:
+    page.add_init_script(
+        "try { if (localStorage.getItem('oku-drawer-pinned') === null)"
+        " localStorage.setItem('oku-drawer-pinned', '0'); } catch (e) {}"
+    )
+
+
 @pytest.mark.parametrize("size", [DESKTOP, NARROW], ids=["desktop", "narrow"])
 def test_contents_drawer_is_off_canvas_until_asked_for(page, site_url, size):
     """The sidebar is an overlay at every width: parked off-canvas,
     opened by the Contents button, spanning the viewport when open.
     It used to be a permanent grid column on desktop with a full-height
     edge handle that both resized and collapsed it."""
+    _reader_chose_unpinned(page)
     page.set_viewport_size(size)
     _goto(page, f"{site_url}/docs/architecture.html")
     nav = page.locator("page-nav").bounding_box()
@@ -224,6 +238,7 @@ def test_a_peek_moves_nothing(page, site_url, width):
 
     The measure moving under a pointer that was only passing by is the
     failure the overlay drawer was built to end, and it stays ended."""
+    _reader_chose_unpinned(page)
     page.set_viewport_size({"width": width, "height": 900})
     _goto(page, f"{site_url}/docs/architecture.html")
     before = page.evaluate(_MAIN_BOX)
@@ -258,6 +273,7 @@ def test_pinning_insets_the_column_rather_than_covering_it(page, site_url, width
     This is the one place the kit moves the measure, and it is the
     difference between this and the sidebar column CLAUDE.md removed:
     that one moved text as a side effect of a control nobody asked for."""
+    _reader_chose_unpinned(page)
     page.set_viewport_size({"width": width, "height": 900})
     _goto(page, f"{site_url}/docs/architecture.html")
     before = page.evaluate(_MAIN_BOX)
@@ -299,6 +315,7 @@ def test_a_pinned_panel_survives_the_click_that_used_to_close_it(page, site_url)
     made the contents disappear, so reading a document with its outline
     in view was not possible. Pinned, a heading click navigates and the
     panel stays — and the highlight moves to where the reader now is."""
+    _reader_chose_unpinned(page)
     page.set_viewport_size(DESKTOP)
     _goto(page, f"{site_url}/docs/architecture.html")
     page.click(".ctrl-btn.drawer-toggle")
@@ -533,6 +550,7 @@ def test_path_router_keeps_url_and_content_in_sync(page, site_url):
     """The nav bug class: URL path and rendered page must never
     diverge. Tree-click routes via pushState (no reload), reload keeps
     the page, Back restores the previous one."""
+    _reader_chose_unpinned(page)
     page.set_viewport_size(DESKTOP)
     _goto(page, f"{site_url}/docs/charts.html")
     assert page.title() == "Charts"
@@ -1119,3 +1137,23 @@ def test_theme_toggle_leaves_the_dom_where_it_started(page, site_url):
     page_quiet(page)
     after = page.evaluate(snapshot)
     assert after == before, {k: (before[k], after[k]) for k in before if before[k] != after[k]}
+
+
+@pytest.mark.parametrize(("width", "pinned"), [(1440, True), (1000, False)])
+def test_a_wide_screen_opens_with_the_contents_pinned(page, site_url, width, pinned):
+    """Direction B: a reader who has never chosen gets the contents as a
+    sidebar on a screen of 1100px or more, and the drawer below that. The
+    column is inset, not covered, and the Contents button says the panel
+    is open."""
+    page.set_viewport_size({"width": width, "height": 900})
+    _goto(page, f"{site_url}/docs/architecture.html")
+    got = page.evaluate(
+        """() => ({ pinned: document.body.classList.contains('drawer-pinned'),
+                    navRight: Math.round(document.querySelector('page-nav').getBoundingClientRect().right),
+                    mainLeft: Math.round(document.querySelector('main').getBoundingClientRect().left),
+                    expanded: document.querySelector('.ctrl-btn.drawer-toggle').getAttribute('aria-expanded') })"""
+    )
+    assert got["pinned"] is pinned, got
+    if pinned:
+        assert got["navRight"] <= got["mainLeft"], f"the sidebar covers the column: {got}"
+        assert got["expanded"] == "true", got
