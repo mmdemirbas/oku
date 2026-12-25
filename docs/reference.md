@@ -511,6 +511,26 @@ Inline sample — hover or focus this paragraph and the callout below tints in s
 > [!TIP] Paired callout
 > Hovering the paragraph above lights this callout's border. Hovering this callout lights the paragraph. Same key, both directions.
 
+### Figure and table numbers · `[](#id)` {#figure-numbers}
+
+A figure the text talks about gets a number. A diagram, chart, chart grid, image or svg with a `caption` or an `id` is "Figure N"; a table with either is "Table N". Each has its own count, in document order, on every page. The number opens the caption, upright, before the caption's own words. A table's caption sits above the table and a figure's below it.
+
+A link with no words, `[](#id)`, says what it points at: "Table 1" for that table, "Figure 2" for that figure, the title for a section. A reference may come before the figure it names, and it follows the figure when another one is inserted above it. In a JSON payload, the figure takes `"id"` and `"caption"`. Under a mermaid fence, the italic caption line takes the id: `*The pipeline.* {#flow}`. The words follow the page's language ("Şekil 2" on a Turkish page), and the rail names a numbered figure by its number. A `[](#id)` that lands on nothing is `xref-dangling` in `oku check`, an error at its line, because the sentence would show `#id` where it meant to say "Figure 2". A figure's id shares the namespace of heading ids.
+
+````markdown
+Run cost is in [](#ref-costs).
+
+```oku-table
+{"id":"ref-costs","caption":"Cost per run.","headers":["run","cost"],"rows":[["nightly","4 min"],["release","11 min"]]}
+```
+````
+
+Rendered — run cost is in [](#ref-costs).
+
+```oku-table
+{"id":"ref-costs","caption":"Cost per run.","headers":["run","cost"],"rows":[["nightly","4 min"],["release","11 min"]]}
+```
+
 ### Last-updated line {#meta-updated}
 
 `meta.updated` renders as a quiet italic line under the cover meta row. Pure trust signal — readers learn at a glance how fresh a page is.

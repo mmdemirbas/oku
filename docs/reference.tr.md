@@ -511,6 +511,26 @@ Satır içi örnek — bu paragrafın üzerine gelin ya da odaklanın, aşağıd
 > [!TIP] Eşlenmiş callout
 > Yukarıdaki paragrafın üzerine gelmek bu callout'un kenarlığını yakar. Bu callout'un üzerine gelmek paragrafı yakar. Aynı anahtar, iki yön.
 
+### Şekil ve tablo numaraları · `[](#id)` {#figure-numbers}
+
+Metnin sözünü ettiği şekle bir numara verilir. `caption` ya da `id` taşıyan bir diyagram, grafik, grafik ızgarası, görsel ya da svg "Şekil N" olur; bunlardan birini taşıyan tablo "Tablo N" olur. Her sayfada ikisinin de kendi sayacı vardır ve belge sırasını izler. Numara alt yazının başında, eğik değil dik harfle, alt yazının kendi sözcüklerinden önce gelir. Tablonun alt yazısı tablonun üstünde, şeklinki altında durur.
+
+Kendi sözcüğü olmayan bir bağlantı, `[](#id)`, gösterdiği şeyi söyler: o tablo için "Tablo 1", o şekil için "Şekil 2", bir bölüm için başlığı. Başvuru adını andığı şekilden önce gelebilir; üstüne başka bir şekil eklendiğinde de şekli izler. JSON yükünde şekil `"id"` ve `"caption"` alır. Mermaid çitinin altında kimliği eğik alt yazı satırı taşır: `*Akış.* {#flow}`. Sözcükler sayfanın dilini izler (İngilizce sayfada "Figure 2"); kenar şeridi de numaralı bir şekli numarasıyla anar. Hiçbir yere varmayan `[](#id)`, `oku check` içinde satırıyla bir hata olan `xref-dangling` olur; çünkü cümle "Şekil 2" demek isterken `#id` gösterir. Şeklin kimliği başlık kimlikleriyle aynı ad alanını paylaşır.
+
+````markdown
+Çalıştırma maliyeti [](#ref-costs) içinde.
+
+```oku-table
+{"id":"ref-costs","caption":"Çalıştırma başına maliyet.","headers":["çalıştırma","maliyet"],"rows":[["gecelik","4 dk"],["sürüm","11 dk"]]}
+```
+````
+
+Çizilmiş hâli — çalıştırma maliyeti [](#ref-costs) içinde.
+
+```oku-table
+{"id":"ref-costs","caption":"Çalıştırma başına maliyet.","headers":["çalıştırma","maliyet"],"rows":[["gecelik","4 dk"],["sürüm","11 dk"]]}
+```
+
 ### Son güncelleme satırı {#meta-updated}
 
 `meta.updated`, kapak üstveri satırının altında sessiz, eğik bir satır olarak işlenir. Salt güven işareti — okuyucu sayfanın ne kadar taze olduğunu bir bakışta anlar.

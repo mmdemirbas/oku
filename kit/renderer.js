@@ -516,7 +516,7 @@
      enters the pattern is a substitution rather than a copy. Compiled
      per parseInline call (as the literal was), because parseInline
      recurses and `lastIndex` is per-object state. */
-  const INLINE_RE_SOURCE = /\\([\\`*_{}[\]()#+\-.!|~<>&"'$])|(`+)([\s\S]+?)\2(?!`)|!\[((?:[^\[\]]|\[[^\[\]]*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_|\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])+?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"([^"]*)")?\)|<((?:https?|mailto):[^>\s]+|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>|<(__TAGS__)(\s+[^<>]*)?>([\s\S]*?)<\/\15\s*>|<br\s*\/?>|\[\^([^\]]+?)\]|\[([^\]]+?)\]\[([^\]]*?)\]|\[([^\]^][^\]]*?)\]|((?:https?:\/\/|www\.)[^\s<]+|(?:mailto:)?[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|__MATH__/
+  const INLINE_RE_SOURCE = /\\([\\`*_{}[\]()#+\-.!|~<>&"'$])|(`+)([\s\S]+?)\2(?!`)|!\[((?:[^\[\]]|\[[^\[\]]*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_|\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"([^"]*)")?\)|<((?:https?|mailto):[^>\s]+|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>|<(__TAGS__)(\s+[^<>]*)?>([\s\S]*?)<\/\15\s*>|<br\s*\/?>|\[\^([^\]]+?)\]|\[([^\]]+?)\]\[([^\]]*?)\]|\[([^\]^][^\]]*?)\]|((?:https?:\/\/|www\.)[^\s<]+|(?:mailto:)?[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|__MATH__/
     .source.replace('__TAGS__', INLINE_HTML_PAIRED.join('|'))
     // A function, not the string: the pattern is full of `$$`, which a
     // replacement string reads as one literal `$`.
@@ -648,7 +648,7 @@
         const e = document.createElement('del'); parseInline(m[8], e); host.appendChild(e);
       } else if (m[9] !== undefined || m[10] !== undefined) {
         const e = document.createElement('em'); parseInline(m[9] !== undefined ? m[9] : m[10], e); host.appendChild(e);
-      } else if (m[11] !== undefined) {
+      } else if (m[11] !== undefined && m[12] !== undefined) {
         host.appendChild(renderLink(m[11], m[12], m[13]));
       } else if (m[14] !== undefined) {
         host.appendChild(renderLink(m[14], /^(?:https?|mailto):/i.test(m[14]) ? m[14] : 'mailto:' + m[14]));
@@ -771,6 +771,21 @@
   }
 
   function renderLink(label, href, title) {
+    // A link with no words of its own. To an anchor on this page it is a
+    // cross-reference, and resolveXrefs gives it its words once the page
+    // is built; anywhere else it shows its destination, which is better
+    // than a link nobody can see.
+    if (label === '' && href.charAt(0) === '#' && !/^#[gxf]\//.test(href)) {
+      const a = document.createElement('a');
+      a.className = 'okt-xref';
+      a.setAttribute('href', href);
+      let id = href.slice(1);
+      try { id = decodeURIComponent(id); } catch (e) { /* keep as written */ }
+      a.setAttribute('data-oku-xref', id);
+      a.textContent = href;
+      return a;
+    }
+    if (label === '') label = href;
     // Kit-extension prefixes: #g/term-id  → <glossary-term>
     //                        #x/source-id → <ext-ref>
     // Labels go through parseInline so `[**a**](b)` keeps its markup;
@@ -888,7 +903,113 @@
   // GitHub and every other renderer uses.
   let __anchorIds = new Set();
 
-  function resetAnchorIds() { __anchorIds = new Set(); }
+  function resetAnchorIds() { __anchorIds = new Set(); __figureCount = { figure: 0, table: 0 }; }
+
+  /* Figures and tables are numbered per page, in document order, each
+     on its own count. A block takes a number when it has a caption or an
+     `id`: the caption makes it a figure the text talks about, the id
+     makes it one the text points at, and a reference needs a number to
+     say. Numbered here, while the page is built, so both delivery modes
+     and an editor's preview give the same number from the same walk. */
+  let __figureCount = { figure: 0, table: 0 };
+  const FIGURE_KINDS = { diagram: 'figure', image: 'figure', svg: 'figure', chart: 'figure', 'chart-grid': 'figure', table: 'table' };
+
+  /* "Figure 3" / "Table 2", in the page's language. `Figure` and `Table`
+     are words an author writes, so the keys are namespaced (`menu:`) and
+     the element carries its template for the localize pass, which runs
+     after a served page's string table arrives. */
+  function figureWord(kind, n) {
+    return typeof okuFigureWord === 'function'
+      ? okuFigureWord(kind, n)
+      : (kind === 'table' ? 'Table ' : 'Figure ') + n;
+  }
+  function figureLabel(kind, n) {
+    const s = document.createElement('span');
+    s.className = 'okt-fignum';
+    s.setAttribute('data-oku-t', kind === 'table' ? 'menu:Table {0}' : 'menu:Figure {0}');
+    s.setAttribute('data-oku-t0', String(n));
+    s.textContent = figureWord(kind, n);
+    return s;
+  }
+  function prependFigureLabel(cap, kind, n, hasCaption) {
+    const first = cap.firstChild;
+    cap.insertBefore(figureLabel(kind, n), first);
+    if (hasCaption) {
+      const sep = document.createElement('span');
+      sep.className = 'okt-fignum-sep';
+      sep.textContent = '. ';
+      cap.insertBefore(sep, first);
+    }
+  }
+
+  /* Give a rendered figure-like block its number, its caption line and
+     its anchor. A diagram draws its own caption (the element rewrites
+     itself), so it is handed the number as attributes; an image or svg
+     is already a <figure>; a table, chart or chart grid is wrapped in
+     one — a table's caption above it, as tables are read, a figure's
+     below. */
+  function numberFigure(block, el) {
+    const kind = FIGURE_KINDS[block.k];
+    if (!kind || !el) return el;
+    const caption = typeof block.caption === 'string' && block.caption.trim() ? block.caption : '';
+    const id = typeof block.id === 'string' && block.id.trim() ? block.id.trim() : '';
+    if (!caption && !id) return el;
+    const n = ++__figureCount[kind];
+    let host = el;
+    if (block.k === 'image' || block.k === 'svg') {
+      let cap = el.querySelector(':scope > figcaption');
+      if (!cap) { cap = document.createElement('figcaption'); el.appendChild(cap); }
+      prependFigureLabel(cap, kind, n, !!caption);
+    } else if (block.k !== 'diagram') {
+      const fig = document.createElement('figure');
+      fig.className = 'okt-figure okt-numbered';
+      const cap = document.createElement('figcaption');
+      cap.className = 'okt-numcap';
+      if (caption) parseInline(caption, cap);
+      prependFigureLabel(cap, kind, n, !!caption);
+      if (kind === 'table') { fig.appendChild(cap); fig.appendChild(el); }
+      else { fig.appendChild(el); fig.appendChild(cap); }
+      host = fig;
+    }
+    host.setAttribute('data-oku-num', String(n));
+    host.setAttribute('data-oku-numkind', kind);
+    if (id) host.id = uniqueAnchorId(id);
+    return host;
+  }
+
+  /* `[](#id)` — a link with no words of its own — says what it points
+     at: "Figure 3" for a numbered figure, the title for a section. Run
+     once the whole page is built, because a reference may come before
+     the figure it names. A target that is not on the page keeps the
+     `#id` as its words, so a dangling reference is visible rather than
+     an empty link; `oku check` reports it as `xref-dangling`. */
+  function resolveXrefs(root) {
+    root.querySelectorAll('a.okt-xref').forEach(function (a) {
+      const id = a.getAttribute('data-oku-xref') || '';
+      let t = null;
+      try { t = root.querySelector('#' + CSS.escape(id)); } catch (e) { t = null; }
+      // An h3 gets its id from chrome.js after the build, by the same
+      // slug rule, so it is found here by its words.
+      if (!t) {
+        t = Array.prototype.find.call(root.querySelectorAll('h3:not([id]), h4:not([id])'),
+          function (h) { return slugify(h.textContent) === id; }) || null;
+      }
+      if (t && t.hasAttribute('data-oku-num')) {
+        const kind = t.getAttribute('data-oku-numkind');
+        const n = t.getAttribute('data-oku-num');
+        a.textContent = figureWord(kind, n);
+        a.setAttribute('data-oku-t', kind === 'table' ? 'menu:Table {0}' : 'menu:Figure {0}');
+        a.setAttribute('data-oku-t0', n);
+        return;
+      }
+      const h = t && (/^H[1-6]$/.test(t.tagName) ? t : t.querySelector(':scope > h2, :scope > h3'));
+      if (h && h.textContent.trim()) {
+        a.textContent = h.textContent.trim();
+        return;
+      }
+      a.classList.add('okt-xref-missing');
+    });
+  }
 
   function uniqueAnchorId(id) {
     if (!__anchorIds.has(id)) { __anchorIds.add(id); return id; }
@@ -947,9 +1068,12 @@
           if (typed.k === 'diagram' && typed.caption === undefined) {
             let j = i;
             while (j < lines.length && !lines[j].trim()) j++;
-            const cap = j < lines.length && lines[j].match(/^\*([^*].*)\*\s*$/);
+            // `*Caption* {#id}` — the id is what a `[](#id)` names.
+            // Mirrors `_MD_FENCE_CAPTION_RE` in cli.py.
+            const cap = j < lines.length && lines[j].match(/^\*([^*].*?)\*\s*(?:\{#([^\s{}]+)\})?\s*$/);
             if (cap && (j + 1 >= lines.length || !lines[j + 1].trim())) {
               typed.caption = cap[1].trim();
+              if (cap[2]) typed.id = cap[2];
               i = j + 1;
             }
           }
@@ -2137,6 +2261,7 @@
 
       const notes = renderFootnoteSection();
       if (notes) main.appendChild(notes);
+      resolveXrefs(main);
       return main;
     }
 
@@ -2267,7 +2392,7 @@
         this._warn('empty-block', 'Block "' + block.k + '" rendered nothing — check its payload against the schema.', block);
         return this._blockError(block);
       }
-      return el;
+      return numberFigure(block, el);
     }
 
     /* Which fields a typed block must carry for its renderer to have
@@ -3817,6 +3942,7 @@
       flush();
       const notes = renderFootnoteSection();
       if (notes) holder.appendChild(notes);
+      resolveXrefs(holder);
     } finally {
       __viewedDocument = savedViewed;
       __anchorIds = savedAnchors;

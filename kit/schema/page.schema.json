@@ -169,6 +169,11 @@
         },
         "caption": {
           "type": "string"
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
         }
       }
     },
@@ -221,6 +226,11 @@
             "string"
           ],
           "description": "Max width — number (px) or CSS length."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
         }
       }
     },
@@ -247,6 +257,11 @@
         "label": {
           "type": "string",
           "description": "aria-label for screen readers."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
         }
       }
     },
@@ -646,6 +661,15 @@
               }
             }
           }
+        },
+        "caption": {
+          "type": "string",
+          "description": "A caption, drawn under the figure (above a table) after its number, \"Figure N\" or \"Table N\"."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
         }
       }
     },
@@ -1945,6 +1969,15 @@
             }
           },
           "minItems": 1
+        },
+        "caption": {
+          "type": "string",
+          "description": "A caption, drawn under the figure (above a table) after its number, \"Figure N\" or \"Table N\"."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
         }
       },
       "allOf": [
@@ -2505,6 +2538,15 @@
             "type": "object",
             "additionalProperties": true
           }
+        },
+        "caption": {
+          "type": "string",
+          "description": "A caption, drawn under the figure (above a table) after its number, \"Figure N\" or \"Table N\"."
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[^\\s#{}]+$",
+          "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
         }
       }
     },

@@ -648,7 +648,9 @@ var __okuI18n = (function () {
             var next = t.apply(null, args);
             // A namespaced key the table lacks falls back to its English
             // word, as menuWord and railKind do — never to the key.
-            if (next === tpl) next = tpl.replace(/^(?:menu|rail):/, '');
+            // A template with arguments comes back with them filled in,
+            // so the test is the table's, not equality with the template.
+            if (!table[tpl]) next = next.replace(/^(?:menu|rail):/, '');
             if (el.children.length === 0) {
               el.textContent = next;
             } else if (el.firstChild && el.firstChild.nodeType === 3) {
@@ -4709,6 +4711,16 @@ function menuWord(en) {
   return out === key ? en : out;
 }
 
+/* "Figure 3" / "Table 2" — the number renderer.js gives a captioned or
+   anchored figure, in the page's language. Namespaced for the reason
+   menuWord is: `Figure` and `Table` are words an author writes. Two
+   literal calls rather than one built key, so the coverage test sees
+   both. */
+function okuFigureWord(kind, n) {
+  var out = kind === 'table' ? okuT('menu:Table {0}', n) : okuT('menu:Figure {0}', n);
+  return out.indexOf('menu:') === 0 ? out.slice(5) : out;
+}
+
 /* The table toolbar's own words, in ONE place, keyed by the value each
    control already carries (`data-view`, `data-cells`, an option's
    `value`). Called twice, and the second call is the point: the view
@@ -4940,9 +4952,13 @@ function buildRail() {
           if (seen[i] === el || seen[i].contains(el) || el.contains(seen[i])) return;
         }
         seen.push(el);
+        // A numbered figure is named by its number, the way the text
+        // names it: "Jump to Figure 3 in …".
+        var num = el.closest('[data-oku-num]');
         marks.push({
           el: el, kind: 'figure', shape: spec[2],
-          label: title || railKind('Figure'), tipKind: railKind(spec[1]),
+          label: title || railKind('Figure'),
+          tipKind: num ? okuFigureWord(num.getAttribute('data-oku-numkind'), num.getAttribute('data-oku-num')) : railKind(spec[1]),
         });
       });
     });
@@ -18126,6 +18142,17 @@ window.addEventListener('oku:rendered', function () {
 });
 
 class OkuDiagram extends HTMLElement {
+  /* The number renderer.js gave this diagram (numberFigure), drawn here
+     because this element writes its own caption. The same markup the
+     renderer puts in a table's or a chart's caption. */
+  _numberLabel(hasCaption) {
+    var n = this.getAttribute('data-oku-num');
+    if (!n) return '';
+    var kind = this.getAttribute('data-oku-numkind') || 'figure';
+    var key = kind === 'table' ? 'menu:Table {0}' : 'menu:Figure {0}';
+    return '<span class="okt-fignum" data-oku-t="' + key + '" data-oku-t0="' + escapeXml(n) + '">' +
+      escapeXml(okuFigureWord(kind, n)) + '</span>' + (hasCaption ? '<span class="okt-fignum-sep">. </span>' : '');
+  }
   connectedCallback() {
     // Guard against re-init when the host is moved (same reason as
     // OkuChart). "Expand to fullscreen" moves the LIVE element into the
@@ -18150,7 +18177,7 @@ class OkuDiagram extends HTMLElement {
     this.innerHTML =
       '<div class="okd-render" aria-label="Diagram loading">Rendering…</div>' +
       '<pre class="okd-source" hidden><code class="language-mermaid">' + escapeXml(src) + '</code></pre>' +
-      (caption ? '<figcaption class="okd-caption">' + escapeXml(caption) + '</figcaption>' : '');
+      (caption || this.hasAttribute('data-oku-num') ? '<figcaption class="okd-caption">' + this._numberLabel(!!caption) + escapeXml(caption) + '</figcaption>' : '');
     var renderHost = this.querySelector('.okd-render');
     var self = this;
     this._src = src;

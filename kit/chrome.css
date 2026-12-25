@@ -2756,10 +2756,11 @@ a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
    in dark) and turned violet once visited, an unrelated hue beside
    any accent a tree can pick. `:any-link` takes the visited state with
    it, so a link the reader has followed keeps the page's colour.
-   Unclassed anchors only, and through :where so a component's own
-   link rule (a footnote mark, a card, a chip) still wins on its own
-   specificity. */
-:where(main, .okt-mdview-body) a:where(:any-link):not([class]) {
+   Unclassed anchors only (and a `[](#id)` cross-reference, which is a
+   prose link with words the renderer wrote), and through :where so a
+   component's own link rule (a footnote mark, a card, a chip) still
+   wins on its own specificity. */
+:where(main, .okt-mdview-body) a:where(:any-link):is(:not([class]), .okt-xref) {
   /* --accent, not --accent-strong: the strong step is the darker one in
      light and the paler one in dark, and either way the closer to body
      text — slate's strong is #1e293b beside #22201c text. The accent
@@ -2772,11 +2773,11 @@ a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
   text-underline-offset: 0.22em;
   transition: text-decoration-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
 }
-:where(main, .okt-mdview-body) a:where(:any-link):not([class]):hover {
+:where(main, .okt-mdview-body) a:where(:any-link):is(:not([class]), .okt-xref):hover {
   text-decoration-color: currentColor;
   text-decoration-thickness: 2px;
 }
-:where(main, .okt-mdview-body) a:where(:any-link):not([class]):focus-visible {
+:where(main, .okt-mdview-body) a:where(:any-link):is(:not([class]), .okt-xref):focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: var(--r-xs);
@@ -8979,5 +8980,53 @@ oku-math.okt-math-error {
   color: var(--danger);
   text-decoration: underline wavy var(--danger);
   text-underline-offset: 3px;
+}
+
+/* ============ Figure numbers and cross-references ============ *
+ * A captioned or anchored figure carries "Figure 3" at the head of its
+ * caption, a step heavier and in the text colour, so the number reads
+ * as the figure's name and the caption as its gloss.
+ * A table, chart or chart grid gets a <figure> of its own; a table's
+ * caption sits above it, as tables are read. */
+figure.okt-numbered {
+  margin: 18px 0;
+  min-width: 0;
+  text-align: initial;
+}
+figure.okt-numbered > figcaption.okt-numcap {
+  margin: 8px 0 0;
+  font-size: var(--fs-sm);
+  color: var(--text-soft);
+  text-align: center;
+}
+figure.okt-numbered > figcaption.okt-numcap:first-child {
+  margin: 0 0 8px;
+}
+/* The figure is the card; its caption is set against it, so the block
+   inside gives up the margin it keeps when it stands alone. */
+figure.okt-numbered > :not(figcaption) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+/* A diagram's caption is italic; its number reads as a name, upright,
+   as it does on every other figure. */
+oku-diagram .okd-caption .okt-fignum {
+  font-style: normal;
+}
+.okt-fignum {
+  font-weight: 600;
+  color: var(--text);
+}
+/* A target scrolled to by a reference lands below the rail, as a
+   heading does. */
+[data-oku-num] {
+  scroll-margin-top: calc(var(--okt-rail-h, 48px) + 16px);
+}
+a.okt-xref {
+  white-space: nowrap;
+}
+a.okt-xref.okt-xref-missing {
+  color: var(--danger);
+  text-decoration-style: wavy;
 }
 

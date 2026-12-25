@@ -1066,7 +1066,9 @@ def _fence_close_re(opener: str) -> re.Pattern[str]:
     return re.compile(r"^" + re.escape(opener[0]) + r"{" + str(len(opener)) + r",}\s*$")
 
 
-_MD_FENCE_CAPTION_RE = re.compile(r"^\*([^*].*)\*\s*$")
+# `*Caption*` after a diagram fence, optionally `*Caption* {#id}` — the id
+# is what a `[](#id)` cross-reference names. Mirrors the renderer's copy.
+_MD_FENCE_CAPTION_RE = re.compile(r"^\*([^*].*?)\*\s*(?:\{#([^\s{}]+)\})?\s*$")
 
 # Fence tags that lift into typed v2 blocks: ```oku-<kind> with a JSON
 # object body. ```mermaid is the one non-namespaced tag — GitHub and
@@ -1217,6 +1219,8 @@ def md_to_v2_page(
                     cap = _MD_FENCE_CAPTION_RE.match(lines[k]) if k < n else None
                     if cap and (k + 1 >= n or not lines[k + 1].strip()):
                         block["caption"] = cap.group(1).strip()
+                        if cap.group(2):
+                            block["id"] = cap.group(2)
                         j = k
                 flush()
                 if block_lines is not None:
@@ -2199,10 +2203,17 @@ def page_to_md(page: dict) -> str:
         if not isinstance(blk, dict):
             continue
         kind = blk.get("k")
-        if kind == "diagram" and isinstance(blk.get("src"), str) and set(blk) <= {"k", "src", "caption"}:
+        if (
+            kind == "diagram"
+            and isinstance(blk.get("src"), str)
+            and set(blk) <= {"k", "src", "caption", "id"}
+            and (blk.get("caption") or "id" not in blk)
+        ):
             seg = "```mermaid\n" + blk["src"] + "\n```"
             if blk.get("caption"):
                 seg += "\n\n*" + str(blk["caption"]) + "*"
+                if blk.get("id"):
+                    seg += " {#" + str(blk["id"]) + "}"
             parts.append(seg)
             continue
         if kind == "math" and isinstance(blk.get("tex"), str) and set(blk) <= {"k", "tex"}:
@@ -3222,6 +3233,10 @@ _HTML_ATTR_RE = re.compile(r"""([\w-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
 # Every inline-link destination, with the optional title dropped. Images
 # share the syntax and are collected too: a src that resolves nowhere is
 # the same defect wearing a different tag.
+# A same-page link with no words: `[](#id)`. The fragment may be
+# percent-encoded, as any href may.
+_MD_XREF_RE = re.compile(r"(?<!!)\[\]\(#(?![gxf]/)([^)\s]+)\)")
+_NUMBERED_KINDS = {"diagram", "image", "svg", "chart", "chart-grid", "table"}
 _MD_LINK_TARGET_RE = re.compile(r"\]\(\s*<?([^)\s<>]+?)>?(?:\s+[\"'(][^\n]*?)?\s*\)")
 # A destination the kit does not own: another origin, a registry
 # reference (checked separately), or a data URI.
@@ -4660,6 +4675,11 @@ def check_pages(
         code_spans: list[tuple[str, str, int | None]] = []
         extref_refs: list[tuple[str, str, int | None, str | None]] = []
         link_refs: list[tuple[str, str, int | None]] = []
+        # `[](#id)`: a link with no words, which the renderer fills with
+        # "Figure 3" or a section's title. Kept apart from link_refs
+        # because a dangling one is not a dead link — it is a sentence
+        # with a hole in it — and gets its own code.
+        xref_refs: list[tuple[str, str, int | None]] = []
         asset_refs: list[tuple[str, str, int | None]] = []
         # One island stack for the whole page, because a typed fence cuts
         # one markdown document into several `b[]` strings and an island
@@ -4811,6 +4831,8 @@ def check_pages(
                 scrubbed = _INLINE_CODE_RE.sub("", _md_fence_mask(blk))
                 for m in _MD_LINK_TARGET_RE.finditer(scrubbed):
                     link_refs.append((where, m.group(1), _abs(scrubbed[: m.start()].count("\n") + 1)))
+                for m in _MD_XREF_RE.finditer(scrubbed):
+                    xref_refs.append((where, m.group(1), _abs(scrubbed[: m.start()].count("\n") + 1)))
                 for m in _MD_FILE_REF_RE.finditer(scrubbed):
                     file_refs.append((where, m.group(1).strip(), _abs(scrubbed[: m.start()].count("\n") + 1)))
                 code_spans.extend((where, text, _abs(rel)) for rel, text in _md_code_spans(blk))
@@ -4821,6 +4843,25 @@ def check_pages(
 
             kind = blk.get("k")
             where = f"{where}:k={kind}"
+
+            # A figure's `id` is an anchor like a heading's, in the same
+            # namespace — renderer.js puts it on the figure — so it lands
+            # in the same set, and a clash with a heading is the same
+            # defect a clash between two headings is.
+            fid = blk.get("id")
+            if kind in _NUMBERED_KINDS and isinstance(fid, str) and fid.strip():
+                fid = fid.strip()
+                if fid in seen_ids:
+                    add(
+                        p,
+                        "error",
+                        "duplicate-anchor",
+                        where,
+                        f"Figure id '{fid}' is already used on this page. Ids are document-global, so "
+                        "every reference to it lands on the first one. Give this figure another id.",
+                        line=base,
+                    )
+                seen_ids[fid] = seen_ids.get(fid, 0) + 1
 
             # 4. Deprecated / unknown kinds — flag with migration pointer.
             if kind in _DEPRECATED_KINDS:
@@ -4923,6 +4964,7 @@ def check_pages(
                 gloss_refs.extend((where, t, None, None) for t in _MD_GLOSS_REF_RE.findall(s_refs))
                 extref_refs.extend((where, x, None, None) for x in _MD_EXTREF_REF_RE.findall(s_refs))
                 link_refs.extend((where, h, None) for h in _MD_LINK_TARGET_RE.findall(s_refs))
+                xref_refs.extend((where, x, base) for x in _MD_XREF_RE.findall(s_refs))
                 file_refs.extend((where, f, None) for f in _MD_FILE_REF_RE.findall(s_refs))
                 code_spans.extend((where, text, None) for _rel, text in _md_code_spans(s))
                 for _off, tex, _display in _tex.inline_math_spans(_mask_code_spans(s)) if "$" in s else []:
@@ -4967,7 +5009,23 @@ def check_pages(
         island_open.clear()
 
         anchors_by_page[p] = set(seen_ids)
-        links_by_page[p] = link_refs
+        dangling = set()
+        for where, ident, ref_line in xref_refs:
+            if unquote(ident) in seen_ids:
+                continue
+            dangling.add(ident)
+            add(
+                p,
+                "error",
+                "xref-dangling",
+                f"{where} #{ident}",
+                f"`[](#{ident})` refers to nothing on this page, so the sentence shows `#{ident}` where "
+                'it meant to say "Figure N" or a section\'s title. Give the figure that id '
+                '(`"id"` in its payload, or `*Caption* {#id}` under a mermaid fence), or fix the reference.'
+                + _did_you_mean(ident, set(seen_ids)),
+                line=ref_line,
+            )
+        links_by_page[p] = [r for r in link_refs if not (r[1].startswith("#") and r[1][1:] in dangling)]
 
         # 8. Glossary + ext-ref resolution — every inline reference
         # must land on an entry the RUNTIME will find, which is the
