@@ -11950,6 +11950,17 @@ def main() -> int:
         help="also open every standalone page in WebKit at an iPhone's 390x664 touch viewport "
         "(needs `python -m playwright install webkit`)",
     )
+    pdf_parser = sub.add_parser(
+        "pdf",
+        help="print one page to PDF in the browser `oku verify` uses, after `oku check`",
+    )
+    pdf_parser.add_argument("page", help="a page's .md, or a built standalone .html")
+    pdf_parser.add_argument(
+        "-o", "--out", help="the PDF to write (default: dist/pdf/<page>.pdf under the cwd)"
+    )
+    pdf_parser.add_argument(
+        "--format", choices=("a4", "letter"), default="a4", help="paper size (default: a4)"
+    )
     done_parser = sub.add_parser(
         "done",
         help="check, build and browser-verify one page; print each finding with its fix, then the file to deliver",
@@ -12192,6 +12203,10 @@ def main() -> int:
         return cmd_vendor(args)
     if args.cmd == "verify":
         return cmd_verify(args)
+    if args.cmd == "pdf":
+        from oku.pdf import cmd_pdf  # builds on this module, so it is imported late like pack
+
+        return cmd_pdf(args)
     if args.cmd == "done":
         return cmd_done(args)
     parser.print_help()
