@@ -178,7 +178,7 @@
     },
     "lazy_figures": {
       "type": "boolean",
-      "description": "Whether a figure (a chart, a Mermaid diagram) is drawn when it nears the screen instead of all at once while the page loads. A page of many figures shows sooner, and a figure above the reader keeps the text they are reading in place as it draws. Settable per page with the same front-matter key; the page's value wins. `false` draws every figure while the page loads."
+      "description": "Whether a figure (a chart, a Mermaid diagram) is drawn when it nears the screen instead of all at once while the page loads. A page of many figures shows sooner, and a figure above the reader keeps the text they are reading in place as it draws. Settable per page with the same front-matter key; the page's value wins. `false` draws every figure while the page loads. Off by default."
     },
     "rebuild_command": {
       "type": "boolean",
