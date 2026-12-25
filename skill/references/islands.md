@@ -1,7 +1,4 @@
----
-title: HTML islands and hand-drawn SVG
-summary: The escape hatch when no primitive fits, and how a hand-drawn figure gets its colour.
----
+# HTML islands and hand-drawn SVG
 
 > [!TLDR]
 > Read this before writing an island or a hand-drawn SVG. It is kept

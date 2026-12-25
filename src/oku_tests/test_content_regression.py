@@ -3077,6 +3077,34 @@ class TestDocumentedFenceTags:
             gone = sorted(named - cli._FENCE_KINDS - set(cli._MARKDOWN_FORM_OF))
             assert gone == [], f"{rel} names `oku-{gone}` — not a fence and not a markdown form"
 
+    def test_the_briefing_is_repo_prose_and_not_a_kit_page(self):
+        """skill/ is read raw by a model in whatever project it is working
+        in, and never shipped to a reader. The lint already sorts such
+        files by their front matter: no `title` means author-owned repo
+        prose (README, CLAUDE, SKILL.md), whose prose rules stand down
+        while the schema and fence checks still run. A reference file
+        that gained a `title` became a kit page and was told to turn
+        `docs/reference.md` into a `#f/` chip — a link that names the oku
+        checkout, which a model in another project does not have — and to
+        draw a figure beside a section of instructions. The classification
+        is the decision; this holds every briefing file on its side of it,
+        and requires the walk still reaches them."""
+        from oku import cli
+
+        repo_root = Path(__file__).resolve().parents[2]
+        briefing = [
+            repo_root / "skill" / "SKILL.md",
+            *sorted((repo_root / "skill" / "references").glob("*.md")),
+        ]
+        for path in briefing:
+            _, front = cli._strip_md_front_matter(path.read_text(encoding="utf-8"))
+            assert not front.get("title"), (
+                f"{path.relative_to(repo_root)} has a front-matter title, so it is linted as a kit page"
+            )
+            page = cli._page_from_source_file(path)
+            assert page is not None, path
+            assert page["m"].get("_materialised_by") == "oku-init", path
+
 
 class TestSplitRuleIndex:
     """CLAUDE.md loads on every session in this repo; PRESENTATION-RULES.md

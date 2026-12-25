@@ -1,7 +1,4 @@
----
-title: When a check fails or a figure looks missing
-summary: What oku done and oku check cover, recovery from a failure, querying a figure in the browser, reporting an oku defect.
----
+# When a check fails or a figure looks missing
 
 > [!TLDR]
 > Read this when `oku done` or `oku check` says something you cannot act

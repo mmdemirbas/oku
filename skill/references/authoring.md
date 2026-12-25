@@ -1,7 +1,4 @@
----
-title: Authoring details
-summary: Where the file goes, previewing a tree, file links with line ranges, what the kit draws by itself, and working with the user.
----
+# Authoring details
 
 > [!TLDR]
 > Read this for where a page goes and whether to commit it, for

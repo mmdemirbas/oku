@@ -1,7 +1,4 @@
----
-title: Judging a figure
-summary: What a figure has to do, the tiers and the primitives in full, and the ways one fails.
----
+# Judging a figure
 
 > [!TLDR]
 > Read this when a figure feels weak, when two shapes compete, when the
