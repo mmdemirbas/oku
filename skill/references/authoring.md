@@ -109,6 +109,9 @@ preview, opens the file on a click (markdown in the kit's viewer,
 images and video inline, anything else as highlighted source) and copies
 the path. `oku spec filepath` prints the syntax with a note on when to
 reach for it. Registry ids in `#g/` and `#x/` links may contain spaces.
+A markdown file a chip opens may hold `{"src":"data/x.csv"}` tables and
+charts of its own: the build carries those rows too, resolved beside
+that file.
 
 ## Citing sources: `[@id]` and one `oku-references` fence
 

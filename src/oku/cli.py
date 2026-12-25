@@ -1551,6 +1551,9 @@ def carry_file_refs(page: dict, p: Path, tree: Path | None = None) -> dict:
     assets = collect_file_assets([*refs.values(), *more.values()], project_root_for(p.parent))
     if assets:
         meta["_file_assets"] = assets
+    file_data = collect_file_data([*refs.values(), *more.values()], project_root_for(p.parent))
+    if file_data:
+        meta["_file_data"] = file_data
     return page
 
 
@@ -7579,7 +7582,7 @@ def page_code_langs(page: dict) -> list[str]:
 # rewrite must not read it as the page's. Read as the page's, a carried
 # note's `img/dot.svg` was replaced in its text by the page's own
 # `img/dot.svg`. `collect_file_assets` carries those images instead.
-_CARRIED_KEYS = frozenset({"_files", "_files_more", "_file_assets"})
+_CARRIED_KEYS = frozenset({"_files", "_files_more", "_file_assets", "_file_data"})
 
 
 def _asset_hrefs(page_data) -> list[str]:
@@ -8294,6 +8297,61 @@ def collect_file_assets(carriers: Iterable[dict], root: Path) -> dict[str, str]:
                 continue
             used += size
             out[key] = _data_uri(target)
+    return out
+
+
+def _data_variant(blk: dict) -> str:
+    """Which fill of a data file a block takes: a table's, or a chart's
+    for the field its records go in. renderer.js asks the same question."""
+    return "table" if blk.get("k") == "table" else f"chart:{_data_chart_field(blk)}"
+
+
+def collect_file_data(carriers: Iterable[dict], root: Path) -> dict[str, dict]:
+    """The rows a carried markdown file's tables and charts name by `src`.
+
+    The page's own `src` blocks get their rows as the page is made
+    (carry_data_files); a markdown file the viewer opens is rendered in
+    the browser from its text, where nothing can read a file. So each
+    carried file's data blocks are filled here, from that file's place,
+    by the same loader, and keyed by the data file's project-relative
+    path and the block's variant — the two things the runtime has
+    (`__okuFileStore.data`). A file that cannot be carried is kept as
+    its issue code alone, so the viewer can say why without the message,
+    which names paths on this machine. All of it under
+    MAX_FILE_ASSET_BYTES, nearest files first.
+    """
+    out: dict[str, dict] = {}
+    used = 0
+    for carrier in carriers:
+        rel = carrier.get("rel")
+        text = carrier.get("text")
+        if carrier.get("kind") != "markdown" or not isinstance(text, str) or not rel:
+            continue
+        if '"src"' not in text or not ("oku-table" in text or "oku-chart" in text):
+            continue
+        try:
+            carrier_page = md_to_v2_page(text, default_title=PurePosixPath(rel).stem)
+        except Exception:  # noqa: BLE001 — a file that will not parse shows nothing
+            continue
+        for blk in _data_blocks(carrier_page.get("b") or []):
+            src = blk.get("src")
+            if not isinstance(src, str) or not src.strip() or re.match(r"^[a-z][a-z0-9+.-]*:|^/", src, re.I):
+                continue
+            key = posixpath.normpath(posixpath.join(posixpath.dirname(rel), unquote(src)))
+            variant = _data_variant(blk)
+            if variant in out.get(key, {}):
+                continue
+            fill, issues = load_block_data(blk, root / rel)
+            errors = [code for severity, code, _msg in issues if severity == "error"]
+            if not fill:
+                out.setdefault(key, {})[variant] = {"error": errors[0] if errors else "data-unreadable"}
+                continue
+            size = len(json.dumps(fill, ensure_ascii=False))
+            if used + size > MAX_FILE_ASSET_BYTES:
+                out.setdefault(key, {})[variant] = {"error": "data-over-budget"}
+                continue
+            used += size
+            out.setdefault(key, {})[variant] = {"fill": fill}
     return out
 
 

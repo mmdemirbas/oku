@@ -808,6 +808,8 @@ class TestPayloadBudget:
     # citation card wiring): 1,617,247.
     # Then by "since you last read" (`unitDigest`, `__okuSinceRead`, the
     # shared margin rule): 1,625,756.
+    # Then by a viewed file's `src` rows (`viewedData`, `__okuFileStore.data`,
+    # the card that says why a file was not carried): 1,630,015.
     KIT_BUDGET_BYTES = 9_999_999
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit

@@ -1306,6 +1306,17 @@ var __okuFileStore = (function () {
     return carried[key] ? carried[key] + frag : null;
   }
 
+  /* The rows a table or chart in a file at `fromRel` names by `src`,
+     from what the page carries for it (`m._file_data`, collect_file_data
+     in cli.py): keyed by the data file's place, as relFrom works it out,
+     and by the block's variant (renderer.js names it). { fill } or
+     { error: code }, or null when the page carries nothing for it. */
+  function data(fromRel, block, variant) {
+    var key = relFrom(fromRel, block && block.src);
+    var byKey = key ? (window.__okuFileData || {})[key] : null;
+    return (byKey && byKey[variant]) || null;
+  }
+
   /* The page's own path on disk and its project-relative path, set
      against each other. Both directions occur: a docs tree inside its
      project (`docs/` in a repo) and a build run above the project. */
@@ -1519,7 +1530,7 @@ var __okuFileStore = (function () {
 
   return {
     pending: pending, load: load,
-    lookup: lookup, asset: asset, relFrom: relFrom, pageUrl: pageUrl, servedUrl: servedUrl,
+    lookup: lookup, asset: asset, data: data, relFrom: relFrom, pageUrl: pageUrl, servedUrl: servedUrl,
     absPath: absPath, absFromUrl: absFromUrl,
     absOfLink: absOfLink, newTabHref: newTabHref, fileUrl: fileUrl, dirOf: dirOf,
   };
@@ -2359,6 +2370,8 @@ var __okuMdViewer = (function () {
         // Its images are relative to it, and the page carries them by
         // its place; without a place there is nothing to look up.
         asset: item.rel ? function (href) { return __okuFileStore.asset(item.rel, href); } : null,
+        // And the rows its tables and charts name by `src`.
+        data: function (block, variant) { return item.rel ? __okuFileStore.data(item.rel, block, variant) : null; },
         // This file is not this page. See makeInert in renderer.js.
         inert: true,
         // Nor a page of the tree: its `.md` links are its own.

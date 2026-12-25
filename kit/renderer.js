@@ -2408,6 +2408,8 @@
       window.__okuFilesMore = meta._files_more || {};
       // And the images those markdown files show, keyed by place too.
       window.__okuFileAssets = meta._file_assets || {};
+      // And the rows their tables and charts name by `src`.
+      window.__okuFileData = meta._file_data || {};
       window.__okuPageRel = meta._rel || null;
       if (page.t) document.title = page.t;
       if (meta.lang) {
@@ -2626,6 +2628,31 @@
 
     _renderTyped(block) {
       if (!block || !block.k) return this._unknown(block);
+      const carried = viewedData(block);
+      if (carried && carried.fill) {
+        // The rule carry_data_files applies: what the author wrote wins.
+        Object.keys(carried.fill).forEach((key) => {
+          if (key === 'headers' && Array.isArray(block.headers)) return;
+          if (block[key] === undefined) block[key] = carried.fill[key];
+        });
+      } else if (carried) {
+        const why = DATA_NOT_CARRIED[carried.error] || 'the page that opened this file did not carry it';
+        this._warn('data-not-carried', '"' + block.src + '" could not be read: ' + why + '.', block);
+        const card = document.createElement('div');
+        card.className = 'okd-error-card okt-block-error';
+        const head = document.createElement('div');
+        head.className = 'okd-error-head';
+        const code = document.createElement('code');
+        code.textContent = block.src;
+        head.appendChild(code);
+        head.appendChild(document.createTextNode(' could not be read'));
+        const msg = document.createElement('div');
+        msg.className = 'okd-error-msg';
+        msg.textContent = 'This ' + block.k + ' names its rows in a file, and ' + why + '. `oku check` on the file says more.';
+        card.appendChild(head);
+        card.appendChild(msg);
+        return card;
+      }
       // Contract check BEFORE rendering. Without it a payload the
       // renderer cannot read degrades instead of failing: a step flow
       // written with `title`/`detail` drew four cards containing the
@@ -4193,6 +4220,36 @@
   // Unique per view, so two open documents cannot style each other.
   let __inertSeq = 0;
 
+  /* A table or chart in a viewed file that names its rows by `src`
+     (`{"src":"data/x.csv"}`). A page's own such blocks arrive filled —
+     the build reads the file as the page is made — but a viewed file is
+     rendered here from its text, and no delivery mode can read a file
+     from the browser. The build carries the rows for it
+     (`collect_file_data`), and renderMarkdownInto's `data` option hands
+     them over; set only for the length of that call. */
+  let __dataFor = null;
+  const DATA_NOT_CARRIED = {
+    'data-missing': 'there is no file at that path beside the file that names it',
+    'data-outside': 'it is outside the project, so a page does not carry it',
+    'data-unreadable': 'it is not a .csv, .tsv or .json file that reads as one',
+    'data-over-cap': 'it is over the size a page carries',
+    'data-over-budget': 'the page already carries as much data for the files it opens as it may',
+  };
+  function dataField(block) {
+    if (block.k === 'table') return 'rows';
+    if (typeof block.src_field === 'string' && block.src_field) return block.src_field;
+    return (block.marks !== undefined || block.encoding !== undefined) ? 'data' : 'rows';
+  }
+  // null when the block needs nothing from here; else what the build
+  // carried for it: { fill } or { error }, or { error: null } for nothing.
+  function viewedData(block) {
+    if (!__dataFor || !block || (block.k !== 'table' && block.k !== 'chart')) return null;
+    if (typeof block.src !== 'string' || !block.src.trim() || block[dataField(block)] !== undefined) return null;
+    // The variant is _data_variant's in cli.py: which fill of the file.
+    const variant = block.k === 'table' ? 'table' : 'chart:' + dataField(block);
+    return __dataFor(block, variant) || { error: null };
+  }
+
   /* Render markdown source into `host`. opts:
    *   idPrefix — string prepended to every emitted id (required in a
    *              live document; defaults to '' for a bare host)
@@ -4204,6 +4261,8 @@
    *              reaches the live document (see makeInert)
    *   viewed   — a file shown over the page, not a page of the tree: its
    *              relative `.md` links stay as written (see linkHref)
+   *   data     — (block, variant) => { fill } | { error } | null: the rows the page
+   *              carries for a table or chart naming them by `src`
    * Returns the warnings the typed-block renderers raised. */
   OkuRenderer.renderMarkdownInto = function (src, host, opts) {
     opts = opts || {};
@@ -4217,6 +4276,8 @@
     const savedRefDefs = __refDefs;
     const savedRefUses = __refUses;
     const savedRefDrawn = __refDrawn;
+    const savedDataFor = __dataFor;
+    __dataFor = typeof opts.data === 'function' ? opts.data : null;
     const savedTyped = __renderTypedBlock;
     const inner = new OkuRenderer({});
 
@@ -4262,6 +4323,7 @@
       __refDefs = savedRefDefs;
       __refUses = savedRefUses;
       __refDrawn = savedRefDrawn;
+      __dataFor = savedDataFor;
       __renderTypedBlock = savedTyped;
     }
 
