@@ -17618,6 +17618,56 @@ var __mermaidLoader = (function () {
   return { load: load, reset: reset };
 })();
 
+/* ============ Change marks ============ *
+ * A page built with `oku build --changes-since <rev>` carries which of its
+ * source lines differ from that revision (`m._changes`), and renderer.js
+ * marks the blocks they fall in (`data-oku-changed`). The marks are a
+ * rule in the margin; this row lets the reader hide them, and exists only
+ * on a page that has any. Not persisted: a reader who hid them on one
+ * page has not said anything about the next. */
+(function () {
+  function setHidden(hidden) {
+    document.documentElement.toggleAttribute('data-oku-changes-hidden', hidden);
+  }
+  function sync(e) {
+    var page = e && e.detail && e.detail.page;
+    var ch = page && page.m && page.m._changes;
+    var count = document.querySelectorAll('main [data-oku-changed]').length;
+    if (!ch || !count) { __okuChromeMenu.unregister('changes'); setHidden(false); return; }
+    var since = String(ch.since || '') + (ch.date ? ' · ' + ch.date : '');
+    __okuChromeMenu.register({
+      id: 'changes', order: 45,
+      html: function () {
+        return '<div class="okt-menu-row" data-row="changes">' +
+          '<span class="okt-menu-label" title="' + escapeHTML(okuT('Blocks changed since {0}', since)) + '">' +
+            menuWord('Changes') + '</span>' +
+          '<div class="okt-menu-seg" role="group">' +
+            '<button type="button" data-changes="shown" aria-pressed="false">' + menuWord('Show') + '</button>' +
+            '<button type="button" data-changes="hidden" aria-pressed="false">' + menuWord('Hide') + '</button>' +
+          '</div>' +
+        '</div>';
+      },
+      wire: function (root) {
+        root.querySelectorAll('[data-changes]').forEach(function (b) {
+          b.addEventListener('click', function () {
+            setHidden(b.getAttribute('data-changes') === 'hidden');
+            root.querySelectorAll('[data-changes]').forEach(function (x) {
+              x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+            });
+          });
+        });
+      },
+      sync: function (root) {
+        var hidden = document.documentElement.hasAttribute('data-oku-changes-hidden');
+        root.querySelectorAll('[data-changes]').forEach(function (b) {
+          b.setAttribute('aria-pressed', (b.getAttribute('data-changes') === 'hidden') === hidden ? 'true' : 'false');
+        });
+      }
+    });
+  }
+  window.addEventListener('oku:rendered', sync);
+})();
+
 /* ============ Math: KaTeX, loaded only where a formula is ============ *
  * `<oku-math>` is what renderer.js makes of a ```math fence and of a
  * `$…$` in a sentence; its text is the TeX. KaTeX (about 270 KB of

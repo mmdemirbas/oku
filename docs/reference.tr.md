@@ -531,6 +531,14 @@ Kendi sözcüğü olmayan bir bağlantı, `[](#id)`, gösterdiği şeyi söyler:
 {"id":"ref-costs","caption":"Çalıştırma başına maliyet.","headers":["çalıştırma","maliyet"],"rows":[["gecelik","4 dk"],["sürüm","11 dk"]]}
 ```
 
+### Değişiklik imleri · `oku build --changes-since` {#change-marks}
+
+`oku build --changes-since <rev>`, her sayfada aynı dosyanın `<rev>` git sürümünden farklı olan bloklarını imler. İmli bloğun sol kenar boşluğunda sakin bir vurgu çizgisi durur; metnin hiçbir satırı kaymaz. Böyle bir sayfada sunum menüsüne bir Değişiklikler satırı eklenir ve okur imleri oradan gizleyebilir. Bu seçenek olmadan yapılan derleme bunların hiçbirini taşımaz.
+
+Bu bir derleme seçeneğidir, çünkü geçmiş yalnızca orada bulunur. Derlenmiş sayfa `file://` üzerinden ya da git'ten habersiz bir sunucudan açılır; kit de ağdan hiçbir şey istemez. Bu yüzden yanıtın sayfanın içinde taşınması gerekir. Sayfa neyle karşılaştırıldığını söyler (menü satırında commit ve tarihi), onu derleyen makinedeki hiçbir yolu ise anmaz.
+
+Blok, boş satırlar arasındaki kaynak satırları dizisidir; çitli blok, içinde kaç boş satır olursa olsun tek dizidir. Her boşluk dizisi tek boşluğa indirildiğinde metinleri aynı olan iki blok aynıdır; böylece yeniden kırılmış bir paragraf ya da yeniden hizalanmış bir tablo değişiklik sayılmaz. Güncel dosyanın bir bloğu, eski dosyada onunla eşleşen blok yoksa imlenir. Silinmiş bloğun sayfada imlenecek yeri kalmadığından sayfa onu sayar (`m._changes.removed`), çizmez. `<rev>` sürümünde hiç bulunmayan dosya baştan sona yenidir, bu yüzden bütün blokları imlenir. Commit olmayan bir sürüm ya da git deposu dışındaki bir ağaç, derlemeyi bir iletiyle durdurur.
+
 ### Son güncelleme satırı {#meta-updated}
 
 `meta.updated`, kapak üstveri satırının altında sessiz, eğik bir satır olarak işlenir. Salt güven işareti — okuyucu sayfanın ne kadar taze olduğunu bir bakışta anlar.

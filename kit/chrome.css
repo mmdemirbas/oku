@@ -9030,3 +9030,29 @@ a.okt-xref.okt-xref-missing {
   text-decoration-style: wavy;
 }
 
+/* ============ Change marks ============ *
+ * A block that differs from the revision a build was asked to compare
+ * against (`oku build --changes-since`) gets a quiet rule in the margin
+ * beside it: the accent at reduced strength, outside the text column so
+ * no line moves. The reader hides them from the presentation menu. */
+main [data-oku-changed] {
+  position: relative;
+}
+main [data-oku-changed]::before {
+  content: '';
+  position: absolute;
+  left: -14px;
+  top: 0.15em;
+  bottom: 0.15em;
+  width: 3px;
+  border-radius: var(--r-xs);
+  background: var(--accent);
+  opacity: 0.6;
+  pointer-events: none;
+}
+html[data-oku-changes-hidden] main [data-oku-changed]::before {
+  content: none;
+}
+@media print {
+  main [data-oku-changed]::before { opacity: 1; }
+}

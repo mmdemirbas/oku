@@ -53,6 +53,7 @@ from html import unescape
 from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote
 
+from oku import changes as _changes
 from oku import tex as _tex
 
 
@@ -1349,6 +1350,15 @@ def _block_index_in(where: str, message: str) -> int | None:
     return None
 
 
+# The revision `oku build --changes-since` compares against, for the length
+# of that one build (cmd_build sets and clears it). Module state because
+# every page of the build is read through `_page_from_source_file`, from
+# several call sites, and threading a flag through all of them would put
+# a parameter on functions that `oku serve`, `oku check` and `oku preview`
+# share and must never see set.
+_CHANGES_SINCE: _changes.Since | None = None
+
+
 def _page_from_source_file(p: Path, *, carry: bool = True, tree: Path | None = None) -> dict | None:
     """Read + convert one page source (any registered format); None
     when unreadable or not a recognised source.
@@ -1375,6 +1385,8 @@ def _page_from_source_file(p: Path, *, carry: bool = True, tree: Path | None = N
         block_lines: dict[int, int] = {}
         page = page_from_markdown(p, text, block_lines=block_lines, carry=carry, tree=tree)
         _remember_source(_synth_json_path(p), p, block_lines)
+        if _CHANGES_SINCE is not None and carry:
+            _changes.annotate(page, p, _CHANGES_SINCE, block_lines, _git)
         return page
     page = parser(text, default_title=_source_stem_path(p).name)
     _apply_meta_defaults(page, p)
@@ -8212,6 +8224,25 @@ def build_standalone(
 
 
 def cmd_build(args: argparse.Namespace) -> int:
+    """`oku build`, with `--changes-since` resolved around it: once, before
+    any page is read, and cleared afterwards whatever happens, so nothing
+    else in this process ever reads a page with change marks in it."""
+    global _CHANGES_SINCE
+    rev = getattr(args, "changes_since", None)
+    if rev:
+        since = _changes.resolve(rev, Path.cwd(), _git)
+        if isinstance(since, str):
+            print(f"✗ --changes-since {rev}: {since}", file=sys.stderr)
+            return 2
+        _CHANGES_SINCE = since
+        print(f"  changes since {since.short} ({since.date}) are marked in the margin")
+    try:
+        return _cmd_build(args)
+    finally:
+        _CHANGES_SINCE = None
+
+
+def _cmd_build(args: argparse.Namespace) -> int:
     root = Path.cwd()
     # Read before anything overwrites it — this is the only reading of
     # the outgoing artifact there will be.
@@ -11133,6 +11164,12 @@ def main() -> int:
         "--no-vendor",
         action="store_true",
         help="skip fetching mermaid + Prism; pages fall back to the CDN",
+    )
+    build_parser.add_argument(
+        "--changes-since",
+        metavar="REV",
+        help="mark, in the margin, the blocks of each page that differ from git revision REV "
+        "(a reader can hide the marks); off by default",
     )
     build_parser.add_argument(
         "--allow-errors",

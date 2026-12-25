@@ -773,7 +773,10 @@ class TestPayloadBudget:
     # Then by 44px touch targets in the table toolbar and the contents: 1,534,072.
     # Then by the resume-reading offer (one chrome.js module and its CSS,
     # about 8 KB, half of it the comments saying why): 1,558,360.
-    KIT_BUDGET_BYTES = 1_575_000
+    # Then by math (the KaTeX loader and <oku-math>; KaTeX itself is
+    # vendored, not in the kit), figure numbers with `[](#id)`, and change
+    # marks with their menu row: 1,578,715, about 20 KB.
+    KIT_BUDGET_BYTES = 1_590_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

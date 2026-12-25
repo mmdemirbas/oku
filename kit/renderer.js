@@ -2262,7 +2262,30 @@
       const notes = renderFootnoteSection();
       if (notes) main.appendChild(notes);
       resolveXrefs(main);
+      this._markChanges(page, unitLines);
       return main;
+    }
+
+    /* Change marks. A page built with `oku build --changes-since <rev>`
+     * carries `m._changes.ranges`, the source lines that differ from that
+     * revision (compared block by block with whitespace normalised, so a
+     * reflowed paragraph is not a change), and `m._lines`, where each of
+     * its blocks starts. A unit's identity is the span of source lines it
+     * was built from — from its own first line to the line before the
+     * next unit's — which is the same on every build of the same file,
+     * and a unit whose span holds a changed line is marked. Nothing here
+     * runs on a page built without the flag. */
+    _markChanges(page, unitLines) {
+      const ch = (page.m || {})._changes;
+      if (!ch || !Array.isArray(ch.ranges) || !ch.ranges.length || !unitLines.size) return;
+      const starts = Array.from(new Set(unitLines.values())).sort((a, b) => a - b);
+      unitLines.forEach((line, el) => {
+        const next = starts.find((x) => x > line);
+        const end = next === undefined ? Infinity : next - 1;
+        if (ch.ranges.some((r) => Array.isArray(r) && r[0] <= end && r[1] >= line)) {
+          el.setAttribute('data-oku-changed', '');
+        }
+      });
     }
 
     _announce(page) {

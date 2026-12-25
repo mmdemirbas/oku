@@ -206,5 +206,9 @@
   "Site index unavailable and no matches on this page.": "Site dizini yok ve bu sayfada da eşleşme yok.",
   "menu:Show more": "Daha fazla göster",
   "menu:Figure {0}": "Şekil {0}",
-  "menu:Table {0}": "Tablo {0}"
+  "menu:Table {0}": "Tablo {0}",
+  "menu:Changes": "Değişiklikler",
+  "menu:Show": "Göster",
+  "menu:Hide": "Gizle",
+  "Blocks changed since {0}": "{0} sürümünden bu yana değişen bloklar"
 }

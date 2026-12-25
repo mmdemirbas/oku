@@ -531,6 +531,14 @@ Rendered — run cost is in [](#ref-costs).
 {"id":"ref-costs","caption":"Cost per run.","headers":["run","cost"],"rows":[["nightly","4 min"],["release","11 min"]]}
 ```
 
+### Change marks · `oku build --changes-since` {#change-marks}
+
+`oku build --changes-since <rev>` marks, in each page, the blocks that differ from the same file at git revision `<rev>`. A marked block has a quiet accent rule in the left margin, so no line of text moves. The presentation menu gains a Changes row on such a page, and the reader can hide the marks there. A build without the flag carries none of it.
+
+It is a build option because the history is only there. A built page is opened over `file://` or from a host that knows nothing of git, and the kit never asks the network for anything, so the answer has to travel inside the page. The page states what it was compared with (the commit and its date, in the menu row), and it names no path on the machine that built it.
+
+A block is a run of source lines between blank lines; a fenced block is one run, whatever blank lines it holds. Two blocks are the same when their text is the same with every run of whitespace collapsed, so a reflowed paragraph or a re-padded table is not a change. A block of the current file is marked when no block of the old file matches it. A removed block has no place left on the page to be marked at, so the page counts it (`m._changes.removed`) and does not draw it. A file that did not exist at `<rev>` is new throughout, so every block of it is marked. A revision that is not a commit, or a tree outside a git repository, stops the build with a message.
+
 ### Last-updated line {#meta-updated}
 
 `meta.updated` renders as a quiet italic line under the cover meta row. Pure trust signal — readers learn at a glance how fresh a page is.
