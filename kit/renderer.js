@@ -371,11 +371,20 @@
   let __linkDefs = new Map();
   let __footnoteDefs = new Map();
   let __footnoteUses = [];
+  // The page's cited sources: id → entry from its ```oku-references
+  // fences, and the ids in order of first citation. Page-scoped like a
+  // footnote, for the same reason: a citation may come before the list.
+  let __refDefs = new Map();
+  let __refUses = [];
+  let __refDrawn = new Set();
 
   function resetDefinitions() {
     __linkDefs = new Map();
     __footnoteDefs = new Map();
     __footnoteUses = [];
+    __refDefs = new Map();
+    __refUses = [];
+    __refDrawn = new Set();
   }
 
   // Pull definition lines out of one markdown string and return what is
@@ -437,6 +446,139 @@
     a.textContent = String(n);
     sup.appendChild(a);
     return sup;
+  }
+
+  /* Collected references. A source is an entry in an ```oku-references
+     fence — the same fields an ext-ref entry carries (name, link, author,
+     published, summary, type) plus the `id` a citation names. `[@id]` in
+     a sentence cites it, `[@a; @b]` cites two; each draws as "[N]",
+     numbered in order of first citation, and links to its line in the
+     list the fence draws. A citation naming nothing the page defines
+     stays literal text, as an undefined footnote does; `oku check`
+     reports it (`citation-dangling`). The key alphabet is ASCII and is
+     `_CITE_KEY` in cli.py too: the check and the page must agree about
+     what is a citation. */
+  const CITE_KEY = '[A-Za-z0-9_][A-Za-z0-9_:.#&+/-]*';
+  const CITE_RE = new RegExp('^@' + CITE_KEY + '(?:\\s*;\\s*@' + CITE_KEY + ')*$');
+
+  // Entries from one typed `references` block, first definition winning.
+  function collectReferenceBlock(block) {
+    if (!block || block.k !== 'references' || !Array.isArray(block.items)) return;
+    block.items.forEach(function (it) {
+      if (it && typeof it.id === 'string' && !__refDefs.has(it.id)) __refDefs.set(it.id, it);
+    });
+  }
+  // And from a markdown string, where a JSON page or a viewed file keeps
+  // the fence unlifted until the walk reaches it.
+  // Top-level fences only, by the parser's own rule: a fence of N marks
+  // closes at N or more of the same mark, so a sample of this fence
+  // inside a ````markdown block is a sample and defines nothing.
+  function collectReferenceFences(src) {
+    const lines = String(src || '').split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const open = lines[i].match(/^(`{3,}|~{3,})\s*([\w-]*)/);
+      if (!open) continue;
+      const closeRe = new RegExp('^' + (open[1].charAt(0) === '~' ? '~' : '`') + '{' + open[1].length + ',}\\s*$');
+      const body = [];
+      let j = i + 1;
+      while (j < lines.length && !closeRe.test(lines[j])) body.push(lines[j++]);
+      if (open[2] === 'oku-references') {
+        try { const payload = JSON.parse(body.join('\n')); payload.k = 'references'; collectReferenceBlock(payload); } catch (e) { /* the check reports it */ }
+      }
+      i = j;
+    }
+  }
+
+  function referenceNumber(id) {
+    const at = __refUses.indexOf(id);
+    if (at >= 0) return at + 1;
+    __refUses.push(id);
+    return __refUses.length;
+  }
+
+  // `[@a; @b]` → "[1, 2]", each number a link to its line in the list.
+  function renderCitation(body) {
+    const ids = body.split(';').map((x) => x.trim().slice(1));
+    const span = document.createElement('span');
+    span.className = 'okt-cite-ref';
+    span.appendChild(document.createTextNode('['));
+    ids.forEach(function (id, i) {
+      if (i) span.appendChild(document.createTextNode(', '));
+      const n = referenceNumber(id);
+      const a = document.createElement('a');
+      a.setAttribute('href', '#ref-' + n);
+      a.id = uniqueAnchorId('cite-' + n);
+      a.setAttribute('data-oku-ref', id);
+      a.textContent = String(n);
+      span.appendChild(a);
+    });
+    span.appendChild(document.createTextNode(']'));
+    return span;
+  }
+
+  // One source's line: author, date, the title (a link when it has one),
+  // the summary. Every field is the author's text, set as text.
+  function renderReferenceItem(it) {
+    const li = document.createElement('li');
+    li.setAttribute('data-oku-ref', it.id);
+    // Kept on the node for the hover card a citation shows (chrome.js),
+    // which builds the ext-ref citation card from the same fields.
+    li._okuEntry = it;
+    const parts = [];
+    if (it.author) parts.push(['okt-ref-author', String(it.author)]);
+    if (it.published) parts.push(['okt-ref-date', String(it.published)]);
+    parts.forEach(function (pt) {
+      const sp = document.createElement('span');
+      sp.className = pt[0];
+      sp.textContent = pt[1];
+      li.appendChild(sp);
+      li.appendChild(document.createTextNode('. '));
+    });
+    const url = it.link ? safeUrl(String(it.link)) : null;
+    const title = document.createElement(url ? 'a' : 'span');
+    title.className = 'okt-ref-title';
+    title.textContent = String(it.name || it.id);
+    if (url) {
+      title.setAttribute('href', url);
+      if (/^https?:/i.test(url)) { title.setAttribute('target', '_blank'); title.setAttribute('rel', 'noopener'); }
+    }
+    li.appendChild(title);
+    if (it.summary) {
+      li.appendChild(document.createTextNode('. '));
+      const sm = document.createElement('span');
+      sm.className = 'okt-ref-summary';
+      sm.textContent = String(it.summary);
+      li.appendChild(sm);
+    }
+    return li;
+  }
+
+  /* The list is drawn where the fence stands, in the fence's order, and
+     put in citation order once the page is built — a citation may come
+     after the list. A cited source takes its number (`value`, so the
+     list and the "[N]" agree whatever else the fence holds), its anchor
+     and a way back to where it was first cited; a source nobody cites
+     stays listed after them, numbered on from there, and `oku check`
+     reports it (`reference-unused`). */
+  function finishReferences(root) {
+    root.querySelectorAll('ol.okt-references').forEach(function (ol) {
+      const items = Array.prototype.slice.call(ol.children);
+      const num = (li) => { const at = __refUses.indexOf(li.getAttribute('data-oku-ref')); return at < 0 ? Infinity : at + 1; };
+      items.slice().sort((a, b) => num(a) - num(b) || items.indexOf(a) - items.indexOf(b)).forEach(function (li) {
+        ol.appendChild(li);
+        const n = num(li);
+        if (n === Infinity) return;
+        li.id = 'ref-' + n;
+        li.value = n;
+        const back = document.createElement('a');
+        back.className = 'okt-fn-back';
+        back.setAttribute('href', '#cite-' + n);
+        back.setAttribute('aria-label', 'Back to reference');
+        back.textContent = '↩';
+        li.appendChild(document.createTextNode(' '));
+        li.appendChild(back);
+      });
+    });
   }
 
   // The "Footnotes" block, emitted once at the end of a page that used
@@ -602,6 +744,18 @@
       // happen here, before any text is emitted, for the same reason.
       if (m[18] !== undefined && !__footnoteDefs.has(m[18])) {
         re.lastIndex = m.index + 1;
+        continue;
+      }
+      // `[@id]` is a citation where the page defines every id it names,
+      // and a shortcut reference never: its label cannot start with `@`
+      // and also be a source. A citation to nothing declines below and
+      // stays literal text.
+      const cite = m[21] !== undefined && CITE_RE.test(m[21])
+        && m[21].split(';').every((x) => __refDefs.has(x.trim().slice(1)));
+      if (cite) {
+        if (m.index > pos) host.appendChild(textNode(text.slice(pos, m.index)));
+        host.appendChild(renderCitation(m[21]));
+        pos = m.index + m[0].length;
         continue;
       }
       if ((m[19] !== undefined || m[21] !== undefined)
@@ -871,7 +1025,7 @@
   // markdown string (lifted here).
   const FENCE_KINDS = ['chart', 'chart-grid', 'table', 'kpi-grid', 'step-flow',
     'timeline', 'compare-grid', 'insight', 'example', 'live-snippet', 'annotated-code', 'diagram', 'info-tip',
-    'copy'];
+    'copy', 'references'];
     // No 'tldr': `> [!TLDR]` is the one way to write one — see chrome/renderer admonition handling.
 
   function liftTypedFence(lang, src) {
@@ -2266,7 +2420,8 @@
       // string first, so a reference resolves against a definition that
       // lives in a later block.
       const blocks = (page.b || []).map(function (b, index) {
-        if (typeof b !== 'string') return { typed: b, index: index };
+        if (typeof b !== 'string') { collectReferenceBlock(b); return { typed: b, index: index }; }
+        collectReferenceFences(b);
         const keptAt = [];
         return { text: extractDefinitions(b, keptAt), keptAt: keptAt, index: index };
       });
@@ -2320,6 +2475,7 @@
         }
       }
 
+      finishReferences(main);
       const notes = renderFootnoteSection();
       if (notes) main.appendChild(notes);
       resolveXrefs(main);
@@ -2460,6 +2616,7 @@
         case 'insight':        el = this._renderInsight(block); break;
         case 'copy':           el = this._renderCopy(block); break;
         case 'info-tip':       el = this._renderInfoTip(block); break;
+        case 'references':     el = this._renderReferences(block); break;
         case 'image':          el = this._renderImage(block); break;
         case 'svg':            el = this._renderSvg(block); break;
         default:               el = this._unknown(block); break;
@@ -2617,6 +2774,18 @@
         fig.appendChild(cap);
       }
       return fig;
+    }
+
+    _renderReferences(block) {
+      const ol = document.createElement('ol');
+      ol.className = 'okt-references';
+      (block.items || []).forEach((it) => {
+        // A second entry under one id is the first one's; the check says so.
+        if (!it || typeof it.id !== 'string' || __refDrawn.has(it.id)) return;
+        __refDrawn.add(it.id);
+        ol.appendChild(renderReferenceItem(it));
+      });
+      return ol;
     }
 
     _renderMath(block) {
@@ -3750,6 +3919,7 @@
     'kpi-grid': { required: ['tiles'], items: { tiles: ['num', 'label'] } },
     'live-snippet': { required: ['src'] },
     'math': { required: ['tex'] },
+    'references': { required: ['items'], items: { items: ['id', 'name'] } },
     'step-flow': { required: ['steps'], items: { steps: ['t'] } },
     'timeline': { required: ['events'], items: { events: ['t'] } },
     'svg': { required: ['src'] },
@@ -4003,6 +4173,9 @@
     const savedLinkDefs = __linkDefs;
     const savedFootnoteDefs = __footnoteDefs;
     const savedFootnoteUses = __footnoteUses;
+    const savedRefDefs = __refDefs;
+    const savedRefUses = __refUses;
+    const savedRefDrawn = __refDrawn;
     const savedTyped = __renderTypedBlock;
     const inner = new OkuRenderer({});
 
@@ -4015,6 +4188,7 @@
     const holder = document.createElement('div');
     try {
       const body = extractDefinitions(splitFrontMatter(src).body);
+      collectReferenceFences(body);
       const nodes = parseMarkdown(body);
       let section = null;
       const openSection = (heading) => {
@@ -4034,6 +4208,7 @@
         else buffer.push(node);
       }
       flush();
+      finishReferences(holder);
       const notes = renderFootnoteSection();
       if (notes) holder.appendChild(notes);
       resolveXrefs(holder);
@@ -4043,6 +4218,9 @@
       __linkDefs = savedLinkDefs;
       __footnoteDefs = savedFootnoteDefs;
       __footnoteUses = savedFootnoteUses;
+      __refDefs = savedRefDefs;
+      __refUses = savedRefUses;
+      __refDrawn = savedRefDrawn;
       __renderTypedBlock = savedTyped;
     }
 

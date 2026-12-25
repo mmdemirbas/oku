@@ -319,6 +319,24 @@
       "t": "Section 2.2, second paragraph",
       "before": "Only decimal columns are affected.",
       "b": "Only decimal columns are affected. Iceberg **1.10.0** and **1.10.1** fail on one; the fix is on Apache main."
+    },
+    "references": {
+      "items": [
+        {
+          "id": "lamport78",
+          "name": "Time, Clocks, and the Ordering of Events in a Distributed System",
+          "author": "Leslie Lamport",
+          "published": "1978",
+          "link": "https://doi.org/10.1145/359545.359563",
+          "type": "paper"
+        },
+        {
+          "id": "rfc9457",
+          "name": "Problem Details for HTTP APIs",
+          "published": "2023",
+          "link": "https://www.rfc-editor.org/rfc/rfc9457"
+        }
+      ]
     }
   },
   "charts": {

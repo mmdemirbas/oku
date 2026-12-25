@@ -1092,6 +1092,7 @@ _FENCE_KINDS = {
     "diagram",
     "info-tip",
     "copy",
+    "references",
     # NOT "tldr": the fence lifts to a block that no v2 renderer case
     # draws and no `$defs` entry validates. `> [!TLDR]` is the one way.
 }
@@ -3059,6 +3060,7 @@ _DEPRECATED_KINDS = {
 # renderer's switch in kit/renderer.js — keep this list in sync when a
 # kind is added or removed.
 _KNOWN_BLOCK_KINDS = {
+    "references",
     "section",
     "paragraph",
     "heading",
@@ -4292,6 +4294,108 @@ def _lint_md_reference_forms(
     return issues
 
 
+# A citation, `[@id]` or `[@a; @b]`: the renderer's CITE_RE, which reads
+# a shortcut reference's label. A `(` or `[` straight after makes it a
+# link or a full reference instead, and a `\[` is an escaped bracket.
+_CITE_KEY = r"[A-Za-z0-9_][A-Za-z0-9_:.#&+/-]*"
+_MD_CITE_RE = re.compile(r"(?<!\\)\[(@" + _CITE_KEY + r"(?:\s*;\s*@" + _CITE_KEY + r")*)\](?![(\[])")
+
+
+def _citation_issues(body: list, block_starts: dict) -> list[tuple[str, str, str, str, int | None]]:
+    """A citation to no source, a source cited nowhere, and one id given
+    to two sources, across one page — the scope the renderer numbers in.
+
+    Sources are the entries of every ```oku-references fence, lifted or
+    left in a string the browser lifts. Citations are read with fences,
+    code spans and raw-text elements blanked, as the renderer never
+    parses those as prose. Returns (severity, code, where, message, line).
+    """
+    defined: dict[str, str] = {}
+    out: list[tuple[str, str, str, str, int | None]] = []
+
+    def define(items: object, where: str, line: int | None) -> None:
+        for it in items if isinstance(items, list) else []:
+            rid = it.get("id") if isinstance(it, dict) else None
+            if not isinstance(rid, str):
+                continue
+            if rid in defined:
+                out.append(
+                    (
+                        "warning",
+                        "reference-duplicate",
+                        where,
+                        f"Source id '{rid}' is defined twice on this page; citations and the list use the "
+                        "first one. Give the second source another id.",
+                        line,
+                    )
+                )
+                continue
+            defined[rid] = where
+
+    cites: list[tuple[str, str, int | None]] = []
+
+    def scan(text: str, where: str, base: int | None) -> None:
+        if "[@" not in text:
+            return
+        shown = _RAW_TEXT_ELEMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), _md_fence_mask(text))
+        shown = _mask_code_spans(shown)
+        for m in _MD_CITE_RE.finditer(shown):
+            rel = shown[: m.start()].count("\n") + 1
+            line = base + rel - 1 if base else None
+            for part in m.group(1).split(";"):
+                cites.append((part.strip()[1:], where, line))
+
+    for idx, blk in enumerate(body):
+        where = f"b[{idx}]"
+        base = block_starts.get(idx)
+        if isinstance(blk, str):
+            for _lineno, lang, fbody, _closed in _split_md_fences(blk)[1]:
+                if lang != "oku-references":
+                    continue
+                try:
+                    payload = json.loads(fbody)
+                except json.JSONDecodeError:
+                    continue
+                if isinstance(payload, dict):
+                    define(payload.get("items"), where, base)
+            scan(blk, where, base)
+        elif isinstance(blk, dict):
+            if blk.get("k") == "references":
+                define(blk.get("items"), f"{where}:k=references", base)
+                continue
+            for text in _iter_block_strings(blk):
+                scan(text, f"{where}:k={blk.get('k')}", base)
+
+    used = set()
+    for rid, where, line in cites:
+        used.add(rid)
+        if rid not in defined:
+            out.append(
+                (
+                    "warning",
+                    "citation-dangling",
+                    f"{where} [@{rid}]",
+                    f"Citation [@{rid}] names no source on this page, so it renders as literal text. "
+                    "Add an entry with that id to an ```oku-references fence, or fix the id."
+                    + _did_you_mean(rid, set(defined)),
+                    line,
+                )
+            )
+    for rid, where in defined.items():
+        if rid not in used:
+            out.append(
+                (
+                    "warning",
+                    "reference-unused",
+                    f"{where} {rid}",
+                    f"Source '{rid}' is listed but no `[@{rid}]` cites it, so it has no number a sentence "
+                    "points at. Cite it, or take it off the list.",
+                    block_starts.get(int(where[2 : where.index("]")])),
+                )
+            )
+    return out
+
+
 def _md_heading_level_skips(body: list) -> list[tuple[str, int, str]]:
     """Find headings that jump more than one level down (## → ####).
 
@@ -5135,6 +5239,9 @@ def check_pages(
                 line=ref_line,
             )
         links_by_page[p] = [r for r in link_refs if not (r[1].startswith("#") and r[1][1:] in dangling)]
+
+        for severity, code, cite_where, message, cite_line in _citation_issues(body, block_starts):
+            add(p, severity, code, cite_where, message, line=cite_line)
 
         # 8. Glossary + ext-ref resolution — every inline reference
         # must land on an entry the RUNTIME will find, which is the

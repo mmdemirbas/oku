@@ -17,7 +17,7 @@ question, a small code change or a quick clarification: HTML is overkill.
    docs root holds `kit.json` if there is one). Nothing else to create:
    no HTML, no CSS, no JSON page, no `oku init`.
 2. Look up every payload before writing it: `oku spec` lists every name
-   (every name: 14 block kinds, 53 chart types, 3 inline kinds);
+   (every name: 15 block kinds, 53 chart types, 3 inline kinds);
    `oku spec <name>` prints a ready-to-paste fence. Several at once:
    `for n in bar line table; do oku spec $n; done`. Never guess a shape
    and never read the schema.

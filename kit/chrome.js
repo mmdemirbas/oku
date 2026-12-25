@@ -2365,6 +2365,7 @@ var __okuMdViewer = (function () {
         viewed: true,
       });
       noteInert(host, warnings);
+      __okuWireCitations(host);
     } catch (e) {
       setView(item, 'source');
       return;
@@ -9482,6 +9483,38 @@ __okuDefine('ext-ref', ExtRef);
 // "<cite>" alias — same behavior as <ext-ref> so authors can use the
 // semantically-correct HTML element when citing.
 __okuDefine('oku-cite', class extends ExtRef {});
+
+/* A numbered citation, `[@id]` → "[N]" (renderer.js), shows the same card
+   an ext-ref does, built from the source's entry in the page's
+   ```oku-references list, which keeps it on the list line as
+   `_okuEntry`. The click stays the link's: it goes to the list line, so
+   the card does not pin. The card's markup comes from
+   __okuBuildCitationBody, which escapes every field it writes and passes
+   the link through __okuSafeUrl; the entry is the author's text, so it
+   reaches the tooltip as a node (`render`), never as `data-def`. */
+function __okuWireCitations(root) {
+  (root || document).querySelectorAll('.okt-cite-ref a[data-oku-ref]').forEach(function (a) {
+    if (a._okuCiteWired) return;
+    var scope = a.closest('main, .okt-mdview-body, [data-oku-inert]') || document;
+    var id = a.getAttribute('data-oku-ref');
+    var li = null;
+    scope.querySelectorAll('ol.okt-references > li[data-oku-ref]').forEach(function (x) {
+      if (!li && x.getAttribute('data-oku-ref') === id) li = x;
+    });
+    if (!li || !li._okuEntry) return;
+    var entry = li._okuEntry;
+    a._okuCiteWired = true;
+    __okuTooltip.attach(a, {
+      pinOnClick: false,
+      render: function () {
+        var d = document.createElement('div');
+        d.innerHTML = __okuBuildCitationBody(entry, entry.name || id, a);
+        return d.firstChild;
+      },
+    });
+  });
+}
+window.addEventListener('oku:rendered', function () { __okuWireCitations(document); });
 
 /* ============ <oku-filepath> — a path you can look inside ============ *
  * A document that mentions a file writes its path, and a path in a code

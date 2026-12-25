@@ -2749,6 +2749,21 @@ section.okt-footnotes ol { padding-left: 20px; }
 section.okt-footnotes li { margin: 6px 0; }
 section.okt-footnotes li:target { background: var(--surface-2); }
 a.okt-fn-back { text-decoration: none; color: var(--text-faint); }
+/* Collected references: a citation is "[N]" on the line, in the text's
+   own size so a printed page reads it; the list is the footnotes' weight,
+   its numbers the ones the citations say (`value`), its titles links. */
+.okt-cite-ref { white-space: nowrap; font-variant-numeric: tabular-nums lining-nums; }
+.okt-cite-ref a { text-decoration: none; color: var(--accent-strong); }
+.okt-cite-ref a:hover { text-decoration: underline; }
+ol.okt-references { font-size: 0.94em; color: var(--text-soft); padding-left: 2.2em; }
+ol.okt-references > li { margin: 6px 0; padding-left: 0.2em; overflow-wrap: anywhere; }
+ol.okt-references > li::marker { content: "[" counter(list-item) "]  "; font-variant-numeric: tabular-nums; }
+ol.okt-references > li:target { background: var(--surface-2); }
+ol.okt-references .okt-ref-title { color: var(--text); }
+ol.okt-references a.okt-ref-title { color: var(--accent-strong); }
+@media print {
+  ol.okt-references a.okt-fn-back { display: none; }
+}
 /* A link in the document is the accent, with a thin underline a step
    softer than the text so a paragraph full of links is not striped,
    and a clear answer to the pointer. There was no screen rule at all:

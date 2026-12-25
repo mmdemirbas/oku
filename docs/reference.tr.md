@@ -508,6 +508,28 @@ Var olan `ext-ref` girdileri, türüne göre renklenen kaynak kartlarına kendil
 
 Satır içi örnek — kartı görmek için herhangi bir kaynağın üzerine gelin: özgün anlık görüntü yalıtımı savunması için [Iceberg makalesi](#x/Iceberg paper), HTTP sorun ayrıntıları biçimi için [RFC 9457](#x/RFC 9457), motorlar arası sıralama düzenleri için [Iceberg 1.4 sürümü](#x/Iceberg 1.4 release).
 
+### Toplanan kaynaklar · `[@id]` {#references}
+
+Kaynak gösteren bir sayfa onları numaralar ve sonunda listeler; bir makalenin yaptığı gibi. Basılı sayfa da bunu ister, çünkü kâğıtta imleç bir şeyin üzerine gelemez. Kaynaklar tek bir ```` ```oku-references ```` çitinde durur; her girdi bir ext-ref girdisinin alanlarını (`name`, `link`, `author`, `published`, `summary`, `type`) ve bir atfın andığı `id` alanını taşır. Çit, listeyi durduğu yere çizer; onu sayfanın kendi başlığının altına koyun, böylece başlık sayfanın dilinde olur ve içindekilerde görünür.
+
+Cümle içindeki `[@id]` bir kaynağa atıf yapar ve "[N]" çizer; `[@a; @b]` iki kaynağa atıf yapar ve "[1, 2]" çizer. Numaralar, çitin kaynakları hangi sırayla verdiğine bakmadan ilk atıf sırasını izler. Her numara listedeki satırına bağlanır; satır da kaynağın ilk anıldığı yere geri bağlanır. Numaranın üzerine gelince kaynağın kartı açılır; bir ext-ref'in gösterdiği kartın aynısıdır. Atıflar tablolarda ve kart metinlerinde de çalışır. `oku check`, hiçbir kaynağa varmayan atfı (`citation-dangling`; düz metin olarak kalır), hiçbir atfın anmadığı kaynağı (`reference-unused`; anılanlardan sonra listede kalır) ve iki kaynağa verilmiş tek kimliği (`reference-duplicate`) bildirir. Bir ext-ref (`[etiket](#x/id)`) olduğu gibi kalır: ortak bir kayıttaki kaynak için numarasız bir kart. Sayfa her savın nereden geldiğini, okurun tarayabileceği ya da basabileceği bir listede söylemeliyse kaynakları kullanın.
+
+````markdown
+Dağıtık bir sistemdeki olayların yalnızca kısmi bir sırası vardır [@lamport78]; bir HTTP hatasının standart bir gövdesi vardır [@rfc9457].
+
+## Kaynaklar
+
+```oku-references
+{"items":[{"id":"lamport78","name":"Time, Clocks, and the Ordering of Events in a Distributed System","author":"Leslie Lamport","published":"1978","link":"https://doi.org/10.1145/359545.359563","type":"paper"},{"id":"rfc9457","name":"Problem Details for HTTP APIs","published":"2023","link":"https://www.rfc-editor.org/rfc/rfc9457","summary":"Bir HTTP hata gövdesinin JSON biçimi."}]}
+```
+````
+
+Çizilmiş hâli — dağıtık bir sistemdeki olayların yalnızca kısmi bir sırası vardır [@lamport78]; bir HTTP hatasının standart bir gövdesi vardır [@rfc9457]; ilk kaynak burada yeniden anılıyor [@lamport78; @rfc9457].
+
+```oku-references
+{"items":[{"id":"lamport78","name":"Time, Clocks, and the Ordering of Events in a Distributed System","author":"Leslie Lamport","published":"1978","link":"https://doi.org/10.1145/359545.359563","type":"paper"},{"id":"rfc9457","name":"Problem Details for HTTP APIs","published":"2023","link":"https://www.rfc-editor.org/rfc/rfc9457","summary":"Bir HTTP hata gövdesinin JSON biçimi."}]}
+```
+
 ### Birlikte vurgulanan çiftler · [data-bind] {#data-bind}
 
 Herhangi iki bloğa `bind: "step-3"` ekleyin; biri üzerine gelindiğinde ya da odaklandığında ikisi birden parlar. Birine tıklayın — ekran dışında kalan eşi görünür alana kayar. Çift başına tek satırlık katılım; tür değişikliği gerekmez.

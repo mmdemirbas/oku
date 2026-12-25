@@ -76,7 +76,7 @@ Markdown format existed keep rendering; `oku migrate` converts them.
 
 | | |
 |---|---|
-| **14 block kinds** | `chart`, `table`, `diagram`, `step-flow`, `compare-grid`, `kpi-grid`, `timeline`, `annotated-code`, `live-snippet`, `example`, `insight`, `info-tip`, `copy`, `chart-grid` — plus plain `mermaid` fences and `> [!NOTE]`-style callouts |
+| **15 block kinds** | `chart`, `table`, `diagram`, `step-flow`, `compare-grid`, `kpi-grid`, `timeline`, `annotated-code`, `live-snippet`, `example`, `insight`, `info-tip`, `copy`, `chart-grid`, `references` — plus plain `mermaid` fences and `> [!NOTE]`-style callouts |
 | **53 chart types** | one primitive, grouped by intent: cartesian, categorical, part-to-whole, distribution, trend, flow, network, multivariate, goal, geographic. Shared tooltip with click-to-pin, fullscreen pan and zoom, PNG export, light and dark tokens. No chart library. |
 | **Tables** | sort, filter, chip rack, Table / List / Cards / Board views, a header that stays in view, copy as TSV or Markdown |
 | **Chrome** | one drawer holding the site tree and the on-page TOC, a reading rail with a landmark minimap, full-text search (Pagefind), one menu for text size, column width, theme, language and reader placeholders |

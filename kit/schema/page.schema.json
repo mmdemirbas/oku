@@ -149,6 +149,9 @@
         },
         {
           "$ref": "#/$defs/copy"
+        },
+        {
+          "$ref": "#/$defs/references"
         }
       ]
     },
@@ -2552,6 +2555,65 @@
           "type": "string",
           "pattern": "^[^\\s#{}]+$",
           "description": "An anchor for this figure. A `[](#id)` link elsewhere on the page renders as \"Figure N\" (\"Table N\" for a table). Giving a figure an id or a caption numbers it."
+        }
+      }
+    },
+    "references": {
+      "type": "object",
+      "description": "A page's cited sources, drawn as a numbered list where the fence stands. `[@id]` in a sentence cites one as \"[N]\", `[@a; @b]` several; numbers follow the order of first citation, and each line links back to where it was first cited.",
+      "required": [
+        "k",
+        "items"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "k": {
+          "const": "references"
+        },
+        "items": {
+          "type": "array",
+          "minItems": 1,
+          "description": "One entry per source, in any order: the list is drawn in citation order.",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_][A-Za-z0-9_:.#&+/-]*$",
+                "description": "What a citation names: `[@id]`. ASCII letters, digits and `_:.#&+/-`."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The source's title."
+              },
+              "link": {
+                "type": "string",
+                "description": "Where the source is read. The title links to it."
+              },
+              "author": {
+                "type": "string"
+              },
+              "published": {
+                "type": "string",
+                "description": "A year or a date, as it should read."
+              },
+              "summary": {
+                "type": "string",
+                "description": "One line on what the source holds."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["paper", "rfc", "release", "blog", "other"],
+                "description": "The icon on the citation's hover card, as an ext-ref entry's. Inferred from the link when absent."
+              }
+            }
+          }
         }
       }
     },

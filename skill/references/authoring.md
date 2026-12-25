@@ -110,6 +110,19 @@ images and video inline, anything else as highlighted source) and copies
 the path. `oku spec filepath` prints the syntax with a note on when to
 reach for it. Registry ids in `#g/` and `#x/` links may contain spaces.
 
+## Citing sources: `[@id]` and one `oku-references` fence
+
+A page that argues from sources cites them as numbers and lists them,
+which also prints: `[@lamport78]` draws "[1]", `[@a; @b]` "[1, 2]",
+numbered in order of first citation. The sources are the entries of
+one `oku-references` fence (`{"items":[{"id","name","link","author",
+"published","summary","type"}]}`, `oku spec references`), and
+the fence draws the list where it stands — put it under the page's own
+`## References` heading. Each number links to its line and hovers the
+ext-ref card. `oku check` reports `citation-dangling`, `reference-unused`
+and `reference-duplicate`. Keep `[label](#x/id)` for a source from a
+shared registry that needs a card and no number.
+
 ## What the kit draws for you {#kit-owns}
 
 None of the chrome is yours to write, style or position. The renderer

@@ -508,6 +508,28 @@ Existing `ext-ref` entries auto-promote to type-themed citation cards (paper / r
 
 Inline sample — hover any reference to see the card: see [Iceberg paper](#x/Iceberg paper) for the original snapshot-isolation argument, [RFC 9457](#x/RFC 9457) for the HTTP problem-details format, and the [Iceberg 1.4 release](#x/Iceberg 1.4 release) for cross-engine sort orders.
 
+### Collected references · `[@id]` {#references}
+
+A page that cites sources numbers them and lists them at the end, the way a paper does — and the way paper needs, since a printed page cannot hover. The sources live in one ```` ```oku-references ```` fence, each entry with the fields an ext-ref entry has (`name`, `link`, `author`, `published`, `summary`, `type`) plus the `id` a citation names. The fence draws the list where it stands, so put it under the page's own heading for it: the heading is in the page's language and in the contents.
+
+`[@id]` in a sentence cites a source and draws "[N]"; `[@a; @b]` cites two and draws "[1, 2]". Numbers follow the order of first citation, whatever order the fence lists the sources in. Each number links to its line in the list, the line links back to where the source was first cited, and hovering a number shows the source's card, the one an ext-ref shows. Citations work in tables and card text too. `oku check` reports a citation that names no source (`citation-dangling`; it stays literal text), a source no citation names (`reference-unused`; it stays listed after the cited ones), and one id given to two sources (`reference-duplicate`). An ext-ref (`[label](#x/id)`) stays what it was: a hover card for a source in a shared registry, with no number. Use references when the page should say where each claim comes from in a list a reader can scan or print.
+
+````markdown
+Events in a distributed system have only a partial order [@lamport78]; an HTTP error has a standard body [@rfc9457].
+
+## References
+
+```oku-references
+{"items":[{"id":"lamport78","name":"Time, Clocks, and the Ordering of Events in a Distributed System","author":"Leslie Lamport","published":"1978","link":"https://doi.org/10.1145/359545.359563","type":"paper"},{"id":"rfc9457","name":"Problem Details for HTTP APIs","published":"2023","link":"https://www.rfc-editor.org/rfc/rfc9457","summary":"The JSON shape for an HTTP error body."}]}
+```
+````
+
+Rendered — events in a distributed system have only a partial order [@lamport78]; an HTTP error has a standard body [@rfc9457], and the first source is cited again here [@lamport78; @rfc9457].
+
+```oku-references
+{"items":[{"id":"lamport78","name":"Time, Clocks, and the Ordering of Events in a Distributed System","author":"Leslie Lamport","published":"1978","link":"https://doi.org/10.1145/359545.359563","type":"paper"},{"id":"rfc9457","name":"Problem Details for HTTP APIs","published":"2023","link":"https://www.rfc-editor.org/rfc/rfc9457","summary":"The JSON shape for an HTTP error body."}]}
+```
+
 ### Synced hover pairs · [data-bind] {#data-bind}
 
 Add `bind: "step-3"` to any two blocks and they flash together when either is hovered or focused. Click one — the offscreen partner scrolls into view. One-line opt-in per pair; no kind change required.

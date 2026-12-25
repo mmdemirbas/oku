@@ -67,7 +67,7 @@ flowchart TB
 - Fence tags: `oku-chart`, `oku-table`, `oku-kpi-grid`, `oku-step-flow`,
   `oku-compare-grid`, `oku-example`, `oku-insight`, `oku-live-snippet`,
   `oku-annotated-code`, `oku-chart-grid`, `oku-timeline`, `oku-info-tip`,
-  `oku-diagram`, `oku-copy` — plus plain `mermaid` (GitHub renders it
+  `oku-diagram`, `oku-copy`, `oku-references` — plus plain `mermaid` (GitHub renders it
   natively).
   `oku spec` prints this list from the code, and
   `test_content_regression.py` holds this sentence against it. The list
