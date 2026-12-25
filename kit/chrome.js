@@ -2010,14 +2010,35 @@ var __okuMdViewer = (function () {
   var TOC_MIN_ROOM = 200;
 
   /* The section being read is the last heading at or above the top of
-     the frame; before the first heading, the first. */
+     the frame; before the first heading, the first. At the end of the
+     scroll nothing below can rise to that line any more, so a last
+     section shorter than the frame would never be marked, and a click on
+     it would leave the one above it marked. There the entry the reader
+     jumped to wins while it is in the frame, else the last heading in
+     the frame. */
   function spyContents(item) {
     if (!item || !item.toc || item.node.getAttribute('data-toc') !== 'on') return;
-    var top = state.wrap.querySelector('.okt-mdview-body').getBoundingClientRect().top + 24;
+    var body = state.wrap.querySelector('.okt-mdview-body');
+    var frame = body.getBoundingClientRect();
+    var top = frame.top + 24;
+    var heads = item.toc.heads;
     var at = 0;
-    for (var i = 0; i < item.toc.heads.length; i++) {
-      if (item.toc.heads[i].getBoundingClientRect().top <= top) at = i;
+    for (var i = 0; i < heads.length; i++) {
+      if (heads[i].getBoundingClientRect().top <= top) at = i;
       else break;
+    }
+    // scrollTop, clientHeight and scrollHeight are all in the body's own
+    // (zoomed) units, so the comparison needs no divisor.
+    if (body.scrollTop + body.clientHeight >= body.scrollHeight - 2) {
+      var jumped = item.toc.jumped;
+      var inFrame = function (k) {
+        var r = heads[k].getBoundingClientRect();
+        return r.top >= frame.top && r.top < frame.bottom;
+      };
+      if (jumped != null && heads[jumped] && inFrame(jumped)) at = jumped;
+      else for (var j = at + 1; j < heads.length; j++) if (inFrame(j)) at = j;
+    } else {
+      item.toc.jumped = null;
     }
     if (at === item.toc.at) return;
     item.toc.at = at;
@@ -2041,6 +2062,7 @@ var __okuMdViewer = (function () {
     var z = __okuZoomOf(body);
     var delta = item.toc.heads[i].getBoundingClientRect().top - body.getBoundingClientRect().top;
     body.scrollTop += delta / z - 12;
+    item.toc.jumped = i;
     spyContents(item);
   }
 

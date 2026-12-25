@@ -145,6 +145,26 @@ def test_the_contents_follow_the_reader_and_take_them_to_a_section(browser, buil
         context.close()
 
 
+def test_at_the_end_of_the_file_the_last_section_is_marked(browser, built) -> None:
+    """The last section is shorter than the frame, so at the end of the
+    scroll its heading stops below the spy's line and can never reach it.
+    Scrolled there by hand, the reader is looking at it all the same."""
+    context, page = _open(browser, built, "long.md")
+    try:
+        last = page.evaluate(
+            """() => { const b = document.querySelector('.okt-mdview-body');
+                 b.scrollTop = b.scrollHeight;
+                 const hs = [...document.querySelectorAll('.okt-mdview-rendered section > h2')];
+                 return hs[hs.length - 1].getBoundingClientRect().top - b.getBoundingClientRect().top; }"""
+        )
+        assert last > 24, f"precondition: the last heading reaches the line at the end ({last:.0f}px)"
+        page.wait_for_timeout(250)
+        g = page.evaluate(GEO)
+        assert g["entries"][g["current"]] == SECTIONS[-1], g
+    finally:
+        context.close()
+
+
 def test_the_width_control_is_the_pages_own(browser, built) -> None:
     context, page = _open(browser, built, "long.md")
     try:
