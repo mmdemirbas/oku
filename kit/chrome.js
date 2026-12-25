@@ -869,7 +869,7 @@ var __okuResume = (function () {
     x.title = okuT('Close');
     // Constant markup with no input in it: an icon, not content.
     x.innerHTML = '<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">' +
-      '<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
+      '<path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>';
     x.addEventListener('click', function () { forget(); box.remove(); });
     box.appendChild(go);
     box.appendChild(x);
