@@ -9708,7 +9708,9 @@ function __okuColourCardCode(targets, lang, before) {
   block.className = 'language-' + lang;
   block.textContent = lead.concat(targets.map(function (t) { return t.textContent; })).join('\n');
   pre.appendChild(block);
-  __prismLoader.highlightOnce(pre, lang).then(function (done) {
+  /* Counted until the colour is in, so `__okuBusy()` answers "has the
+     card finished" for a hover as it does for a page. */
+  __okuWork.track(__prismLoader.highlightOnce(pre, lang).then(function (done) {
     if (!done) return;
     var cells = [block];
     if (rows) {
@@ -9726,7 +9728,7 @@ function __okuColourCardCode(targets, lang, before) {
       while (t.firstChild) t.removeChild(t.firstChild);
       while (cells[i].firstChild) t.appendChild(cells[i].firstChild);
     });
-  });
+  }));
 }
 
 /* The hover card. Built as DOM, never as an HTML string: the body is
@@ -16955,7 +16957,12 @@ function __okuFitSlack(svg, box) {
    and nothing reports it. Idle time is the first moment the answer is
    the one the reader will see; the timeout is the fallback for browsers
    without requestIdleCallback and for a page that never goes idle. */
-function __okuScheduleFit(fn) {
+function __okuScheduleFit(fit) {
+  /* Counted until it has run, so `__okuBusy()` does not read 0 while a
+     label is still waiting to be shortened. */
+  var settle;
+  __okuWork.track(new Promise(function (resolve) { settle = resolve; }));
+  function fn() { try { fit(); } finally { settle(); } }
   function whenIdle() {
     if (typeof requestIdleCallback === 'function') requestIdleCallback(fn, { timeout: 400 });
     else setTimeout(fn, 120);
