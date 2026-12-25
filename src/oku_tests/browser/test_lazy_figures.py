@@ -380,3 +380,50 @@ def test_a_reader_who_leaves_by_the_scrollbar_is_not_pulled_back(deep, browser) 
         assert page.evaluate("() => window.scrollY") == 0
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("manual", [False, True], ids=["native", "manual"])
+def test_figures_that_finish_together_are_not_the_reader_leaving(deep, browser, manual: bool) -> None:
+    """Under load, figures above the target finish in one gap between two
+    frames. A scroll event in that frame read the target's box before
+    the frame's anchoring had answered the growth, took "screens away"
+    for the reader leaving, and ended landing; the browser then put the
+    target back and manual anchoring added the same growth again (the
+    target ended 3,000 px above the screen). Made deterministic here: a
+    1 px scroll so a scroll event is due, and in the same task every
+    figure above the target grows by more than two screens. Against the
+    kit before the fix the manual case already loses the target while
+    the diagrams finish, before the burst. The native case is the guard
+    on the rule that replaced it: Chromium's own adjustment can be
+    partial, which scrolls more than a screen and leaves the target low,
+    and that is not the reader leaving."""
+    context = browser.new_context(viewport={"width": 390, "height": 664})
+    context.add_init_script("window.__okuLazyFigures = true;")
+    if manual:
+        context.add_init_script(
+            "window.__okuManualAnchor = true; document.addEventListener('DOMContentLoaded', () => "
+            "document.documentElement.style.overflowAnchor = 'none');"
+        )
+    page = context.new_page()
+    try:
+        page.goto(deep + "#target", wait_until="load")
+        until(page, ALL_DRAWN, timeout=60000, what="every figure drawn")
+        on_target = "() => Math.abs(document.getElementById('target').getBoundingClientRect().top - 80) < 2"
+        until(page, on_target, what="on the target")
+        grown = page.evaluate(
+            """() => { const t = document.getElementById('target');
+              document.documentElement.style.scrollBehavior = 'auto';
+              window.scrollBy(0, 1);
+              const above = [...document.querySelectorAll('oku-chart, oku-diagram')]
+                .filter((f) => f.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
+              above.forEach((f) => { f.style.paddingBottom = '600px'; });
+              return { n: above.length, px: above.length * 600, vh: innerHeight }; }"""
+        )
+        assert grown["px"] > 2 * grown["vh"], (
+            f"the burst is under two screens, so this tests nothing: {grown}"
+        )
+        page.wait_for_timeout(500)
+        top = page.evaluate("() => document.getElementById('target').getBoundingClientRect().top")
+        assert abs(top - 80) <= 2, {"top": top, **grown}
+    finally:
+        context.close()

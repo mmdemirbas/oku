@@ -10532,7 +10532,20 @@ var __okuFigures = (function () {
     // fragment scroll puts it. Absolute, so a repeat is a no-op.
     if (target) {
       var want = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-      if (Math.abs(target.getBoundingClientRect().top - want) >= 1) land(target);
+      var miss = target.getBoundingClientRect().top - want;
+      var moved = window.scrollY - landedAt;
+      // The reader left: the page scrolled more than a screen from where
+      // it was put AND the target moved the opposite way, as a scroll moves
+      // it. Growth alone moves the target and not the offset. Growth the
+      // browser answered moves the offset and keeps the target, and where
+      // its anchor sat above part of the growth it leaves the target low
+      // as it scrolls down: the same sign, never the opposite one.
+      if (seen && Math.abs(moved) > window.innerHeight && miss * moved < 0) {
+        landing = false;
+        return;
+      }
+      if (Math.abs(miss) >= 1) land(target);
+      if (seen) landedAt = window.scrollY;
     }
   }
   /* Runs once per task in which figures were connected, before paint. */
@@ -10555,17 +10568,25 @@ var __okuFigures = (function () {
   ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (type) {
     window.addEventListener(type, function () { landing = false; }, { passive: true, capture: true });
   });
-  // Dragging the scrollbar sends none of those. Once the target has been
-  // on screen, a scroll that takes it more than a screen away is the
-  // reader leaving it, not the fragment scroll arriving.
+  // Dragging the scrollbar sends none of those, so leaving is also judged
+  // in `keep`, once the target has been on screen. Never in a scroll
+  // handler: what it reads forces a layout that is only half of the
+  // frame. Measured under load: ten diagrams finished in one gap between
+  // two frames, the handler read the target three screens down and ended
+  // landing, the browser's own adjustment put the target back in the
+  // same layout, and manual anchoring then added the same 3,072 px again,
+  // leaving the target 3,000 px above the screen. In Chromium even
+  // reading `scrollY` there runs the anchoring adjustment, which then
+  // reads as the reader scrolling. The handler only notes that the
+  // target has been seen.
   var seen = false;
+  var landedAt = 0;
   window.addEventListener('scroll', function () {
-    if (!landing) return;
+    if (!landing || seen) return;
     var t = deepTarget();
     if (!t) return;
-    var top = t.getBoundingClientRect().top, vh = window.innerHeight;
-    if (top >= 0 && top < vh) seen = true;
-    else if (seen && (top < -vh || top > 2 * vh)) landing = false;
+    var top = t.getBoundingClientRect().top;
+    if (top >= 0 && top < window.innerHeight) { seen = true; landedAt = window.scrollY; }
   }, { passive: true });
   window.addEventListener('hashchange', function () { landing = true; seen = false; askedFor = window.location.hash || ''; });
   // A page reached in place (pushState, no hashchange) is a new arrival.
