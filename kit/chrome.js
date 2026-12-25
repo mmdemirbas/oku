@@ -17095,30 +17095,38 @@ function fmtAt(v, unit) {
  * values between 10 and 12 read `10 11 11 12 12`. The marks were right and
  * the axis said nothing, or something false.
  *
- * So an axis is judged whole, against its own step. fmtNum's labels stand
- * when each lands within a tenth of a step of its tick — every axis the
- * kit drew correctly keeps the labels it had. Otherwise every tick gets
- * the fewest decimals that do, so one axis never mixes `2k` with
- * `2024.5`. */
+ * So an axis is judged whole, against its own step, and in ONE style.
+ * fmtNum chooses a style per value, so a rainfall axis read
+ * `1.5k / 1k / 500 / 0.00`: three spellings of one scale. Every tick of
+ * an axis whose largest value reaches 1000 is written in k, with the
+ * fewest decimals (zero or one) that land each label within a tenth of a
+ * step of its tick (`0`, `0.5k`, `1k`, `1.5k`); an axis k cannot say in
+ * one decimal (years: 2024, 2024.5) and every smaller axis is written
+ * plain, again with the fewest decimals that do. A zero is `0`. */
 function fmtTicks(values) {
-  var labels = values.map(fmtNum);
-  var step = Infinity;
-  for (var i = 1; i < values.length; i++) {
+  var step = Infinity, maxAbs = 0;
+  for (var i = 0; i < values.length; i++) {
+    maxAbs = Math.max(maxAbs, Math.abs(values[i]));
+    if (i === 0) continue;
     var d = Math.abs(values[i] - values[i - 1]);
     if (d > 0 && d < step) step = d;
   }
-  if (!isFinite(step)) return labels;
-  function near(s, v) {
-    return Math.abs(parseFloat(s) * (/k$/.test(s) ? 1000 : 1) - v) <= step / 10;
-  }
-  if (labels.every(function (s, i) { return near(s, values[i]); })) return labels;
-  for (var dp = 0; dp <= 6; dp++) {
-    var fixed = values.map(function (v) { return v.toFixed(dp); });
-    if (fixed.every(function (s, i) { return near(s, values[i]); })) {
-      return fixed.map(function (s) { return dp ? s.replace(/\.?0+$/, '') : s; });
+  if (!isFinite(step)) return values.map(fmtNum);
+  function spell(scale, dp, suffix) {
+    var out = [];
+    for (var j = 0; j < values.length; j++) {
+      var s = (values[j] / scale).toFixed(dp);
+      if (dp) s = s.replace(/\.?0+$/, '');
+      if (parseFloat(s) === 0) s = '0';
+      if (Math.abs(parseFloat(s) * scale - values[j]) > step / 10) return null;
+      out.push(s === '0' ? s : s + suffix);
     }
+    return out;
   }
-  return values.map(String);
+  var got = null;
+  if (maxAbs >= 1000) got = spell(1000, 0, 'k') || spell(1000, 1, 'k');
+  for (var dp = 0; !got && dp <= 6; dp++) got = spell(1, dp, '');
+  return got || values.map(String);
 }
 
 /* The n + 1 values an axis split evenly into n steps puts gridlines at. */

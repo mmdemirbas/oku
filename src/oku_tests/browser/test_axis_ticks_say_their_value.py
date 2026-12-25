@@ -189,14 +189,16 @@ def kit_page(browser):
         ([2024, 2024.5, 2025, 2025.5, 2026], ["2024", "2024.5", "2025", "2025.5", "2026"]),
         ([10, 10.5, 11, 11.5, 12], ["10", "10.5", "11", "11.5", "12"]),
         ([1010, 1015, 1020, 1025, 1030], ["1010", "1015", "1020", "1025", "1030"]),
-        # The common case keeps the labels it always had.
-        ([0, 25, 50, 75, 100], None),
-        ([0, 3000, 6000, 9000, 12000], None),
-        ([0, 9.25, 18.5, 27.75, 37], None),
-        ([1, 10, 100, 1000, 10000], None),
+        # One style per axis. fmtNum spells each value by its own
+        # magnitude, so a rainfall axis read `1.5k / 1k / 500 / 0.00`.
+        ([1500, 1000, 500, 0], ["1.5k", "1k", "0.5k", "0"]),
+        ([0, 3000, 6000, 9000, 12000], ["0", "3k", "6k", "9k", "12k"]),
+        ([0, 25, 50, 75, 100], ["0", "25", "50", "75", "100"]),
+        ([0, 0.5, 1, 1.5], ["0", "0.5", "1", "1.5"]),
+        ([0, 9.25, 18.5, 27.75, 37], ["0", "9", "19", "28", "37"]),
+        # k cannot say a log axis's small end in one decimal: plain.
+        ([1, 10, 100, 1000, 10000], ["1", "10", "100", "1000", "10000"]),
     ],
 )
 def test_fmt_ticks(kit_page, values, labels) -> None:
-    got = kit_page.evaluate("(vals) => fmtTicks(vals)", values)
-    expect = labels if labels is not None else kit_page.evaluate("(vals) => vals.map(fmtNum)", values)
-    assert got == expect
+    assert kit_page.evaluate("(vals) => fmtTicks(vals)", values) == labels
