@@ -195,7 +195,6 @@ ALIGN = """sel => getComputedStyle(document.querySelector(sel)).textAlign"""
 
 
 def test_a_line_holding_code_is_not_justified(desk) -> None:
-    hyph = desk.evaluate("() => document.documentElement.getAttribute('data-oku-hyphens')")
     plain = desk.evaluate(f"({ALIGN})('#why > p')")
     coded = desk.evaluate(
         "() => getComputedStyle([...document.querySelectorAll('#why > p')].find(p => p.querySelector('code'))).textAlign"
@@ -203,7 +202,7 @@ def test_a_line_holding_code_is_not_justified(desk) -> None:
     assert coded in ("start", "left"), coded
     # No prose is justified now, in any language (the ragged-right rule in
     # test_presentation_defaults.py); the coded line stays ragged with it.
-    assert plain in ("start", "left"), (plain, hyph)
+    assert plain in ("start", "left"), plain
 
 
 def test_a_phone_sets_prose_ragged_right(site, browser) -> None:

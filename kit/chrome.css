@@ -8632,9 +8632,7 @@ main .example-pair {
    Ragged-right has no rivers to prevent and no dictionary to ask, and
    `pretty` keeps the last line from holding one word. The rule scope
    that justify needed (a list of prose blocks, never a cell or a chip)
-   no longer exists, because start alignment is every element's default.
-   __okuHyphenation still writes `data-oku-hyphens` on <html>; nothing
-   in this file reads it now. */
+   no longer exists, because start alignment is every element's default. */
 
 /* The one block that broke that rule without anyone writing a line of
    CSS: the kit never styled <blockquote>, so it took the UA default

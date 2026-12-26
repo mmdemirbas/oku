@@ -311,43 +311,6 @@ def test_running_prose_is_ragged_right_and_never_hyphenated(rendered):
     assert max(got["shortfall"]) > 1, f"every line ends at the column edge, which is justify: {got}"
 
 
-def test_the_hyphenation_probe_still_answers_and_prose_stays_ragged(rendered):
-    """`__okuHyphenation` still asks the browser whether it hyphenates the
-    page's language and writes the answer on <html>; the test asks the
-    same question independently. Prose is ragged-right whatever the
-    answer, in both languages."""
-    got = rendered.evaluate(
-        """() => {
-        const breaks = (lang, word) => {
-          const b = document.createElement('div');
-          b.lang = lang;
-          b.style.cssText = 'position:absolute;left:-9999px;width:3em;font:16px/20px serif;hyphens:manual';
-          b.textContent = word; document.body.appendChild(b);
-          const whole = b.getBoundingClientRect().height;
-          b.style.hyphens = 'auto';
-          const broken = b.getBoundingClientRect().height; b.remove();
-          return broken > whole;
-        };
-        const html = document.documentElement, was = html.lang;
-        const read = lang => {
-          html.lang = lang; window.__okuHyphenation.apply();
-          return { attr: html.getAttribute('data-oku-hyphens'),
-                   align: getComputedStyle(document.querySelector('#why p')).textAlign };
-        };
-        const out = { en: read('en'), tr: read('tr'),
-                      enBreaks: breaks('en', 'internationalization'),
-                      trBreaks: breaks('tr', 'kaynaklandırılabilirlik') };
-        html.lang = was; window.__okuHyphenation.apply();
-        return out;
-    }"""
-    )
-    for lang in ("en", "tr"):
-        expect = "start"
-        assert got[lang]["align"] == expect, got
-        assert got[lang]["attr"] == ("on" if got[f"{lang}Breaks"] else "off"), got
-    assert got["enBreaks"], f"the test browser hyphenates English, so the English case is exercised: {got}"
-
-
 def test_short_strings_are_not_stretched_to_a_box_edge(rendered):
     """The scope is running prose, deliberately. A table cell, a chart
     label or a caption justified to its box edge is a fragment pulled

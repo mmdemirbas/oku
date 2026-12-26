@@ -272,8 +272,8 @@ free-form pages he compared oku with justifies. A delivered Turkish
 report with no `lang:` was hyphenated by the English dictionary
 (`arit-metiği`, `doğru-landı`). Ragged-right has no rivers to prevent
 and no dictionary to ask; `pretty` keeps a last line from holding one
-word, and headings take `text-wrap: balance`. `__okuHyphenation` still
-writes `data-oku-hyphens` on `<html>`, and no rule reads it now. Held by
+word, and headings take `text-wrap: balance`. The per-language hyphenation
+probe that fed the justify rule went with it. Held by
 `test_presentation_defaults.py::test_running_prose_is_ragged_right_and_never_hyphenated`
 and `browser/test_editorial_type.py`.
 
