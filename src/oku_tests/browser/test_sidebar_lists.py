@@ -23,6 +23,7 @@ import pytest
 
 from oku import cli
 
+from ._drawer import reader_chose_unpinned
 from ._wait import box_stable, measured, page_quiet
 
 pytestmark = pytest.mark.browser
@@ -68,6 +69,7 @@ def built(tmp_path_factory):
 def _open(browser, built, stem="zz-rehber", width=1440, height=900):
     context = browser.new_context(viewport={"width": width, "height": height})
     pg = context.new_page()
+    reader_chose_unpinned(pg)
     pg.goto((built / f"{stem}.html").as_uri(), wait_until="load")
     page_quiet(pg)
     pg.click(".drawer-toggle")
@@ -208,6 +210,7 @@ def test_enter_follows_the_first_match(page):
 def test_escape_clears_first_and_closes_second(browser, built):
     context = browser.new_context(viewport={"width": 1440, "height": 900})
     pg = context.new_page()
+    reader_chose_unpinned(pg)
     try:
         pg.goto((built / "zz-rehber.html").as_uri(), wait_until="load")
         page_quiet(pg)
@@ -272,6 +275,7 @@ def test_each_render_replaces_the_scroll_spy_rather_than_adding_one(browser, bui
         })()"""
     )
     pg = context.new_page()
+    reader_chose_unpinned(pg)
     pg.goto((built / "zz-rehber.html").as_uri(), wait_until="load")
     page_quiet(pg)
     count = "() => window.__okuScrollListeners.filter(s => !s || !s.aborted).length"

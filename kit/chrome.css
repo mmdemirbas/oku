@@ -9499,3 +9499,35 @@ page-nav .page-nav-item.active > a {
 /* Code blocks and figures are white cards on a 14px radius. */
 main > section .okt-pre-host { background: var(--surface-2); }
 code:not(pre code) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-soft); }
+
+/* C, second pass after setting it beside the reference page. The
+   sidebar had less presence than the reference's (13px numbers, light
+   text, a grey page title where it shows a bold brand), the top band
+   read as tool chrome, and the cover floated large on bare canvas. */
+page-toc .page-toc-title {
+  font-family: var(--font-display);
+  font-size: 17px; font-weight: 800; letter-spacing: -0.01em;
+  color: var(--text);
+}
+.toc-list > li.toc-h2 > .toc-head { min-height: 44px; gap: 10px; }
+.toc-list > li.toc-h2 > .toc-head > a { font-size: 15px; font-weight: 600; color: var(--text-soft); }
+.toc-h2.active > .toc-head > a { color: var(--text); }
+/* The number is the entry's icon: a tile tinted in its section's hue. */
+.toc-h2 > .toc-head > .num {
+  flex: none;
+  display: inline-grid; place-items: center;
+  min-width: 26px; height: 26px; padding: 0 4px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--hue) 14%, transparent);
+  color: var(--hue);
+  font: 700 12.5px/1 var(--font-ui);
+  font-variant-numeric: tabular-nums;
+}
+.toc-sub a { font-size: 13.5px; }
+/* The top band recedes: the capsule sits on the canvas's own quiet
+   step, without a ring, so the page and the sidebar carry the colour. */
+.okt-rail { background: var(--surface-2); box-shadow: none; }
+:root[data-theme="dark"] .okt-rail { background: var(--surface); }
+.okt-top-veil { box-shadow: none; }
+:root { --fs-h1: 40px; }
+@media (max-width: 768px) { :root { --fs-h1: 32px; } }
