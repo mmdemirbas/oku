@@ -126,27 +126,10 @@
   --font-read: 'Atkinson Hyperlegible Next', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-ui: 'Atkinson Hyperlegible Next', system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-display: 'Bricolage Grotesque', ui-rounded, system-ui, -apple-system, "Segoe UI", sans-serif;
-  /* The scale. Every radius, type size, shadow and duration in this
-     file names one of these. Before them the file held 27 radii, 40
-     type sizes, 40 shadows and 74 transitions, each picked by the
-     component that needed it, and sizes half a pixel apart read as
-     inconsistency rather than as hierarchy. A new rule picks a step;
-     a value between two steps is the defect, not a missing step.
-     Glyph sizes for an icon character (a chevron, a close cross) and
-     the chart renderers' own label sizes are deliberately outside it. */
-  --r-xs: 4px;            /* chips, inline code, focus outlines */
-  --r-sm: 6px;            /* controls, code blocks, cards' inner parts */
-  --r-md: 10px;           /* cards, panels, popovers */
-  --r-lg: 14px;           /* dialogs and the viewer frame */
+/* dialogs and the viewer frame */
   --r-full: 999px;        /* capsules and pills */
   --fs-xs: 12px;          /* captions, badges, line numbers, meta */
-  --fs-sm: 13px;          /* labels, table headers, toolbar text */
-  --fs-ui: 15px;          /* interface body: cells, cards, menus */
-  --fs-read: 18px;        /* running prose, in the reading face */
-  --fs-h3: 20px;
-  --fs-h2: 26px;
-  --fs-h1: 44px;
-  /* Three elevations, and only overlays use them: in-flow content is
+  --fs-sm: 13px;/* Three elevations, and only overlays use them: in-flow content is
      separated by space and one surface step, never by a shadow. A
      card's hover may raise it to --shadow-2; at rest it sits at
      --shadow-0, which paints nothing and has the same two layers as
@@ -209,10 +192,6 @@
   --success-soft: #ddf5ea;
   --on-accent: #ffffff;
   --max-width: 960px;
-  /* Reader-controlled content width. The fallback for a page with no
-     body attribute yet; the per-mode values below are the source of
-     truth, picked in the presentation menu and kept in localStorage. */
-  --content-width: 900px;
   /* Line-length cap for running prose. Visual primitives (table, chart,
      kpi-grid, compare-grid, step-flow, diagram, code, annotated-code)
      always fill --content-width; only paragraphs and lists clamp here.
@@ -273,17 +252,30 @@
   --series-8-soft: #dbeae8;
   --series-9-soft: #e3e1f7;
   --series-10-soft: #e7e9ec;
+  --sec-pad: 36px;
+  --r-xs: 6px;
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --r-sheet: 14px;
+  --r-card: 22px;
+  --fs-read: 17px;
+  --fs-ui: 15px;
+  --fs-h2: 27px;
+  --fs-h3: 20px;
+  --card-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(16, 30, 54, .06), 0 6px 18px rgba(16, 30, 54, .06);
+  --sheet-edge: var(--border);
+  /* One hue per section, in order, from a fixed ramp. */
+  --hue-1: #6a2bd9; --hue-2: #0a7fb5; --hue-3: #b5179e; --hue-4: #4338ca;
+  --hue-5: #d6246e; --hue-6: #0e7468; --hue-7: #b86e00; --hue-8: #0b8a5f;
+  --hue: var(--accent);
+  --content-width: 800px;
+  --fs-h1: 40px;
 }
 :root[data-theme="light"] { color-scheme: light; }
 /* A phone gets the same scale a step down, so a rule names its step
    once and never restates a size in a breakpoint. 17px prose on a
    phone is the reading-measure rule's own number. */
-@media (max-width: 768px) {
-  :root { --fs-h1: 32px; --fs-h2: 23px; --fs-h3: 19px; }
-}
-@media (max-width: 600px) {
-  :root { --fs-read: 17px; }
-}
 /* Not in print. Paper is white, and every token below is chosen for a
    dark screen — a page printed while the reader had dark mode on came
    out with `pre` at #e8e6f5 on a white body (1.13:1, code blocks
@@ -350,6 +342,9 @@
   --series-9-soft: #3b4070;
   --series-10-soft: #3e4859;
   color-scheme: dark;
+  --hue-1: #a985ff; --hue-2: #4cc3f0; --hue-3: #f06bd8; --hue-4: #8e8bff;
+  --hue-5: #ff6fa6; --hue-6: #3fd1bf; --hue-7: #ffc252; --hue-8: #3dd69b;
+  --card-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
 }
 }
 
@@ -381,24 +376,20 @@ html {
      chromeFloor() measures it along with the buttons wherever it stands
      over a table's columns. */
   --okt-rail-h: 0px;
+  scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent;
 }
 body {
   margin: 0; padding: 0;
   font-family: var(--font-ui);
-  font-size: var(--fs-ui); line-height: 1.65;
-  letter-spacing: 0.005em;
-  color: var(--text); background: var(--bg);
+  font-size: var(--fs-ui);  color: var(--text); background: var(--bg);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  /* Inter's polished variants: ss01 (open digits), ss03 (lowercase l
-     with hook → clearer in long runs), cv11 (single-storey a). Tnum
-     keeps numerics monospaced inside tabular/data contexts. */
-  font-feature-settings: 'cv11', 'ss01', 'ss03';
   /* Long URLs / unbroken tokens shouldn't push the page wider than the
      viewport — break inside the word if there's nowhere else to break. */
   overflow-wrap: break-word;
   word-break: normal;
   transition: background-color var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
+  font-feature-settings: normal; letter-spacing: 0; line-height: 1.55;
 }
 code, pre, .mono {
   font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
@@ -547,11 +538,10 @@ nav.toc, page-toc {
 .toc-list { list-style: none; margin: 0; padding: 0; }
 .toc-list > li.toc-h2 { margin: 2px 0; }
 .toc-head {
-  display: flex; align-items: baseline; gap: 6px;
-  padding: 5px 4px; cursor: pointer; user-select: none;
-  border-radius: var(--r-xs);
+  display: flex;gap: 6px;
+cursor: pointer; user-select: none;
+  min-height: 38px; align-items: center; padding: 4px 10px; border-radius: 12px;
 }
-.toc-head:hover { background: var(--surface-2); }
 /* The chevron is a <button> where a section has subsections and a
    <span> where it does not, so the rule has to describe both: a button
    brings its own font, padding, border and background, none of which
@@ -580,8 +570,7 @@ nav.toc, page-toc {
    square drifts off the row; the glyph turns, drawn by ::after over the
    button's own text, which is set to nothing. Desk unchanged. */
 @media (pointer: coarse) {
-  .toc-head { min-height: 44px; align-items: center; }
-  .toc-head .chevron {
+    .toc-head .chevron {
     width: 44px; height: 44px; margin: 0 -30px 0 -4px; padding: 0 0 0 4px;
     text-align: left; position: relative; z-index: 1; font-size: 0;
   }
@@ -608,10 +597,10 @@ nav.toc, page-toc {
 .toc-h2.expanded > .toc-sub { display: block; }
 .toc-sub li { margin: 0; }
 .toc-sub a {
-  color: var(--text-soft); font-size: var(--fs-xs);
-  display: block; padding: 4px 8px;
+  color: var(--text-soft);  display: block; padding: 4px 8px;
   border-left: 2px solid transparent; margin-left: -10px;
   line-height: 1.4;
+  font-size: 13.5px;
 }
 .toc-sub a:hover { color: var(--accent); }
 .toc-sub a.active { color: var(--accent); border-left-color: var(--accent); font-weight: 600; }
@@ -620,8 +609,6 @@ nav.toc, page-toc {
 .ctrl-btn {
   position: fixed; z-index: 200;
   width: 44px; height: 44px;
-  border-radius: var(--r-md);
-  background: var(--ctrl-bg);
   color: var(--text);
   /* One edge, not two: a hairline ring and a contact shadow. A border
      plus an 18px drop shadow on a small square tile was the 2014
@@ -630,17 +617,18 @@ nav.toc, page-toc {
   border: 1px solid transparent;
   display: inline-flex; align-items: center; justify-content: center;
   cursor: pointer; padding: 0; font: inherit;
-  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1);
-  -webkit-backdrop-filter: blur(12px) saturate(140%);
-  backdrop-filter: blur(12px) saturate(140%);
   isolation: isolate;
   transition: background var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease), transform var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
 }
-.ctrl-btn:hover { background: var(--ctrl-bg-hover); }
 /* Pinch-zoom stability: each fixed-position chrome button follows the
    visual viewport via CSS variables that chrome.js syncs. */
-.ctrl-btn { transform: translate(var(--vv-left, 0), var(--vv-top, 0)); }
-.ctrl-btn:active { transform: translate(var(--vv-left, 0), var(--vv-top, 0)) scale(0.96); }
+.ctrl-btn { transform: translate(var(--vv-left, 0), var(--vv-top, 0));
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border);
+  border-radius: 12px;
+}
 .ctrl-btn svg { width: 20px; height: 20px; display: block; }
 /* Proximity dimming. The chrome buttons are permanent, fixed, and sit
    over the top of the reading column at every scroll position — four
@@ -747,7 +735,9 @@ body[data-ctrl-proximity="1"] .back-to-top:not(.visible) { opacity: 0; }
    Medians measured on a delivered Turkish research page, Inter at 16px
    (the face this was set for): 92 at the old comfortable, 73 at 900. */
 body[data-content-width="narrow"]      { --content-width: 760px;  --prose-width: 54ch; }
-body[data-content-width="comfortable"] { --content-width: 900px;  --prose-width: 62ch; }
+body[data-content-width="comfortable"] {--prose-width: 62ch;
+  --content-width: 800px;
+}
 /* `100%`, not `100vw`. A viewport unit resolves against the initial
    containing block, which the reader's text scale (`zoom` on main) does
    not touch, so at 1.25 this mode asked for 125% of the viewport and the
@@ -1034,14 +1024,13 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   min-height: 36px; padding: 0 16px;
   border: 1px solid transparent;
   border-radius: var(--r-full);
-  background: color-mix(in srgb, var(--surface) 86%, transparent);
   -webkit-backdrop-filter: blur(12px) saturate(130%);
   backdrop-filter: blur(12px) saturate(130%);
-  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-1);
   font: 500 var(--fs-sm)/34px var(--font-ui);
   color: var(--text-soft);
   z-index: 250;
   transition: padding-bottom var(--dur-2) var(--ease), background-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
+  background: var(--bg); box-shadow: none;
 }
 /* Where the reader is, by name. A FIXED share of the capsule, and
    ellipsised rather than wrapped: sized to its text, the name changed
@@ -1091,7 +1080,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   --okt-mark-rest: 1;
   padding-bottom: 10px;
   background: var(--surface);
-  box-shadow: 0 0 0 1px var(--hairline), var(--shadow-2);
+  box-shadow: 0 0 0 1px var(--border), 0 8px 24px -12px var(--shadow-strong);
 }
 /* A touch pointer has no hover. Expanding on tap would grow the capsule
    under the finger that just committed to a target. */
@@ -1152,11 +1141,13 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   position: fixed; top: 0; left: 0; right: 0; height: 68px;
   background: var(--bg);
   pointer-events: none; z-index: 190;
+  box-shadow: none;
 }
 .okt-top-veil::after {
   content: '';
   position: absolute; left: 0; right: 0; top: 100%; height: 8px;
   background: linear-gradient(var(--bg), transparent);
+  display: none;
 }
 /* A landmark is a button with a constant-width box and no visuals of
    its own. Everything visible is the ::before, so the target can be
@@ -1524,14 +1515,17 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
    the host's top margin; the pre reserves no band for them. */
 .okt-pre-host {
   position: relative;
-  margin: 16px 0;
   /* The row is the block's own header strip: one surface holds the
      label, the buttons and the code, so they read as one thing rather
      than a mono caption floating above a framed box. */
   background: var(--code-bg);
   border-radius: var(--r-sm);
+  margin: 24px 0;
 }
-.okt-pre-host > pre { margin: 0; padding-top: 10px; border-radius: 0 0 var(--r-sm) var(--r-sm); }
+.okt-pre-host > pre { margin: 0; padding-top: 10px;
+  background: transparent;
+  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
+}
 /* Always there, so the pointer bringing the buttons moves nothing.
    44px buttons for a finger. */
 .okt-code-bar {
@@ -2570,47 +2564,56 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
  * --------------------------------------------------------------- */
 header.cover {
   position: relative;
-  margin: 0 0 40px 0;
-  padding: 6px 0 14px 0;
+  --pc: var(--hue-1);
+  overflow: hidden;
+  margin: 0 calc(-1 * var(--sec-pad)) 24px;
+  padding: 28px var(--sec-pad) 26px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 20%, var(--surface)) 0%, var(--surface) 72%);
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 30%, var(--border));
 }
 header.cover::before {
-  content: "";
   display: block;
-  width: 52px;
-  height: 3px;
-  margin: 0 0 22px 0;
-  border-radius: var(--r-xs);
-  background: var(--accent);
+  content: "";
+  position: absolute; right: -60px; top: -60px; z-index: 0;
+  width: 220px; height: 220px; margin: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pc) 16%, transparent);
 }
-header.cover:has(.eyebrow)::before { display: none; }
 header.cover > * { position: relative; z-index: 1; }
 /* Title only — no eyebrow, no subtitle, no meta line. The full panel
    padding leaves the heading stranded in the top third of a mostly
    empty tinted rectangle, so the block shrinks to fit what it holds. */
-header.cover.cover-bare { padding: 6px 0 18px 0; margin-bottom: 32px; }
 header.cover.cover-bare h1 { margin-bottom: 0; }
 /* The eyebrow names the kind of document in the accent, in italic:
    one line of colour, set as words rather than as a tracked-out
    capital label. */
 header.cover .eyebrow {
-  font-size: var(--fs-sm); font-weight: 600;
-  color: var(--accent-strong); margin-bottom: 12px; line-height: 1.3;
+margin-bottom: 12px; line-height: 1.3;
+  display: flex; align-items: center; gap: 8px;
+  padding: 0; background: none; border-radius: 0;
+  font-size: 13px; font-weight: 700; color: var(--pc);
 }
 /* The title carries the page on scale: the reading face's display cut
    (optical size follows the font size), heavy enough to anchor the
    page and no heavier. */
 header.cover h1 {
-  font-size: var(--fs-h1); line-height: 1.08; margin: 0 0 14px 0;
-  color: var(--text); font-weight: 650; letter-spacing: -0.025em;
+  font-size: var(--fs-h1);margin: 0 0 14px 0;
+  color: var(--text);
+  text-wrap: balance;
+  font-weight: 800; letter-spacing: -0.025em; line-height: 1.08;
+  margin-bottom: 12px;
 }
 header.cover .subtitle {
-  font-size: var(--fs-h3); color: var(--text-soft); margin: 0;
-  font-weight: 400; line-height: 1.45; letter-spacing: -0.005em;
+margin: 0;
+  font-weight: 400;letter-spacing: -0.005em;
+  text-wrap: pretty;
+  font-size: 19px; line-height: 1.5; color: var(--text-soft);
 }
 header.cover .meta {
-  margin-top: 24px;
   font-size: var(--fs-xs);
-  color: var(--text-soft);
+  margin-top: 18px; color: var(--text-faint);
 }
 header.cover .meta-updated {
   margin-top: 4px;
@@ -2618,15 +2621,16 @@ header.cover .meta-updated {
   color: var(--text-faint);
 }
 @media (max-width: 700px) {
-  header.cover { padding: 4px 0 20px 0; margin-bottom: 28px; }
-  header.cover::before { width: 44px; margin-bottom: 18px; }
+    header.cover::before {margin-bottom: 18px;
+  width: 160px; height: 160px; right: -50px; top: -50px;
+}
 }
 
 /* ============ Section headings & text ============ */
 h2 {
-  font-size: var(--fs-h2); color: var(--primary); line-height: 1.22;
-  margin: 56px 0 12px 0; padding-top: 8px;
-  font-weight: 650; letter-spacing: -0.018em;
+  font-size: var(--fs-h2); color: var(--primary);  margin: 56px 0 12px 0; padding-top: 8px;
+  margin-top: 64px; text-wrap: balance;
+  font-weight: 750; letter-spacing: -0.015em; line-height: 1.15;
 }
 h2 .num {
   display: inline-block; font-size: var(--fs-ui);
@@ -2636,7 +2640,10 @@ h2 .num {
   position: relative; top: -4px;
 }
 .section-lead { font-size: var(--fs-read); color: var(--text-soft); margin: 0 0 28px 0; line-height: 1.6; }
-h3 { font-size: var(--fs-h3); color: var(--text); margin: 36px 0 10px 0; font-weight: 620; letter-spacing: -0.012em; line-height: 1.32; }
+h3 { font-size: var(--fs-h3); color: var(--text); margin: 36px 0 10px 0;line-height: 1.32;
+  text-wrap: balance;
+  font-weight: 700; letter-spacing: -0.01em;
+}
 /* The fourth level is a label in the interface face, in sentence case:
    a tracked-out capital line is the label every template has. */
 h4 {
@@ -2712,16 +2719,10 @@ p { margin: 0 0 18px 0; }
 :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
 :is(main, .okt-mdview-body) .tldr li {
   font-size: var(--fs-read);
-  line-height: 1.7;
+  line-height: 1.62;
 }
 /* A phone holds about 35 characters of 18px text; a size down keeps a
    line long enough to read in phrases rather than in words. */
-@media (max-width: 600px) {
-  :is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
-  :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
-  :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
-  :is(main, .okt-mdview-body) .tldr li { line-height: 1.65; }
-}
 ul, ol { padding-left: 22px; margin: 0 0 18px 0; }
 li { margin: 8px 0; }
 li.task-item { list-style: none; margin-left: -18px; }
@@ -2792,10 +2793,10 @@ ol.okt-references a.okt-ref-title { color: var(--accent-strong); }
      (test_colour_contrast.py::test_an_accent_is_readable_on_the_page). */
   color: var(--accent);
   text-decoration-line: underline;
-  text-decoration-thickness: 1px;
-  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
-  text-underline-offset: 0.22em;
   transition: text-decoration-color var(--dur-1) var(--ease), color var(--dur-1) var(--ease);
+  text-decoration-thickness: 1.5px;
+  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
+  text-underline-offset: 0.2em;
 }
 :where(main, .okt-mdview-body) a:where(:any-link):is(:not([class]), .okt-xref):hover {
   text-decoration-color: currentColor;
@@ -2810,11 +2811,11 @@ ol.okt-references a.okt-ref-title { color: var(--accent-strong); }
    bordered pill in the accent: three signals on each of 227 spans on
    reference.md, which spotted every bullet-heavy paragraph. */
 code:not(pre code) {
-  background: var(--fill-selected);
   border-radius: var(--r-xs);
   padding: 0.1em 0.35em;
   font-size: 0.875em;
   color: inherit;
+  background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-soft);
 }
 
 /* ============ Wide tables — scroll wrap + view selector + expand ============ *
@@ -2828,15 +2829,11 @@ code:not(pre code) {
 .okt-table-wrap {
   position: relative;
   margin: 32px 0;
-  padding: 10px 12px 12px 12px;
   border: 1px solid var(--border-soft);
   border-radius: var(--r-md);
   background: var(--surface);
   transition: margin var(--dur-2) var(--ease), border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
-}
-.okt-table-wrap:hover,
-.okt-table-wrap:focus-within {
-  border-color: var(--border);
+  padding: 12px;
 }
 /* Inner chrome reads as parts of a single card. */
 .okt-table-wrap .okt-table-controls { margin-bottom: 10px; }
@@ -2887,7 +2884,6 @@ code:not(pre code) {
   background: var(--code-bg);
   border-color: var(--border-soft);
 }
-.okt-table-wrap .okt-table-scroll { background: var(--bg); }
 /* The expand affordance now opens the table in the shared lightbox
    overlay (same path as image / chart / diagram expand). The old
    in-place bleed via .okt-table-wrap.expanded was visually heavy and
@@ -3171,7 +3167,6 @@ code:not(pre code) {
   opacity: 0.35;
   transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
-.okt-sortable[data-sort-rank] { padding-right: 22px !important; }
 .okt-sortable:hover > .okt-sort-btn::after { opacity: 0.65; }
 .okt-sortable.okt-sort-asc > .okt-sort-btn::after  { content: '↑'; opacity: 1; color: var(--accent); }
 .okt-sortable.okt-sort-desc > .okt-sort-btn::after { content: '↓'; opacity: 1; color: var(--accent); }
@@ -4115,10 +4110,6 @@ pre[class*="language-"] {
    left and the opening line set larger. It was a tinted, bordered card,
    and beside a callout that made two coloured boxes on the first screen
    before a word of the document — the decoration arriving first. */
-.tldr {
-  margin: 0 0 44px 0; padding: 2px 0 2px 28px;
-  border-left: 3px solid var(--accent);
-}
 /* Kept in the accessibility tree and in the TOC, out of the visual
    flow. Not `display: none` — that would drop it from both. */
 .okt-sr-only {
@@ -4129,9 +4120,8 @@ pre[class*="language-"] {
   overflow: hidden; white-space: nowrap;
 }
 .tldr .tldr-label {
-  font-size: var(--fs-sm); font-weight: 600;
-  color: var(--accent-strong);
-  margin-bottom: 10px; display: inline-block;
+margin-bottom: 10px; display: inline-block;
+  color: var(--pc); font-size: 13px; font-weight: 700;
 }
 .tldr h2 { margin: 0 0 16px 0; border: none; padding-top: 0; font-size: var(--fs-h3); }
 .tldr .one-line { font-size: var(--fs-read); line-height: 1.55; font-weight: 450; color: var(--primary); margin: 0 0 16px 0; }
@@ -4145,8 +4135,14 @@ pre[class*="language-"] {
    longer covers the words. */
 .callout {
   position: relative;
-  margin: 24px 0; padding: 2px 0 2px 46px;
-  border-left: 2px solid var(--accent);
+  border-left: 0;
+  margin: 24px 0;
+  --callout-c: var(--accent); --callout-bg: var(--accent-soft);
+  padding: 16px 18px 16px 72px;
+  min-height: 72px;
+  border-radius: var(--r-md);
+  background: var(--callout-bg);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--callout-c) 35%, transparent);
 }
 /* Inline-SVG glyph per callout type, masked with the accent colour
    so it inherits the per-type tint. No circle wrapper — the icon
@@ -4154,11 +4150,8 @@ pre[class*="language-"] {
 .callout::before {
   content: '';
   position: absolute;
-  left: 16px;
-  top: 6px;
   width: 20px;
   height: 20px;
-  background-color: var(--accent-strong);
   -webkit-mask-position: center;
   mask-position: center;
   -webkit-mask-repeat: no-repeat;
@@ -4167,6 +4160,7 @@ pre[class*="language-"] {
   mask-size: 20px 20px;
   -webkit-mask-image: var(--callout-icon, none);
   mask-image: var(--callout-icon, none);
+  left: 20px; top: 18px; background-color: var(--callout-c);
 }
 /* Per-type icons — encoded inline so there's no extra HTTP fetch
    and the kit stays single-file-bootable. Feather-style line icons. */
@@ -4185,7 +4179,9 @@ pre[class*="language-"] {
    as a solid square — a filled block where the glyph should be. Speech
    bubble with an exclamation, matching GitHub's own reading of the
    type: this is a remark you must not miss. */
-.callout.important { --callout-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/><line x1='12' y1='7.5' x2='12' y2='11'/><line x1='12' y1='13.6' x2='12.01' y2='13.6'/></svg>"); }
+.callout.important { --callout-icon: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z'/><line x1='12' y1='7.5' x2='12' y2='11'/><line x1='12' y1='13.6' x2='12.01' y2='13.6'/></svg>");
+  --callout-c: var(--hue-1); --callout-bg: color-mix(in srgb, var(--hue-1) 12%, var(--surface));
+}
 /* Per-type tint on the icon — picks up the same colour family as
    the heading text below it. */
 .callout.warn::before,
@@ -4205,15 +4201,21 @@ pre[class*="language-"] {
 /* Note: schema accepts "warn"; ".warning" kept as alias for legacy HTML. */
 .callout.warn,
 .callout.warning,
-.callout.caution { border-left-color: var(--warning); }
-.callout.danger  { border-left-color: var(--danger); }
+.callout.caution { border-left-color: var(--warning);
+  --callout-c: var(--warning);
+}
+.callout.danger  { border-left-color: var(--danger);
+  --callout-c: var(--danger);
+}
 .callout.success,
-.callout.tip     { border-left-color: var(--success); }
-.callout.neutral { border-left-color: var(--line-strong); }
+.callout.tip     { border-left-color: var(--success);
+  --callout-c: var(--success); --callout-bg: var(--success-soft);
+}
+.callout.neutral { border-left-color: var(--line-strong);
+  --callout-c: var(--text-faint); --callout-bg: var(--surface-2);
+}
 .callout.note,
 .callout.info    { border-left-color: var(--line-strong); }
-.callout.note .callout-title,
-.callout.info .callout-title { color: var(--text); }
 .callout .callout-title { margin: 0 0 8px 0; text-transform: none; letter-spacing: 0; font-size: var(--fs-ui); color: var(--accent-strong); }
 .callout.warn .callout-title,
 .callout.warning .callout-title,
@@ -4222,13 +4224,16 @@ pre[class*="language-"] {
 /* Insight — pull-quote for a key takeaway. Bigger than a callout. */
 .insight {
   display: block;
-  border-left: 3px solid var(--accent);
-  padding: 2px 0 2px 24px;
   margin: 24px 0;
   font-size: var(--fs-h3);
   line-height: 1.5;
   color: var(--text);
   font-weight: 500;
+  border-left: 0;
+  padding: 18px 22px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
 }
 .insight strong { color: var(--accent-strong); }
 
@@ -4658,11 +4663,11 @@ figure.okt-figure figcaption {
   justify-content: center;
   width: 34px;
   height: 34px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--on-accent);
   font-weight: 700;
   font-size: var(--fs-ui);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
 }
 .step-card .okt-card-title {
   margin: 0 0 4px 0;
@@ -4831,6 +4836,7 @@ table td {
      always said this did. */
   overflow-wrap: break-word;
   word-break: normal;
+  font-variant-numeric: tabular-nums;
 }
 /* Six columns or more set their gutters tighter. At the reading measure
    a table has about 746px, and 28px of padding per column is a fifth of
@@ -5148,8 +5154,8 @@ ol.okt-timeline::before {
   transition: border-color var(--dur-2) var(--ease), box-shadow var(--dur-2) var(--ease);
 }
 .compare-card:hover {
-  border-color: var(--accent);
   box-shadow: var(--okt-ring-on), var(--shadow-2);
+  border-color: var(--accent);
 }
 /* Clickable variant — whole card is an <a>. Strip default link
    styling so the card reads as a tile, not as a link-coloured
@@ -5529,8 +5535,7 @@ footer {
       calc(96px / var(--oku-text-scale, 1))
       calc(22px / var(--oku-text-scale, 1));
   }
-  header.cover .subtitle { font-size: var(--fs-ui); }
-  .kpi-grid, .compare-grid { grid-template-columns: minmax(0, 1fr); }
+    .kpi-grid, .compare-grid { grid-template-columns: minmax(0, 1fr); }
   /* Font and gap only. This rule used to set `110px 1fr 50px` as well,
      and that declaration never once applied: every row the kit builds
      sits inside `.bar-chart`, whose `> .bar-row` subgrid rule outranks a
@@ -5993,19 +5998,18 @@ page-nav {
   z-index: 99;
   overflow: hidden;
   overscroll-behavior: contain;
-  background: var(--surface);
-  border-right: 1px solid var(--border-soft);
   box-shadow: var(--shadow-3);
   padding-top: 56px;
   font-size: var(--fs-sm);
   line-height: 1.5;
   transition: left var(--dur-3) var(--ease), background var(--dur-3) var(--ease), border-color var(--dur-3) var(--ease);
+  border-right-color: var(--sheet-edge);
+  background: var(--surface); border-right: 1px solid var(--border);
 }
 body.drawer-open page-nav { left: 0; }
 /* Pinned, the panel is not floating over anything — the column moved
    aside for it. A drop shadow there would draw a seam down a layout
    that has none. The border stays; that IS the seam. */
-body.drawer-pinned page-nav { box-shadow: none; }
 /* The scroll region: takes ALL space between the top of the sidebar
    and the footer at the bottom. Holds the boxed site tree AND the
    adopted TOC. Footer never scrolls with this content. */
@@ -6161,10 +6165,11 @@ page-nav .page-nav-item > a:hover {
    accent edge. It was mint fill + accent text + bar + bold, four
    signals for one state. */
 page-nav .page-nav-item.active > a {
-  color: var(--text);
   font-weight: 600;
-  border-left-color: var(--accent);
-  background: var(--fill-selected);
+  border-left-color: transparent;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--text);
 }
 page-nav .page-nav-folder {
   padding: 4px 8px;
@@ -6404,9 +6409,9 @@ page-nav .page-nav-home {
   align-items: center;
   gap: 6px;
   min-width: 0;
-  color: inherit;
   text-decoration: none;
   border-radius: var(--r-xs);
+  font-size: 18px; font-weight: 800; letter-spacing: -0.01em; color: var(--text);
 }
 page-nav .page-nav-home svg { width: 13px; height: 13px; flex: none; }
 page-nav .page-nav-home:hover,
@@ -6767,12 +6772,11 @@ oku-chart.okc-fullscreen .okc-sparkline-row svg.okc-sparkline {
 }
 oku-chart {
   display: block;
-  margin: 24px 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  padding: 12px 14px;
   position: relative;
+  padding: 18px 20px; margin: 32px 0;
 }
 oku-chart .okc-svg { display: block; width: 100%; height: auto; }
 oku-chart .okc-title {
@@ -7004,10 +7008,6 @@ oku-chart .okc-radar .okc-radar-series.okc-hidden {
 /* Radar polygon hover — pop the hovered series to the front + dim
    the rest, so a multi-series radar reads as one shape at a time
    when comparing. Same emphasis pattern as slope/parcoord. */
-oku-chart .okc-radar .okc-radar-series {
-  cursor: pointer;
-  transition: opacity var(--dur-2) var(--ease), fill-opacity var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease);
-}
 oku-chart .okc-radar:has(.okc-radar-series:hover) .okc-radar-series {
   opacity: 0.25;
 }
@@ -7135,10 +7135,6 @@ oku-chart .okc-generic-cursor {
    cursor). Same visual semantic — dashed accent line following
    the pointer's x. The chart wrap is position:relative so an
    absolutely-positioned full-height line lands inside it. */
-.bar-chart,
-.bar-chart-multi {
-  position: relative;
-}
 .okc-bar-cursor {
   position: absolute;
   /* top/bottom are set in JS to match the plot area so the cursor
@@ -7325,9 +7321,6 @@ oku-chart .okc-waffle .okc-waffle-legend-label {
   dominant-baseline: middle;
 }
 
-oku-chart .okc-gauge .okc-gauge-bg { /* background arc — uses inline fill */ }
-oku-chart .okc-gauge .okc-gauge-zone { /* zone band — uses inline fill + opacity */ }
-oku-chart .okc-gauge .okc-gauge-value { /* value arc — accent */ }
 oku-chart .okc-gauge .okc-gauge-target {
   stroke: var(--text);
   stroke-width: 2;
@@ -7425,11 +7418,6 @@ oku-chart .okc-slope:has(.okc-slope-line:focus-visible) .okc-slope-line:focus-vi
 /* Parallel-coordinates polylines — same hover pattern as slope.
    The record being read pops; the rest fade so the trail through
    each axis reads cleanly. */
-oku-chart .okc-parcoord .okc-parcoord-line {
-  cursor: pointer;
-  transition: stroke-width var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
-  fill: none;
-}
 oku-chart .okc-parcoord:has(.okc-parcoord-line:hover) .okc-parcoord-line {
   opacity: 0.18;
 }
@@ -7778,12 +7766,11 @@ oku-chart .okc-legend {
    ============================================================ */
 oku-diagram {
   display: block;
-  margin: 24px 0;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
-  padding: 16px;
   position: relative;
+  padding: 20px; margin: 32px 0;
 }
 /* `overflow: hidden` clips any mermaid layout overspill (boxes that
    extend past the SVG's viewBox bounds — happens when Mermaid lays
@@ -8131,9 +8118,9 @@ oku-snippet .okt-snippet-preview {
   background: var(--surface);
   border: 1px solid var(--line-strong);
   border-radius: var(--r-lg);
-  box-shadow: var(--shadow-3);
   overflow: hidden;
   animation: search-in 0.15s ease;
+  border-color: var(--border); box-shadow: 0 1px 2px rgba(16, 30, 54, .08), 0 24px 60px -18px rgba(16, 30, 54, .35);
 }
 @keyframes search-in {
   from { opacity: 0; transform: translateY(-8px); }
@@ -8430,10 +8417,6 @@ oku-snippet .okt-snippet-preview {
  * inside [data-page-id="reference"] so other pages don't pick up
  * the chrome by accident.
  * --------------------------------------------------------------- */
-[data-page-id="reference"] section > h2 + *,
-[data-page-id="reference"] section section {
-  /* No double-card; outer section already gets bookend spacing. */
-}
 [data-page-id="reference"] section section,
 [data-page-id="reference"] section[id] {
   margin-top: 28px;
@@ -9079,81 +9062,45 @@ html[data-oku-changes-hidden][data-oku-unread-hidden] main [data-oku-changed]::b
 }
 
 /* =====================================================================
- * Field and sheet
+ * Canvas, cards and hues
  *
- * The page is a field; every figure is a sheet on it. Prose sits on the
- * field, and a table, a chart, a diagram, a code block or a card sits on
- * a white (dark: lifted) sheet with one hairline edge and a 14px radius.
- * Before this, every element lay on one near-white paper and only a
- * line told a figure from the text around it, so the structure of a
- * page could not be seen before its words were read. The field is a
- * neutral a step darker than the sheet (L* 95.9 against 100; dark 5.5
- * against 10.9), cool rather than warm: a quiet grey-green beside any
- * accent, where the warm paper read as an old printout.
+ * The page is a blue-grey canvas and everything on it is a card: the
+ * cover is the hero card, each `##` section is a white card, and every
+ * figure (chart, diagram, table, code, compare and step card) is a
+ * white sheet with one hairline edge. The structure of a page shows
+ * before a word of it is read. Each section takes a hue from an
+ * eight-colour ramp, carried by the marker before its h2, its entry in
+ * the contents and the current entry's tint. One elevation system: the
+ * hairline, plus a faint two-layer shadow on the section cards.
  *
- * One elevation system: the hairline. No figure has a shadow at rest;
- * overlays keep --shadow-2/3.
+ * A card bleeds outward by its own padding (`--sec-pad`), so the text
+ * inside keeps the column's edges — one column, one right edge — and
+ * nothing here clips its content, so a table header still sticks to
+ * the viewport.
  * ===================================================================== */
-:root {
-  --r-sheet: 14px;
-  --sheet-edge: color-mix(in srgb, var(--text) 9%, transparent);
-  --fs-h1: 54px;
-  --fs-h2: 28px;
-  --fs-h3: 20px;
-}
-@media (max-width: 768px) {
-  :root { --fs-h1: 36px; --fs-h2: 24px; --fs-h3: 19px; }
-}
+@media (max-width: 1100px) { :root { --sec-pad: 22px; } }
+@media (max-width: 768px) { :root {
+  --fs-h2: 23px; --fs-h3: 19px;
+  --fs-h1: 32px;
+} }
+@media (max-width: 700px) { :root { --sec-pad: 16px;} }
+@media (max-width: 600px) { :root { --fs-read: 16.5px; } }
 
-/* Headings carry the page by weight and tight tracking, and break into
-   lines of even length instead of leaving one word on the last line. */
-header.cover h1 {
-  font-weight: 720; letter-spacing: -0.034em; line-height: 1.04;
-  text-wrap: balance;
-}
-header.cover .subtitle { text-wrap: pretty; }
-h2 {
-  font-weight: 700; letter-spacing: -0.024em; line-height: 1.18;
-  margin-top: 64px; text-wrap: balance;
-}
-h3 { font-weight: 660; letter-spacing: -0.015em; text-wrap: balance; }
+/* Prose breaks into lines of even length instead of leaving one word
+   on the last line. */
 :is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, blockquote),
 :is(main, .okt-mdview-rendered) > :is(p, ul, ol, blockquote),
 :is(main, .okt-mdview-body) :is(.callout, .insight, .tldr) :is(p, li) {
   text-wrap: pretty;
 }
 
-/* The top band is one bar: the page's own field under a hairline, with
-   the buttons drawn on it as ghosts. Four bordered tiles and a ringed
-   capsule floated over the page like a browser's toolbar. */
-.okt-top-veil {
-  box-shadow: 0 1px 0 var(--border-soft);
-}
-.okt-top-veil::after { display: none; }
-.ctrl-btn {
-  background: transparent;
-  box-shadow: none;
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
-.ctrl-btn:hover { background: var(--fill-hover); }
-.ctrl-btn[aria-expanded="true"] { background: var(--fill-selected); }
-/* Back-to-top lives over the text, not on the bar, so it keeps a sheet
-   of its own: a ghost there would draw an arrow on top of a sentence. */
-.ctrl-btn.back-to-top {
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--sheet-edge), var(--shadow-1);
-}
-.ctrl-btn.back-to-top:hover { background: var(--ctrl-bg-hover); }
-.okt-rail {
-  /* Opaque: the marks have to read over whatever scrolls under the bar. */
-  background: color-mix(in srgb, var(--text) 5%, var(--bg));
-  box-shadow: none;
-}
-.okt-rail:hover,
-.okt-rail:focus-within {
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--sheet-edge), var(--shadow-2);
+/* The display face for every heading and the cover. */
+:is(main, .okt-mdview-rendered) :is(h1, h2, h3, h4),
+header.cover h1,
+page-nav .page-nav-home,
+.okt-rail-where {
+  font-family: var(--font-display);
+  font-feature-settings: normal;
 }
 
 /* Sheets. */
@@ -9167,51 +9114,23 @@ oku-diagram,
   border: 1px solid var(--sheet-edge);
   border-radius: var(--r-sheet);
 }
-oku-chart { padding: 18px 20px; margin: 32px 0; }
-oku-diagram { padding: 20px; margin: 32px 0; }
-.okt-table-wrap { padding: 12px; }
 .okt-table-wrap:hover,
 .okt-table-wrap:focus-within { border-color: var(--border); }
-/* The rows sit on the sheet, not on the field. */
+/* The rows sit on the sheet, not on the canvas. */
 .okt-table-wrap .okt-table-scroll { background: var(--surface); }
-/* Digits stack, so a column of numbers can be compared by eye. */
-table td { font-variant-numeric: tabular-nums; }
-.okt-pre-host { margin: 24px 0; }
-.okt-pre-host > pre {
-  background: transparent;
-  border-radius: 0 0 var(--r-sheet) var(--r-sheet);
-}
-.compare-card:hover { border-color: var(--accent); }
+/* A code block on a section card needs its own fill to read as a sheet. */
+main > section .okt-pre-host { background: var(--surface-2); }
 
-/* The contents drawer is a sheet beside the field. */
-page-nav { border-right-color: var(--sheet-edge); }
-
-::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
-
-/* =====================================================================
- * Direction B — cards on the field
- *
- * A bolder trial on top of "Field and sheet", asked for by the owner to
- * compare by hand. It deliberately overrides three earlier look rules:
- * the TL;DR is a tinted card again, a callout is a tinted card in its
- * type's colour, and every `##` section is a card on the field. Every
- * functional rule stays: the section card bleeds outward by its own
- * padding, so the text inside keeps the column's left and right edges
- * (one column, one right edge), and nothing clips its content, so a
- * table header still sticks to the viewport.
- * ===================================================================== */
-:root {
-  --sec-pad: 36px;
-  --r-card: 20px;
-  --card-shadow: 0 0 0 1px var(--sheet-edge), 0 1px 2px var(--shadow-soft), 0 10px 28px -16px var(--shadow-strong);
-  --fs-h1: 60px;
-  --fs-h2: 31px;
-}
-@media (max-width: 1100px) { :root { --sec-pad: 22px; } }
-@media (max-width: 768px) { :root { --fs-h1: 38px; --fs-h2: 25px; } }
-@media (max-width: 700px) { :root { --sec-pad: 16px; --r-card: 16px; } }
-
-/* Sections are cards. */
+/* Sections are cards, each in its hue. The contents list takes the same
+   hue for the same row, so a section and its entry are one colour. */
+main > section:nth-of-type(8n + 1), .toc-list > li.toc-h2:nth-child(8n + 1) { --hue: var(--hue-1); }
+main > section:nth-of-type(8n + 2), .toc-list > li.toc-h2:nth-child(8n + 2) { --hue: var(--hue-2); }
+main > section:nth-of-type(8n + 3), .toc-list > li.toc-h2:nth-child(8n + 3) { --hue: var(--hue-3); }
+main > section:nth-of-type(8n + 4), .toc-list > li.toc-h2:nth-child(8n + 4) { --hue: var(--hue-4); }
+main > section:nth-of-type(8n + 5), .toc-list > li.toc-h2:nth-child(8n + 5) { --hue: var(--hue-5); }
+main > section:nth-of-type(8n + 6), .toc-list > li.toc-h2:nth-child(8n + 6) { --hue: var(--hue-6); }
+main > section:nth-of-type(8n + 7), .toc-list > li.toc-h2:nth-child(8n + 7) { --hue: var(--hue-7); }
+main > section:nth-of-type(8n + 8), .toc-list > li.toc-h2:nth-child(8n + 8) { --hue: var(--hue-8); }
 main > section {
   position: relative;
   margin: 28px calc(-1 * var(--sec-pad));
@@ -9223,170 +9142,6 @@ main > section {
 main > section > h2:first-child,
 main > section > :first-child:not(h2) { margin-top: 30px; }
 main > section > :last-child { margin-bottom: 0; }
-/* A code block on a card needs its own fill to read as a sheet. */
-main > section .okt-pre-host { background: var(--code-bg); }
-h2 { font-weight: 760; letter-spacing: -0.03em; }
-header.cover h1 { font-weight: 780; letter-spacing: -0.04em; line-height: 1.02; }
-
-/* The eyebrow is the accent's one place on the cover: a tinted pill. */
-header.cover .eyebrow {
-  display: inline-block;
-  padding: 5px 12px;
-  border-radius: var(--r-full);
-  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-  color: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
-}
-
-/* The TL;DR is the hero card: tinted in the accent, larger type. */
-.tldr {
-  border-left: 0;
-  margin: 0 calc(-1 * var(--sec-pad)) 36px;
-  padding: 28px var(--sec-pad) 26px;
-  border-radius: 24px;
-  background:
-    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
-    color-mix(in srgb, var(--accent) 8%, var(--surface));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
-}
-.tldr .tldr-label {
-  color: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
-  font-weight: 700;
-}
-.tldr .tldr-label::before {
-  content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 8px;
-  border-radius: 2px; background: var(--accent); vertical-align: 1px;
-}
-/* A TL;DR that sits alone in a section is not wrapped in a second card. */
-main > section:has(> .tldr):not(:has(> :not(.tldr, h2.okt-sr-only, .okt-sr-only))) {
-  background: none; box-shadow: none; padding: 0; margin-inline: 0;
-}
-
-/* Callouts are tinted cards in their type's colour, with the icon. */
-.callout { --callout-c: var(--accent); }
-.callout.warn, .callout.warning, .callout.caution { --callout-c: var(--warning); }
-.callout.danger { --callout-c: var(--danger); }
-.callout.success, .callout.tip { --callout-c: var(--success); }
-.callout.neutral { --callout-c: var(--text-soft); }
-.callout {
-  border-left: 0;
-  margin: 24px 0;
-  padding: 16px 20px 16px 54px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--callout-c) 9%, var(--surface));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--callout-c) 30%, transparent);
-}
-.callout::before { left: 20px; top: 18px; background-color: var(--callout-c); }
-.callout .callout-title,
-.callout.note .callout-title,
-.callout.info .callout-title {
-  color: color-mix(in srgb, var(--callout-c) 62%, var(--text));
-  font-weight: 700;
-}
-.insight {
-  border-left: 0;
-  padding: 18px 22px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--accent) 7%, var(--surface));
-}
-
-/* The pinned contents are the app's sidebar: flush, no float. */
-body.drawer-pinned page-nav {
-  box-shadow: none;
-  border-right: 1px solid var(--sheet-edge);
-}
-/* The current page in the sidebar wears the accent, the way an app's
-   navigation marks where you are. */
-page-nav .page-nav-item.active > a {
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  color: color-mix(in srgb, var(--accent-strong) 80%, var(--text));
-}
-.toc-h2.active > .toc-head {
-  border-radius: var(--r-sm);
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-}
-
-/* =====================================================================
- * Direction C — Solo's system, adapted to a document kit
- *
- * The owner tried eski, A and B and found all three dated, none with
- * the warmth of a free-form page he pointed at. C takes that page's
- * visual system whole rather than a little from several: no serif
- * anywhere (Bricolage Grotesque for display, Atkinson Hyperlegible Next
- * for everything read), a cool blue-grey canvas under white cards, a
- * hue per section, pastel status pairs, radii of 8 / 14 / 22 and pills.
- * Values measured off that page at 1440px: body 15.5px/1.55, h1 800
- * -0.02em, h2 700, sidebar rows 46px at radius 12 with the current row
- * on a 13% tint of its hue and a dot, alert 2px border at radius 14,
- * hero radius 22 with a 200px circle in its corner. Body is set larger
- * here because these are documents read for twenty minutes.
- * ===================================================================== */
-:root {
-  --r-xs: 6px;
-  --r-sm: 8px;
-  --r-md: 14px;
-  --r-lg: 22px;
-  --r-sheet: 14px;
-  --r-card: 22px;
-  --fs-read: 17px;
-  --fs-ui: 15px;
-  --fs-h1: 46px;
-  --fs-h2: 27px;
-  --fs-h3: 20px;
-  --card-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(16, 30, 54, .06), 0 6px 18px rgba(16, 30, 54, .06);
-  --sheet-edge: var(--border);
-  /* One hue per section, in order, from a fixed ramp. */
-  --hue-1: #6a2bd9; --hue-2: #0a7fb5; --hue-3: #b5179e; --hue-4: #4338ca;
-  --hue-5: #d6246e; --hue-6: #0e7468; --hue-7: #b86e00; --hue-8: #0b8a5f;
-  --hue: var(--accent);
-}
-@media not print {
-  :root[data-theme="dark"] {
-    --hue-1: #a985ff; --hue-2: #4cc3f0; --hue-3: #f06bd8; --hue-4: #8e8bff;
-    --hue-5: #ff6fa6; --hue-6: #3fd1bf; --hue-7: #ffc252; --hue-8: #3dd69b;
-    --card-shadow: 0 0 0 1px var(--border), 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
-  }
-}
-@media (max-width: 768px) { :root { --fs-h1: 34px; --fs-h2: 23px; --fs-h3: 19px; } }
-@media (max-width: 600px) { :root { --fs-read: 16.5px; } }
-
-body { font-feature-settings: normal; letter-spacing: 0; line-height: 1.55; }
-/* Atkinson sets wider than the faces the 900px column was measured
-   for: 90 characters to the line there, past the 45-80 reading measure
-   (test_presentation_measure). 800px is the reference page's own column
-   and holds about 78. */
-:root { --content-width: 800px; }
-body[data-content-width="comfortable"] { --content-width: 800px; }
-:is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
-:is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
-:is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
-:is(main, .okt-mdview-body) .tldr li { line-height: 1.62; }
-
-/* Display face for every heading and the cover. */
-:is(main, .okt-mdview-rendered) :is(h1, h2, h3, h4),
-header.cover h1,
-page-nav .page-nav-home,
-.okt-rail-where {
-  font-family: var(--font-display);
-  font-feature-settings: normal;
-}
-header.cover h1 { font-weight: 800; letter-spacing: -0.025em; line-height: 1.08; }
-h2 { font-weight: 750; letter-spacing: -0.015em; line-height: 1.15; }
-h3 { font-weight: 700; letter-spacing: -0.01em; }
-header.cover .subtitle { font-size: 19px; line-height: 1.5; color: var(--text-soft); }
-
-/* Each ## section takes a hue from the ramp, in order. The sidebar's
-   contents list takes the same hue for the same row, so a section and
-   its entry are one colour. */
-main > section:nth-of-type(8n + 1), .toc-list > li.toc-h2:nth-child(8n + 1) { --hue: var(--hue-1); }
-main > section:nth-of-type(8n + 2), .toc-list > li.toc-h2:nth-child(8n + 2) { --hue: var(--hue-2); }
-main > section:nth-of-type(8n + 3), .toc-list > li.toc-h2:nth-child(8n + 3) { --hue: var(--hue-3); }
-main > section:nth-of-type(8n + 4), .toc-list > li.toc-h2:nth-child(8n + 4) { --hue: var(--hue-4); }
-main > section:nth-of-type(8n + 5), .toc-list > li.toc-h2:nth-child(8n + 5) { --hue: var(--hue-5); }
-main > section:nth-of-type(8n + 6), .toc-list > li.toc-h2:nth-child(8n + 6) { --hue: var(--hue-6); }
-main > section:nth-of-type(8n + 7), .toc-list > li.toc-h2:nth-child(8n + 7) { --hue: var(--hue-7); }
-main > section:nth-of-type(8n + 8), .toc-list > li.toc-h2:nth-child(8n + 8) { --hue: var(--hue-8); }
-
-main > section { box-shadow: var(--card-shadow); }
 main > section > h2::before {
   content: "";
   display: inline-block;
@@ -9397,44 +9152,45 @@ main > section > h2::before {
   vertical-align: 0.12em;
 }
 
-/* The TL;DR is the hero card: a tint of its section's hue fading to
-   white, a 22px radius, and a soft circle in its corner. */
+/* The cover is the hero card (its base rule carries the tint and the
+   circle); a cover with nothing but a title still keeps its circle. */
+header.cover:has(.eyebrow)::before { display: block; }
+header.cover.cover-bare { padding: 24px var(--sec-pad) 22px; margin-bottom: 24px; }
+header.cover .eyebrow::before {
+  content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--pc); flex: none;
+}
+@media (max-width: 700px) {
+  header.cover { padding: 22px var(--sec-pad) 20px; margin-bottom: 20px; }
+}
+
+/* The TL;DR is a white card under the hero, its label in its section's
+   hue. A TL;DR alone in a section is not wrapped in a second card. */
 .tldr {
   --pc: var(--hue, var(--hue-1));
   position: relative;
   overflow: hidden;
+  border-left: 0;
+  margin: 0 calc(-1 * var(--sec-pad)) 36px;
+  padding: 28px var(--sec-pad) 26px;
   border-radius: var(--r-lg);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 20%, var(--surface)) 0%, var(--surface) 70%);
-  background-color: var(--surface);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 30%, var(--border));
-}
-.tldr::after {
-  content: "";
-  position: absolute; right: -60px; top: -60px;
-  width: 200px; height: 200px; border-radius: 50%;
-  background: color-mix(in srgb, var(--pc) 16%, transparent);
-  pointer-events: none;
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
 }
 .tldr > * { position: relative; z-index: 1; }
-.tldr .tldr-label { color: var(--pc); font-size: 13px; font-weight: 700; }
-.tldr .tldr-label::before { background: var(--pc); width: 10px; height: 10px; border-radius: 3px; }
-
-/* Callouts: a pastel card in the type's pair, a 40px tile in the
-   type's colour holding the icon in white, and a strong title. */
-.callout { --callout-c: var(--accent); --callout-bg: var(--accent-soft); }
-.callout.warn, .callout.warning, .callout.caution,
-.callout.danger { --callout-c: var(--danger); --callout-bg: var(--danger-soft); }
-.callout.success, .callout.tip { --callout-c: var(--success); --callout-bg: var(--success-soft); }
-.callout.important { --callout-c: var(--hue-1); --callout-bg: color-mix(in srgb, var(--hue-1) 12%, var(--surface)); }
-.callout.neutral { --callout-c: var(--text-faint); --callout-bg: var(--surface-2); }
-.callout {
-  padding: 16px 18px 16px 72px;
-  min-height: 72px;
-  border-radius: var(--r-md);
-  background: var(--callout-bg);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--callout-c) 35%, transparent);
+.tldr .tldr-label::before {
+  content: ""; display: inline-block; margin-right: 8px;
+  vertical-align: 1px;
+  background: var(--pc); width: 10px; height: 10px; border-radius: 3px;
 }
+main > section:has(> .tldr):not(:has(> :not(.tldr, h2.okt-sr-only, .okt-sr-only))) {
+  background: none; box-shadow: none; padding: 0; margin-inline: 0;
+}
+
+/* Callouts: a pastel card in the type's pair, a 40px tile in the type's
+   colour holding the icon in white, and a strong title. A warning has a
+   2px border, as the reference page's alert does. */
 .callout.warn, .callout.warning, .callout.caution, .callout.danger {
+  --callout-c: var(--danger); --callout-bg: var(--danger-soft);
   box-shadow: inset 0 0 0 2px var(--callout-c);
 }
 .callout::after {
@@ -9452,65 +9208,34 @@ main > section > h2::before {
   background-color: #fff;
 }
 :root[data-theme="dark"] .callout.callout.callout::before { background-color: var(--bg); }
+.callout .callout-title,
+.callout.note .callout-title,
+.callout.info .callout-title {
+  color: color-mix(in srgb, var(--callout-c) 62%, var(--text));
+  font-weight: 700;
+}
 .callout.callout.callout .callout-title {
   font-family: var(--font-display);
   font-size: 18px; font-weight: 700; letter-spacing: -0.01em;
   color: color-mix(in srgb, var(--callout-c) 82%, var(--text));
 }
-.insight {
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 25%, transparent);
-}
 
-/* The sidebar: white, the tree's name as a brand, rows of 40-46px at
-   radius 12, the current row on a tint of its hue with a dot. */
-page-nav { background: var(--surface); border-right: 1px solid var(--border); }
-page-nav .page-nav-home { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); }
-page-nav .page-nav-item.active > a {
-  border-left-color: transparent;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--accent) 13%, transparent);
-  color: var(--text);
+/* The contents: the pinned panel is the app's sidebar, flush with no
+   float; its title is set as a brand; each row is 44px with its number
+   on a tile tinted in its section's hue; the current row sits on a tint
+   of that hue with a dot. */
+body.drawer-pinned page-nav {
+  box-shadow: none;
+  border-right: 1px solid var(--sheet-edge);
 }
-.toc-head { min-height: 38px; align-items: center; padding: 4px 10px; border-radius: 12px; }
-.toc-head:hover { background: var(--surface-2); }
-.toc-h2 > .toc-head > .num { color: var(--hue); font-weight: 700; }
-.toc-h2.active > .toc-head {
-  background: color-mix(in srgb, var(--hue) 13%, transparent);
-}
-.toc-h2.active > .toc-head > a { color: var(--text); font-weight: 700; }
-.toc-h2.active > .toc-head::after {
-  content: ""; flex: none; margin-left: auto;
-  width: 8px; height: 8px; border-radius: 50%; background: var(--hue);
-}
-
-/* Buttons are white tiles with a line, as on the reference page. */
-.ctrl-btn {
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--border);
-  border-radius: 12px;
-}
-.ctrl-btn:hover { background: var(--surface-2); }
-.okt-rail { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
-
-/* Code blocks and figures are white cards on a 14px radius. */
-main > section .okt-pre-host { background: var(--surface-2); }
-code:not(pre code) { background: var(--surface-2); box-shadow: inset 0 0 0 1px var(--border-soft); }
-
-/* C, second pass after setting it beside the reference page. The
-   sidebar had less presence than the reference's (13px numbers, light
-   text, a grey page title where it shows a bold brand), the top band
-   read as tool chrome, and the cover floated large on bare canvas. */
 page-toc .page-toc-title {
   font-family: var(--font-display);
   font-size: 17px; font-weight: 800; letter-spacing: -0.01em;
   color: var(--text);
 }
+.toc-head:hover { background: var(--surface-2); }
 .toc-list > li.toc-h2 > .toc-head { min-height: 44px; gap: 10px; }
 .toc-list > li.toc-h2 > .toc-head > a { font-size: 15px; font-weight: 600; color: var(--text-soft); }
-.toc-h2.active > .toc-head > a { color: var(--text); }
-/* The number is the entry's icon: a tile tinted in its section's hue. */
 .toc-h2 > .toc-head > .num {
   flex: none;
   display: inline-grid; place-items: center;
@@ -9521,71 +9246,27 @@ page-toc .page-toc-title {
   font: 700 12.5px/1 var(--font-ui);
   font-variant-numeric: tabular-nums;
 }
-.toc-sub a { font-size: 13.5px; }
-/* The top band recedes: the capsule sits on the canvas's own quiet
-   step, without a ring, so the page and the sidebar carry the colour. */
-.okt-rail { background: var(--surface-2); box-shadow: none; }
-:root[data-theme="dark"] .okt-rail { background: var(--surface); }
-.okt-top-veil { box-shadow: none; }
-:root { --fs-h1: 40px; }
-@media (max-width: 768px) { :root { --fs-h1: 32px; } }
+.toc-h2.active > .toc-head {
+  border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--hue) 13%, transparent);
+}
+.toc-h2.active > .toc-head > a {
+  font-weight: 700;
+  color: var(--text);
+}
+.toc-h2.active > .toc-head::after {
+  content: ""; flex: none; margin-left: auto;
+  width: 8px; height: 8px; border-radius: 50%; background: var(--hue);
+}
 
-/* C, polish. The cover is the hero card: eyebrow, title, subtitle and
-   meta on a tint of the first hue fading to white, with the soft circle
-   in its corner, the way the reference page opens. It bleeds outward by
-   the card padding like every section card, so its text keeps the
-   column's edges. The TL;DR beneath it is a white card of its own. */
-header.cover {
-  --pc: var(--hue-1);
-  overflow: hidden;
-  margin: 0 calc(-1 * var(--sec-pad)) 24px;
-  padding: 28px var(--sec-pad) 26px;
-  border-radius: var(--r-lg);
-  background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 20%, var(--surface)) 0%, var(--surface) 72%);
-  background-color: var(--surface);
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 30%, var(--border));
-}
-header.cover::before {
-  content: "";
-  position: absolute; right: -60px; top: -60px; z-index: 0;
-  width: 220px; height: 220px; margin: 0;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--pc) 16%, transparent);
-}
-header.cover:has(.eyebrow)::before { display: block; }
-header.cover.cover-bare { padding: 24px var(--sec-pad) 22px; margin-bottom: 24px; }
-header.cover .eyebrow {
-  display: flex; align-items: center; gap: 8px;
-  padding: 0; background: none; border-radius: 0;
-  font-size: 13px; font-weight: 700; color: var(--pc);
-}
-header.cover .eyebrow::before {
-  content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--pc); flex: none;
-}
-header.cover h1 { margin-bottom: 12px; }
-header.cover .meta { margin-top: 18px; color: var(--text-faint); }
-@media (max-width: 700px) {
-  header.cover { padding: 22px var(--sec-pad) 20px; margin-bottom: 20px; }
-  header.cover::before { width: 160px; height: 160px; right: -50px; top: -50px; }
-}
-.tldr {
-  background: var(--surface);
-  box-shadow: var(--card-shadow);
-}
-.tldr::after { display: none; }
-
-/* The top band at rest is the progress line and nothing else: the
-   capsule's fill is the canvas itself (still opaque, so a mark always
-   reads over scrolled text) and it has no ring. Pointing at it or
-   focusing it brings the white capsule back. The corner buttons sit on
-   the band as ghosts until reached for. */
-.okt-rail { background: var(--bg); box-shadow: none; }
+/* The top band: at rest the rail capsule's fill is the canvas (its base
+   rule; still opaque, so a mark reads over scrolled text) and the
+   corner buttons are ghosts, so the band shows a name, a line, marks
+   and a percentage. Pointing at a control brings its white tile back.
+   Back-to-top lives over the text, not on the band, so it keeps a sheet
+   of its own: a ghost there would draw an arrow on top of a sentence. */
 :root[data-theme="dark"] .okt-rail { background: var(--bg); }
-.okt-rail:hover,
-.okt-rail:focus-within {
-  background: var(--surface);
-  box-shadow: 0 0 0 1px var(--border), 0 8px 24px -12px var(--shadow-strong);
-}
+.ctrl-btn:hover { background: var(--surface-2); }
 .ctrl-btn.drawer-toggle,
 .ctrl-btn.search-toggle,
 .ctrl-btn.menu-toggle,
@@ -9597,17 +9278,14 @@ header.cover .meta { margin-top: 18px; color: var(--text-faint); }
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--border));
 }
-
-/* C, craft. Every surface a reader reaches speaks the same family. */
-/* A step's number is a tinted tile, the way the reference page draws an
-   icon, not a filled accent disc. */
-.step-card .step-num {
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-  color: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
+.ctrl-btn.back-to-top {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--sheet-edge), var(--shadow-1);
 }
-/* Overlays share the card radius and the reference page's shadow. */
-.search-modal .search-panel { border-color: var(--border); box-shadow: 0 1px 2px rgba(16, 30, 54, .08), 0 24px 60px -18px rgba(16, 30, 54, .35); }
+.ctrl-btn.back-to-top:hover { background: var(--ctrl-bg-hover); }
+/* A press darkens; it never shrinks. Light, never position. */
+.ctrl-btn:active { transform: translate(var(--vv-left, 0), var(--vv-top, 0)); background: var(--surface-2); }
+
 /* One focus ring everywhere, in the accent. A component that draws its
    own (the rail's marks) keeps it: :where() adds no specificity. */
 :where(a, button, summary, input, select, textarea, [tabindex]):focus-visible {
@@ -9615,19 +9293,11 @@ header.cover .meta { margin-top: 18px; color: var(--text-faint); }
   outline-offset: 2px;
 }
 /* Colour and opacity ease in 120-180ms; the reduced-motion block takes
-   every duration to zero. Never position: a press darkens, it does not
-   shrink. */
+   every duration to zero. */
 :where(a, button, .toc-head, page-nav .page-nav-item > a) {
   transition: color var(--dur-1) var(--ease), background-color var(--dur-1) var(--ease),
     border-color var(--dur-1) var(--ease), box-shadow var(--dur-2) var(--ease), opacity var(--dur-2) var(--ease);
 }
-.ctrl-btn:active { transform: translate(var(--vv-left, 0), var(--vv-top, 0)); background: var(--surface-2); }
-/* Links: the accent with a soft underline that firms up on hover. */
-:where(main, .okt-mdview-body) a:where(:any-link):is(:not([class]), .okt-xref) {
-  text-decoration-thickness: 1.5px;
-  text-decoration-color: color-mix(in srgb, currentColor 35%, transparent);
-  text-underline-offset: 0.2em;
-}
+::selection { background: color-mix(in srgb, var(--accent) 24%, transparent); }
 /* Scrollbars in the page's own colours, both themes. */
-html { scrollbar-color: color-mix(in srgb, var(--text) 28%, transparent) transparent; }
 page-nav, .okt-mdview, .okt-table-scroll, pre { scrollbar-color: color-mix(in srgb, var(--text) 24%, transparent) transparent; }
