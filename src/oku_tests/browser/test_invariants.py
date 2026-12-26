@@ -437,42 +437,31 @@ def test_nav_cards_are_unordered_two_column_grid(page, site_url):
     assert info["columns"] == 2, f"nav cards must tile two-up at desktop, got {info['columns']}"
 
 
-def test_the_cover_opens_with_one_accent_mark_and_no_panel(page, site_url):
-    """The cover is the page's opening, not a banner.
-
-    It used to be a tinted panel — a diagonal wash over two corner
-    glows, and this test asserted all three layers were present. They
-    were the defect: the layers overlap, so the tint doubles where they
-    cross and the field reads blotchy and directionless, and a
-    full-bleed accent on every page spends the accent on decoration
-    (amber read as a promotion, rose as a greeting card). The invariant
-    that replaces it is the one the design now rests on: no panel, and
-    exactly one accent mark."""
+def test_the_cover_is_the_hero_card(page, site_url):
+    """Direction C: the cover is the page's hero card, the way the
+    reference page the owner chose opens — eyebrow, title, subtitle and
+    meta on a tint of the first section hue fading to white, rounded,
+    with one ring. (The earlier look held the opposite: no panel and one
+    52x3 accent rule.) The tint is one gradient, so it cannot double
+    where layers cross, which was the defect of the old tinted panel."""
     page.set_viewport_size(DESKTOP)
     _goto(page, f"{site_url}/docs/index.html")
     got = page.evaluate(
         """() => {
         const c = document.querySelector('header.cover');
         const cs = getComputedStyle(c);
-        const rule = getComputedStyle(c, '::before');
         return { bg: cs.backgroundImage, colour: cs.backgroundColor,
-                 border: cs.borderBottomWidth + ' ' + cs.borderTopWidth,
-                 shadow: cs.boxShadow,
-                 ruleW: parseFloat(rule.width), ruleH: parseFloat(rule.height),
-                 ruleBg: rule.backgroundColor,
-                 accent: cs.getPropertyValue('--accent').trim(),
-                 h1: parseFloat(getComputedStyle(c.querySelector('h1')).fontSize),
-                 height: Math.round(c.getBoundingClientRect().height) };
+                 radius: parseFloat(cs.borderTopLeftRadius), shadow: cs.boxShadow,
+                 layers: (cs.backgroundImage.match(/gradient\(/g) || []).length,
+                 h1: parseFloat(getComputedStyle(c.querySelector('h1')).fontSize) };
     }"""
     )
-    assert got["bg"] == "none", f"the cover still paints a panel: {got['bg']}"
-    assert got["shadow"] == "none", f"the cover still sits on an elevation tier: {got['shadow']}"
-    assert got["border"] == "0px 0px", f"the cover still has a frame: {got['border']}"
-    # One mark, and it is the accent: 52x3 above the title.
-    assert (got["ruleW"], got["ruleH"]) == (52.0, 3.0), f"accent rule is {got['ruleW']}x{got['ruleH']}"
-    assert got["ruleBg"] not in ("rgba(0, 0, 0, 0)", "transparent"), "the accent mark has no colour"
+    assert got["layers"] == 1, f"the hero tint is {got['layers']} layers: {got['bg']}"
+    assert got["colour"] not in ("rgba(0, 0, 0, 0)", "transparent"), got
+    assert got["radius"] >= 16, got
+    assert got["shadow"] != "none", got
     # The title carries the block, so it stays large.
-    assert got["h1"] >= 40, f"cover title is {got['h1']}px"
+    assert got["h1"] >= 36, f"cover title is {got['h1']}px"
 
 
 def test_table_status_cells_render_semantic_pills(page, site_url):

@@ -132,7 +132,8 @@ def test_the_tldr_panel_ends_where_the_section_does(rendered):
     section, so the rule above does not cover it. In direction B the
     TL;DR is a card that bleeds outward by its own padding, exactly as a
     section card does, so the edge the reader reads is its CONTENT edge:
-    measured as the box's right minus its right padding and border."""
+    measured as the box's right minus its right padding and border. In
+    direction C the cover is the hero card too, measured the same way."""
     got = rendered.evaluate(
         """() => {
         const r = s => { const e = document.querySelector(s);
@@ -140,7 +141,10 @@ def test_the_tldr_panel_ends_where_the_section_does(rendered):
         const t = document.querySelector('.tldr'), cs = t && getComputedStyle(t);
         const tldr = t ? Math.round(t.getBoundingClientRect().right
                          - parseFloat(cs.paddingRight) - parseFloat(cs.borderRightWidth)) : null;
-        return { tldr, cover: r('header.cover'), para: r('main > section > p') };
+        const c = document.querySelector('header.cover'), cc = c && getComputedStyle(c);
+        const cover = c ? Math.round(c.getBoundingClientRect().right
+                          - parseFloat(cc.paddingRight) - parseFloat(cc.borderRightWidth)) : null;
+        return { tldr, cover, para: r('main > section > p') };
     }"""
     )
     assert got["tldr"] and got["cover"] and got["para"], got

@@ -8407,7 +8407,9 @@ def build_standalone(
     _write_prism_carried()
     src_vendor = vendor_dir()
     if src_vendor.is_dir():
-        shutil.copytree(src_vendor, out_dir / "_oku" / "vendor", dirs_exist_ok=True, ignore=_stale_vendor_fonts)
+        shutil.copytree(
+            src_vendor, out_dir / "_oku" / "vendor", dirs_exist_ok=True, ignore=_stale_vendor_fonts
+        )
 
     def _safe_js(s: str) -> str:
         # Prevent </script> in code (e.g. inside regexes or strings) from

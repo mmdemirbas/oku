@@ -9531,3 +9531,71 @@ page-toc .page-toc-title {
 .okt-top-veil { box-shadow: none; }
 :root { --fs-h1: 40px; }
 @media (max-width: 768px) { :root { --fs-h1: 32px; } }
+
+/* C, polish. The cover is the hero card: eyebrow, title, subtitle and
+   meta on a tint of the first hue fading to white, with the soft circle
+   in its corner, the way the reference page opens. It bleeds outward by
+   the card padding like every section card, so its text keeps the
+   column's edges. The TL;DR beneath it is a white card of its own. */
+header.cover {
+  --pc: var(--hue-1);
+  overflow: hidden;
+  margin: 0 calc(-1 * var(--sec-pad)) 24px;
+  padding: 28px var(--sec-pad) 26px;
+  border-radius: var(--r-lg);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 20%, var(--surface)) 0%, var(--surface) 72%);
+  background-color: var(--surface);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 30%, var(--border));
+}
+header.cover::before {
+  content: "";
+  position: absolute; right: -60px; top: -60px; z-index: 0;
+  width: 220px; height: 220px; margin: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pc) 16%, transparent);
+}
+header.cover:has(.eyebrow)::before { display: block; }
+header.cover.cover-bare { padding: 24px var(--sec-pad) 22px; margin-bottom: 24px; }
+header.cover .eyebrow {
+  display: flex; align-items: center; gap: 8px;
+  padding: 0; background: none; border-radius: 0;
+  font-size: 13px; font-weight: 700; color: var(--pc);
+}
+header.cover .eyebrow::before {
+  content: ""; width: 10px; height: 10px; border-radius: 3px; background: var(--pc); flex: none;
+}
+header.cover h1 { margin-bottom: 12px; }
+header.cover .meta { margin-top: 18px; color: var(--text-faint); }
+@media (max-width: 700px) {
+  header.cover { padding: 22px var(--sec-pad) 20px; margin-bottom: 20px; }
+  header.cover::before { width: 160px; height: 160px; right: -50px; top: -50px; }
+}
+.tldr {
+  background: var(--surface);
+  box-shadow: var(--card-shadow);
+}
+.tldr::after { display: none; }
+
+/* The top band at rest is the progress line and nothing else: the
+   capsule's fill is the canvas itself (still opaque, so a mark always
+   reads over scrolled text) and it has no ring. Pointing at it or
+   focusing it brings the white capsule back. The corner buttons sit on
+   the band as ghosts until reached for. */
+.okt-rail { background: var(--bg); box-shadow: none; }
+:root[data-theme="dark"] .okt-rail { background: var(--bg); }
+.okt-rail:hover,
+.okt-rail:focus-within {
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--border), 0 8px 24px -12px var(--shadow-strong);
+}
+.ctrl-btn.drawer-toggle,
+.ctrl-btn.search-toggle,
+.ctrl-btn.menu-toggle,
+.ctrl-btn.warning-indicator { background: transparent; box-shadow: none; }
+.ctrl-btn.drawer-toggle:hover,
+.ctrl-btn.search-toggle:hover,
+.ctrl-btn.menu-toggle:hover { background: var(--surface); box-shadow: 0 0 0 1px var(--border); }
+.ctrl-btn[aria-expanded="true"] {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 30%, var(--border));
+}
