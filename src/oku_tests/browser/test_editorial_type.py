@@ -154,11 +154,11 @@ def test_headings_are_the_tools_voice_and_prose_the_documents(desk) -> None:
     }
     assert all(got.values()), got
     for k in ("h1", "h2", "h3"):
-        assert got[k]["family"] == "Inter" and got[k]["weight"] >= 600, got
-    assert got["p"]["family"] == "Literata", got
+        assert got[k]["family"] == "Bricolage Grotesque" and got[k]["weight"] >= 600, got
+    assert got["p"]["family"] == "Atkinson Hyperlegible Next", got
     assert got["h1"]["size"] > got["h2"]["size"] > got["h3"]["size"] > got["p"]["size"], got
     for k in ("subtitle", "tldr"):
-        assert got[k]["family"] == "Inter" and got[k]["style"] == "normal", got
+        assert got[k]["family"] == "Atkinson Hyperlegible Next" and got[k]["style"] == "normal", got
 
 
 def _link(page):

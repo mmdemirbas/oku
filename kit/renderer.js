@@ -3815,11 +3815,11 @@
          test_colour_contrast.py. */
       const palettes = {
         teal:   { light: '#0f766e', soft: '#ccfbf1', strong: '#115e59', dark: '#2dd4bf', darkSoft: '#042f2e', darkStrong: '#5eead4' },
-        amber:  { light: '#b45309', soft: '#fef3c7', strong: '#b45309', dark: '#fbbf24', darkSoft: '#422006', darkStrong: '#fcd34d' },
+        amber:  { light: '#ae5008', soft: '#fef3c7', strong: '#ae5008', dark: '#fbbf24', darkSoft: '#422006', darkStrong: '#fcd34d' },
         indigo: { light: '#4338ca', soft: '#e0e7ff', strong: '#3730a3', dark: '#a5b4fc', darkSoft: '#1e1b4b', darkStrong: '#c7d2fe' },
         rose:   { light: '#be123c', soft: '#ffe4e6', strong: '#9f1239', dark: '#fb7185', darkSoft: '#4c0519', darkStrong: '#fda4af' },
         violet: { light: '#6d28d9', soft: '#ede9fe', strong: '#5b21b6', dark: '#a78bfa', darkSoft: '#2e1065', darkStrong: '#c4b5fd' },
-        green:  { light: '#15803d', soft: '#dcfce7', strong: '#166534', dark: '#4ade80', darkSoft: '#052e16', darkStrong: '#86efac' },
+        green:  { light: '#147c3b', soft: '#dcfce7', strong: '#166534', dark: '#4ade80', darkSoft: '#052e16', darkStrong: '#86efac' },
         slate:  { light: '#334155', soft: '#f1f5f9', strong: '#1e293b', dark: '#94a3b8', darkSoft: '#020617', darkStrong: '#cbd5e1' }
       };
       const p = palettes[accent];

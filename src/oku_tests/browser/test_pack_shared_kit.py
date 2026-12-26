@@ -214,7 +214,7 @@ def test_the_page_renders_fully(walk) -> None:
     assert walk["nodes"] >= 2, walk
     assert walk["tokens"] > 0, walk
     assert walk["image"] == 1, walk
-    assert {"Literata", "JetBrains Mono"} <= set(walk["fonts"]), walk["fonts"]
+    assert {"Atkinson Hyperlegible Next", "JetBrains Mono"} <= set(walk["fonts"]), walk["fonts"]
 
 
 def test_nothing_fails_and_nothing_is_refused(walk) -> None:

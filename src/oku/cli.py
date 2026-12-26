@@ -10611,24 +10611,25 @@ def prism_carried_js(components: Iterable[str]) -> str:
 # inside. Fontsource publishes the same files Google Fonts serves, under
 # the same OFL-1.1 licence, at a URL that does not change per request.
 #
-# Literata is the reading face: running prose and headings. Its `opsz`
-# files carry the optical-size axis as well as weight, so a 50px title
-# is drawn from the display cut and an 18px paragraph from the text cut
-# — about twice the bytes of the weight-only files, once per tree.
+# Bricolage Grotesque is the display face (headings, the cover); its
+# `opsz` files carry the optical-size axis as well as weight, so a 48px
+# title is drawn from the display cut. Atkinson Hyperlegible Next is the
+# reading and interface face, upright and italic. Both replaced Literata
+# and Inter: a serif body read as a printed page from another decade.
 #
 # latin-ext is not optional here: Turkish `ş` and `ğ` live in it, and
 # this kit ships Turkish pages. Without it those two letters fall back to
 # the system font mid-word.
 _FONTSOURCE = "https://cdn.jsdelivr.net/npm/@fontsource-variable/"
 _VENDOR_FONTS = (
-    ("inter-latin-wght-normal.woff2", "inter"),
-    ("inter-latin-ext-wght-normal.woff2", "inter"),
+    ("atkinson-hyperlegible-next-latin-wght-normal.woff2", "atkinson-hyperlegible-next"),
+    ("atkinson-hyperlegible-next-latin-ext-wght-normal.woff2", "atkinson-hyperlegible-next"),
+    ("atkinson-hyperlegible-next-latin-wght-italic.woff2", "atkinson-hyperlegible-next"),
+    ("atkinson-hyperlegible-next-latin-ext-wght-italic.woff2", "atkinson-hyperlegible-next"),
+    ("bricolage-grotesque-latin-opsz-normal.woff2", "bricolage-grotesque"),
+    ("bricolage-grotesque-latin-ext-opsz-normal.woff2", "bricolage-grotesque"),
     ("jetbrains-mono-latin-wght-normal.woff2", "jetbrains-mono"),
     ("jetbrains-mono-latin-ext-wght-normal.woff2", "jetbrains-mono"),
-    ("literata-latin-opsz-normal.woff2", "literata"),
-    ("literata-latin-ext-opsz-normal.woff2", "literata"),
-    ("literata-latin-opsz-italic.woff2", "literata"),
-    ("literata-latin-ext-opsz-italic.woff2", "literata"),
 )
 
 

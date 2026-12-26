@@ -87,12 +87,13 @@ def built(tmp_path_factory):
 FONT_STATE = """async () => {
   await document.fonts.ready;
   return {
-    inter: document.fonts.check('16px Inter'),
+    ui: document.fonts.check('16px "Atkinson Hyperlegible Next"'),
     mono: document.fonts.check('16px "JetBrains Mono"'),
-    reading: document.fonts.check('18px Literata'),
-    // Prose is set in the reading face and a table in the interface
-    // face, and the page carries Turkish in both.
-    turkish: document.fonts.check('18px Literata', 'şğİıÇ') && document.fonts.check('16px Inter', 'şğİıÇ'),
+    display: document.fonts.check('32px "Bricolage Grotesque"'),
+    // Prose and tables are set in the reading face and headings in the
+    // display face, and the page carries Turkish in both.
+    turkish: document.fonts.check('32px "Bricolage Grotesque"', 'şğİıÇ')
+      && document.fonts.check('16px "Atkinson Hyperlegible Next"', 'şğİıÇ'),
     loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family),
     body: getComputedStyle(document.body).fontFamily,
   };
@@ -150,18 +151,18 @@ def site_state(browser, built):
 
 def test_a_standalone_page_renders_in_its_faces_with_no_network(standalone_state) -> None:
     state, _, _ = standalone_state
-    assert state["inter"], f"Inter did not load: {state}"
+    assert state["ui"], f"Atkinson Hyperlegible Next did not load: {state}"
     assert state["mono"], f"JetBrains Mono did not load: {state}"
-    assert state["reading"], f"Literata did not load: {state}"
+    assert state["display"], f"Bricolage Grotesque did not load: {state}"
 
 
 def test_a_site_page_renders_in_its_faces_with_no_network(site_state) -> None:
     """The tree that gets deployed was built from its own recipe, and
     that is exactly where the last vendoring defect lived."""
     state, _, _ = site_state
-    assert state["inter"], f"Inter did not load: {state}"
+    assert state["ui"], f"Atkinson Hyperlegible Next did not load: {state}"
     assert state["mono"], f"JetBrains Mono did not load: {state}"
-    assert state["reading"], f"Literata did not load: {state}"
+    assert state["display"], f"Bricolage Grotesque did not load: {state}"
 
 
 @pytest.mark.parametrize("fixture", ["standalone_state", "site_state"])

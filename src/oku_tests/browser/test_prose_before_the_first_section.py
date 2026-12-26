@@ -109,7 +109,7 @@ def test_the_measurement_found_its_elements(faces) -> None:
     assert all(faces.values()), faces
     # The section paragraph IS in the reading face; otherwise the
     # comparisons below would pass by agreeing on the wrong face.
-    assert faces["body"]["family"] == "Literata", faces
+    assert faces["body"]["family"] == "Atkinson Hyperlegible Next", faces
 
 
 def test_a_pages_opening_prose_is_set_like_its_section_prose(faces) -> None:
@@ -119,7 +119,7 @@ def test_a_pages_opening_prose_is_set_like_its_section_prose(faces) -> None:
 
 
 def test_a_viewed_files_opening_prose_and_title_are_in_the_reading_face(faces) -> None:
-    assert faces["vIntro"]["family"] == faces["vBody"]["family"] == "Literata", faces
+    assert faces["vIntro"]["family"] == faces["vBody"]["family"] == "Atkinson Hyperlegible Next", faces
     assert faces["vIntro"]["size"] == faces["vBody"]["size"], faces
-    assert faces["vIntroLi"]["family"] == "Literata", faces
+    assert faces["vIntroLi"]["family"] == "Atkinson Hyperlegible Next", faces
     assert faces["vTitle"]["family"] == faces["vH2"]["family"], faces

@@ -18320,7 +18320,7 @@ var __mermaidLoader = (function () {
       class: { layout: 'dagre' },
       er: { layout: 'dagre' },
       requirement: { layout: 'dagre' },
-      fontFamily: 'Inter, -apple-system, sans-serif',
+      fontFamily: "'Atkinson Hyperlegible Next', system-ui, -apple-system, sans-serif",
       // Cap default font size so state / mindmap diagrams that have
       // few labels don't blow them up to 24-30px — Mermaid's default
       // scales the font with the diagram, which reads as cramped in
