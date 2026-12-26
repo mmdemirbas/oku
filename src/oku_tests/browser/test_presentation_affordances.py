@@ -21,6 +21,7 @@ own file, test_presentation_measure.py.
 from __future__ import annotations
 
 from . import _wait
+from ._drawer import reader_chose_unpinned
 from ._wait import box_stable, measured, page_quiet
 
 import http.server
@@ -134,6 +135,7 @@ def afford_url(tmp_path_factory):
 @pytest.fixture(scope="module")
 def rendered(afford_url, browser):
     page = browser.new_page(viewport={"width": 1440, "height": 900})
+    reader_chose_unpinned(page)
     page.goto(f"{afford_url}/page.html")
     page_quiet(page)
     yield page
