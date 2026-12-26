@@ -7395,7 +7395,7 @@ def copy_site_kit(out_dir: Path) -> Path:
     _write_prism_carried()
     src_vendor = vendor_dir()
     if src_vendor.is_dir():
-        shutil.copytree(src_vendor, kit_out / "vendor", dirs_exist_ok=True)
+        shutil.copytree(src_vendor, kit_out / "vendor", dirs_exist_ok=True, ignore=_stale_vendor_fonts)
     return kit_out
 
 
@@ -8407,7 +8407,7 @@ def build_standalone(
     _write_prism_carried()
     src_vendor = vendor_dir()
     if src_vendor.is_dir():
-        shutil.copytree(src_vendor, out_dir / "_oku" / "vendor", dirs_exist_ok=True)
+        shutil.copytree(src_vendor, out_dir / "_oku" / "vendor", dirs_exist_ok=True, ignore=_stale_vendor_fonts)
 
     def _safe_js(s: str) -> str:
         # Prevent </script> in code (e.g. inside regexes or strings) from
@@ -10631,6 +10631,20 @@ _VENDOR_FONTS = (
     ("jetbrains-mono-latin-wght-normal.woff2", "jetbrains-mono"),
     ("jetbrains-mono-latin-ext-wght-normal.woff2", "jetbrains-mono"),
 )
+
+
+def _stale_vendor_fonts(directory: str, names: list[str]) -> set[str]:
+    """`shutil.copytree` ignore filter: font files the kit no longer names.
+
+    The vendor directory is a cache that outlives a change of typeface,
+    so a machine that vendored the previous faces still holds them, and a
+    whole-directory copy shipped them beside every built tree — bytes no
+    stylesheet asks for, published with the page.
+    """
+    if Path(directory).name != "fonts":
+        return set()
+    wanted = {name for name, _pkg in _VENDOR_FONTS}
+    return {n for n in names if n.endswith(".woff2") and n not in wanted}
 
 
 def vendor_fonts_present() -> bool:

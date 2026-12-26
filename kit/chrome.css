@@ -9352,6 +9352,12 @@ page-nav .page-nav-item.active > a {
 @media (max-width: 600px) { :root { --fs-read: 16.5px; } }
 
 body { font-feature-settings: normal; letter-spacing: 0; line-height: 1.55; }
+/* Atkinson sets wider than the faces the 900px column was measured
+   for: 90 characters to the line there, past the 45-80 reading measure
+   (test_presentation_measure). 800px is the reference page's own column
+   and holds about 78. */
+:root { --content-width: 800px; }
+body[data-content-width="comfortable"] { --content-width: 800px; }
 :is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
 :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
 :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
@@ -9401,6 +9407,7 @@ main > section > h2::before {
   overflow: hidden;
   border-radius: var(--r-lg);
   background: linear-gradient(135deg, color-mix(in srgb, var(--pc) 20%, var(--surface)) 0%, var(--surface) 70%);
+  background-color: var(--surface);
   box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 30%, var(--border));
 }
 .tldr::after {

@@ -38,7 +38,10 @@ COMMAND = (
     "uv tool install --force --no-cache 'oku[search,verify]' && oku --version && "
     "oku build --strict && oku verify --site dist/site --standalone dist/standalone && echo built"
 )
-LONG = "print(" + ", ".join(f"'column {i}'" for i in range(40)) + ")"
+# No spaces: a wrapped line breaks at the box edge (`overflow-wrap:
+# anywhere`), so the first row always runs under the controls' column and
+# the premise below cannot fail by where a word break happens to fall.
+LONG = "print(" + ",".join(f"'column_{i}'" for i in range(40)) + ")"
 
 PAGE_MD = f"""---
 title: Code controls
