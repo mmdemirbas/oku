@@ -244,7 +244,7 @@ def test_every_request_is_the_package_or_the_kit(walk, served: str) -> None:
         ("core", "chrome.css"),
         ("core", "chrome.js"),
         ("core", "renderer.js"),
-        ("fonts", "fonts/literata-"),
+        ("fonts", "fonts/atkinson-hyperlegible-next-"),
         ("mermaid", "mermaid.min.js"),
         ("prism", "prism/prism.min.js"),
         ("prism", "prism/carried.js"),

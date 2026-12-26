@@ -316,6 +316,27 @@ gestures they check are unchanged. Held by
 and `test_presentation_defaults.py::test_the_summary_is_a_tinted_card`.
 The rule layer is the "Direction B" block at the foot of chrome.css.
 
+**Direction C, a trial on this branch: one reference page's system,
+whole.** The owner found eski, A and B all dated and none with the
+warmth of a free-form page he pointed at, so C takes that page's visual
+system rather than a little from several. No serif: Bricolage Grotesque
+(`--font-display`) for headings and the cover, Atkinson Hyperlegible
+Next (`--font-read` and `--font-ui`) for everything read, JetBrains Mono
+for code; all three vendored as before, and the build copies only the
+faces `_VENDOR_FONTS` names (`_stale_vendor_fonts`), because the vendor
+cache outlives a change of face. Where this file says Literata or Inter
+below, read those two. A blue-grey canvas (#edf1f6, dark #0c1220) under
+white cards, pastel status pairs, radii 8 / 14 / 22, and a hue per `##`
+section from an eight-colour ramp, carried by the h2 marker, the
+sidebar row's number and the current row's tint and dot. The TL;DR is a
+hero card in its section's hue with a circle in its corner; a warning
+callout is pink with a 2px red border and the icon white on a 40px tile.
+The comfortable column is 800px, because Atkinson sets wider and the
+reading measure (45-80 characters, `test_presentation_measure`) fell to
+a 90-character median at 900. The amber and green tree accents are a
+step darker so they still clear 4.5:1 on the darker canvas. The rule
+layer is the "Direction C" block at the foot of chrome.css.
+
 **The page reads in two voices, at a reading measure.** Running prose
 is set in Literata (`--font-read`), at 18px with 1.7 leading, 17px on a
 phone; everything else — headings, the cover's eyebrow, subtitle and
