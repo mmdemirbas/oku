@@ -236,7 +236,9 @@ whole below.
   between the corner buttons: section name, progress track with
   landmark marks, percentage; on a phone, no marks, and a tap on the
   capsule opens the contents. At rest the marks are under half strength
-  and opening the rail brings them up. Held by `test_page_rail`. → [why](PRESENTATION-RULES.md#the-rail-does-not-move-and-opening-it-is-not-mov)
+  and the capsule's fill is the canvas with no ring, so the band reads
+  as a line; opening the rail brings the marks up and the white capsule
+  back. Held by `test_page_rail`. → [why](PRESENTATION-RULES.md#the-rail-does-not-move-and-opening-it-is-not-mov)
 - **Shape says what kind of thing it is.** Four rail-mark silhouettes,
   not eleven — bar for a heading, square/circle/diamond for
   table/chart/diagram, hollow square for every other figure. → [why](PRESENTATION-RULES.md#shape-says-what-kind-of-thing-it-is)
@@ -277,110 +279,74 @@ probe that fed the justify rule went with it. Held by
 `test_presentation_defaults.py::test_running_prose_is_ragged_right_and_never_hyphenated`
 and `browser/test_editorial_type.py`.
 
-**The page is a field, and every figure is a sheet on it.** Prose sits
-on the field (`--bg`, #f3f4f0; dark #0f1114); a chart, a diagram, a
-table, a code block, a compare card and a step card each sit on a sheet
-(`--surface`, white; dark #191c20) with one hairline edge
-(`--sheet-edge`) and a 14px radius (`--r-sheet`). Before, everything lay
-on one near-white paper and only a line told a figure from the text
-around it, so a page's structure could not be seen before its words were
-read — the defect the owner named "90s" after comparing oku with four
-free-form pages that all separate by surface. One elevation system: the
-hairline. No figure has a shadow at rest; overlays keep
-`--shadow-2/3`. The field is a step darker than the sheet (L* 95.9
-against 100; dark 5.5 against 10.9) and is held as light as every
-accent allows: at #f1f2ee the amber and green accents fell to 4.46:1
-as link text. Table rows sit on the sheet, so the header band is
-measured against white. The top band is one bar under a hairline, its
-buttons drawn as ghosts; back-to-top keeps a sheet of its own because it
-sits over text. The rule layer is the block headed "Field and sheet" at
-the foot of chrome.css; the token values are in place in the two theme
-blocks, because `test_colour_contrast.py` reads exactly one light and
-one dark declaration per token.
+**The page is a canvas, and everything on it is a card.** The owner
+compared oku with free-form pages and found every version of the kit
+dated, including two redesigns that kept a near-white paper; the look
+he chose takes one reference page's visual system whole. A blue-grey
+canvas (`--bg` #edf1f6, dark #0c1220) under white cards (`--surface`,
+dark #141c2c): the cover is the hero card, each `##` section is a card
+(`main > section`, bleeding outward by `--sec-pad` so the text inside
+keeps the column's edges), and every figure — chart, diagram, table,
+code, compare and step card — is a white sheet with one hairline edge
+(`--sheet-edge`) at `--r-sheet` 14px. Before this every element lay on
+one paper and only a line told a figure from the text around it, so a
+page's structure could not be seen before its words were read. One
+elevation system: the hairline, plus a faint two-layer shadow on the
+section cards (`--card-shadow`); overlays keep `--shadow-2/3`. Radii
+are 8 / 14 / 22 and pills 999. **Each section takes a hue** from an
+eight-colour ramp (`--hue-1..8`, in order, by `nth-of-type`), carried
+by the marker before its h2, its number tile in the contents and the
+current entry's tint and dot — the contents list takes the same hue for
+the same row, so a section and its entry are one colour. The TL;DR is a
+white card under the hero, its label in its section's hue. A callout is
+a pastel card in its type's pair with the icon white on a 40px tile in
+the type's colour; a warning has a 2px border. The top band at rest is
+a line: the rail capsule's fill is the canvas (still opaque, so a mark
+reads over scrolled text) and the corner buttons are ghosts until
+reached for. The field step clears every tree accent at 4.5:1 as link
+text only because the amber and green accents are a step darker than
+they were (#ae5008, #147c3b). The stylesheet's section is "Canvas,
+cards and hues". Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
+`test_presentation_defaults.py::test_the_summary_is_a_tinted_card`,
+`test_presentation_measure.py` (the cards keep the column's edges) and
+`test_colour_contrast.py`.
 
-**Direction B, a trial on this branch: cards on the field.** The owner
-asked to compare a bolder look by hand, so this branch deliberately
-overrides three look rules stated elsewhere in this file: the TL;DR is a
-tinted card (the "lead, not a panel" rule), a callout is a tinted card
-in its type's colour (the "no tinted boxes" rule), and every `##`
-section is a card on the field. Every functional rule stays. A card
-bleeds outward by its own padding (`--sec-pad`, 22px under 1100px, which
-is `main`'s padding at 768), so the text inside keeps the column's edges;
-`test_the_tldr_panel_ends_where_the_section_does` measures the TL;DR's
-content edge for that reason. Nothing clips, so a sticky header still
-parks. On a screen of 1100px or more a reader who has never chosen gets
-the contents pinned (`drawerWasPinned`); a stored choice wins, and the
-drawer-state tests start from a stored '0' (`browser/_drawer.py`) so the
-gestures they check are unchanged. Held by
-`test_invariants.py::test_a_wide_screen_opens_with_the_contents_pinned`
-and `test_presentation_defaults.py::test_the_summary_is_a_tinted_card`.
-The rule layer is the "Direction B" block at the foot of chrome.css.
-
-**Direction C, a trial on this branch: one reference page's system,
-whole.** The owner found eski, A and B all dated and none with the
-warmth of a free-form page he pointed at, so C takes that page's visual
-system rather than a little from several. No serif: Bricolage Grotesque
-(`--font-display`) for headings and the cover, Atkinson Hyperlegible
-Next (`--font-read` and `--font-ui`) for everything read, JetBrains Mono
-for code; all three vendored as before, and the build copies only the
-faces `_VENDOR_FONTS` names (`_stale_vendor_fonts`), because the vendor
-cache outlives a change of face. Where this file says Literata or Inter
-below, read those two. A blue-grey canvas (#edf1f6, dark #0c1220) under
-white cards, pastel status pairs, radii 8 / 14 / 22, and a hue per `##`
-section from an eight-colour ramp, carried by the h2 marker, the
-sidebar row's number and the current row's tint and dot. The TL;DR is a
-hero card in its section's hue with a circle in its corner; a warning
-callout is pink with a 2px red border and the icon white on a 40px tile.
-The comfortable column is 800px, because Atkinson sets wider and the
-reading measure (45-80 characters, `test_presentation_measure`) fell to
-a 90-character median at 900. The amber and green tree accents are a
-step darker so they still clear 4.5:1 on the darker canvas. The rule
-layer is the "Direction C" block at the foot of chrome.css.
-
-**The page reads in two voices, at a reading measure.** Running prose
-is set in Literata (`--font-read`), at 18px with 1.7 leading, 17px on a
-phone; everything else — headings, the cover's eyebrow, subtitle and
-meta, the TL;DR and callout labels, and everything the kit draws AROUND
-prose (tables, charts, cards, controls) — is Inter (`--font-ui`), so a
-sentence and a datum, and the document and the tool, are told apart
-before either is read. Headings were in Literata too, and the owner
-called the result dated: a serif heading over a serif body differs from
-it only in size, nothing marks it as navigation, and with italic serif
-kickers above and below the title it reads as a 2000s blog template.
-Headings are Inter at 660-720 with tracking that tightens as the size
-grows (-0.034em at h1, -0.024em at h2, -0.015em at h3); no label in the
-chrome is italic. The reading face is a selector list, not `main`, for the reason
-the old justify rule was one: a component inheriting a face it was not drawn
-for is the failure, and a new one opts in. Prose before the first
-`##` is a child of `main` (or of the viewer's rendered body) rather than
-of a section, and the lists name that too: an opening paragraph was
-measured at Inter 16px ragged above Literata 18px justified, held by
-`browser/test_prose_before_the_first_section.py`. The default column is 900px
-and no longer grows with the screen — at 1100 → 1240 → 1400 a paragraph
-ran 92 characters to the line on a 1440px laptop; now 69, measured on
-a delivered Turkish page, and the same on a 1920px monitor (see
+**The page reads in two faces, at a reading measure.** No serif: the
+reference page the owner chose sets nothing in one, and a serif body
+was what read as a printed page from another decade. Running prose and
+everything the kit draws around it (tables, charts, cards, controls)
+are Atkinson Hyperlegible Next (`--font-read`, `--font-ui`), prose at
+17px with 1.62 leading, 16.5px on a phone; headings, the cover title,
+the contents title and a callout's title are Bricolage Grotesque
+(`--font-display`), 700-800 with tracking that tightens as the size
+grows (-0.025em at h1, -0.015em at h2). Both are vendored, so a page
+needs no network (`test_fonts_are_local.py`, Turkish letters in one
+face). No label in the chrome is italic. The reading face is a selector
+list, not `main`: a component inheriting a face it was not drawn for
+is the failure, and a new one opts in. Prose before the first `##` is a
+child of `main` (or of the viewer's rendered body) rather than of a
+section, and the lists name that too, held by
+`browser/test_prose_before_the_first_section.py`. The default column
+is 800px and does not grow with the screen — at 1100 → 1240 → 1400 a
+paragraph ran 92 characters to the line on a 1440px laptop; Atkinson
+sets wider than the face the old 900px default was measured for, and
+800px holds about 78 (see
 [the width rule](PRESENTATION-RULES.md#the-width-control-has-three-stops-and-the-icon-h)).
-The quiet surfaces lost their colour: the TL;DR is a lead with one
-accent rule, a callout is a rule and a glyph in its type's colour, the
-insight a rule and a larger line — no tinted boxes, which were the
-loudest thing on the first screen and arrived before a word of the
-document. Labels are sentence case: a tracked-out capital label is the
-one every template draws, and it spells Turkish with dotted capitals
-nobody typed. More exactly, the kit never changes the case of text:
-most of what twenty-two capital rules recased was the AUTHOR's — a
-column named `createdAt` drew as `CREATEDAT` in the card view, which is
-not the key a reader would type — and one rule forced card titles to
-lower case. The one exception is a language code, which is a code. Held
-by `test_label_case.py` (the stylesheet) and
+Labels are sentence case: a tracked-out capital label is the one every
+template draws, and it spells Turkish with dotted capitals nobody typed.
+More exactly, the kit never changes the case of text: most of what
+twenty-two capital rules recased was the AUTHOR's — a column named
+`createdAt` drew as `CREATEDAT` in the card view, which is not the key a
+reader would type — and one rule forced card titles to lower case. The
+one exception is a language code, which is a code. Held by
+`test_label_case.py` (the stylesheet) and
 `browser/test_labels_keep_their_case.py` (every table view and a chart
-reading, by computed style). The neutrals are cool and quiet in both themes — a grey-green field
-and ink, graphite in the dark; the
-quiet surface stays under a 5-point RGB spread, so it never reads as a
-hue beside an accent it was not chosen for. Held by
+reading, by computed style). The quiet surface (`--surface-2`) stays
+under a 5-point RGB spread, so it never reads as a hue beside an accent
+it was not chosen for. Held by
 `test_presentation_measure.py::test_the_default_is_a_reading_measure_on_every_screen`,
-`test_presentation_defaults.py::test_the_summary_is_a_lead_and_not_a_panel`,
-`test_fonts_are_local.py` (the reading face loads, Turkish included, in
-both trees with no network) and `test_colour_contrast.py`.
+`test_fonts_are_local.py` (both faces load, Turkish included, in both
+trees with no network) and `test_colour_contrast.py`.
 
 **The swell is a transform, and that is the whole safety argument.**
 Marks within 46px of the pointer scale on a cosine falloff, like a
@@ -2013,24 +1979,17 @@ by `browser/test_tile_map_cells.py`, which asks the rendered result —
 every code drawn once, no two codes at one point — because the question
 is what the reader sees, not what the table says.
 
-**The cover is the page's opening, not a banner.** It was a tinted
-panel: three layers of `--accent-soft` — a 118deg linear wash over two
-corner radials — inside a bordered, shadowed, 20px-radius card. Two
-things were wrong with it and a reader named both. The layers OVERLAP,
-so the tint is applied twice where they cross: the field comes out
-blotchy and with no light direction, which reads as a rendering
-artifact rather than a decision. And a full-bleed accent wash on every
-page spends the accent on decoration — with amber it reads as a
-promotion, with rose as a greeting card, and a technical document opens
-with neither. Now: no panel, no tint, no frame. One 52x3 accent rule
-above the title is the whole accent budget for the block, and the title
-carries the page on scale (50px in the reading face's display cut).
-The rule stands down on a page that has an eyebrow (`:has(.eyebrow)`),
-because an accent-coloured eyebrow IS the mark and two accent marks
-stacked is the spreading this rule exists to stop. Held by
-`test_invariants.py::test_the_cover_opens_with_one_accent_mark_and_no_panel`
-— which replaced the test asserting all three gradient layers were
-present, because those layers were the defect.
+**The cover is the hero card, drawn as one gradient.** Eyebrow (a hue
+square and a label), title, subtitle and meta sit on a tint of the
+first hue fading to white, radius 22, one ring, with a soft circle in
+its corner, the way the chosen reference page opens. A tinted cover
+was a defect once, and the reason it was is still the rule: it was
+three overlapping layers of `--accent-soft`, so the tint doubled where
+they crossed and the field read blotchy, and it spent the tree's accent
+on decoration (amber read as a promotion). The hero is ONE gradient,
+so nothing doubles, and its hue is the section ramp's first, not the
+accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
+which counts the gradient layers.
 
 **A label's room is decided before its text is.** Every renderer that
 reserves space for text estimates it from the character count, because
@@ -2726,8 +2685,9 @@ on load — measured on a standalone page opened over `file://`: three
 requests, one to fonts.googleapis.com and two to fonts.gstatic.com. That
 is the kit telling Google who is reading a document it was handed, which
 is the exact thing the rebuild button refuses to do for its own build
-stamp. `oku vendor` fetches eight variable woff2 (Inter, JetBrains Mono
-and Literata in both styles, latin + latin-ext) into `vendor/fonts/`, and the `@font-face` rules name
+stamp. `oku vendor` fetches eight variable woff2 (Atkinson Hyperlegible
+Next in both styles, Bricolage Grotesque and JetBrains Mono, latin +
+latin-ext) into `vendor/fonts/`, and the `@font-face` rules name
 them relative to chrome.css — so serve and `dist/site` resolve them with
 nothing injected, and `build_standalone` repoints them at its own
 `_oku/vendor/` copy through `_retarget_font_urls`.

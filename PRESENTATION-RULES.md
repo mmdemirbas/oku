@@ -23,7 +23,7 @@ classes carry the differences:
 | State | `body` class | Entered by | Leaves on | Moves content |
 |---|---|---|---|---|
 | peek | `drawer-peek` | hovering the Contents button (mouse/pen) | clicking a link in it, pointer crossing its right edge + 24px, Escape, outside click | no |
-| pinned | `drawer-pinned` | **clicking** the button, ≥900px | clicking the button again | yes, insets once |
+| pinned | `drawer-pinned` | **clicking** the button, ≥900px; or opening a page at ≥1100px with no stored choice | clicking the button again | yes, insets once |
 | modal | `drawer-modal` | clicking the button, <900px | link click, outside click, Escape | no |
 
 - **Peek** is the old behaviour reached without a click: look, jump,
@@ -36,7 +36,14 @@ classes carry the differences:
   in view. **A heading click does not close it** — that auto-close is
   the exact complaint it exists to answer. No scrim, no scroll lock:
   the page behind it is what the reader is reading. Persisted under
-  `oku-drawer-pinned`.
+  `oku-drawer-pinned`. **On a screen of 1100px or more a reader who has
+  never chosen gets it pinned**: the page reads as an app with its
+  navigation beside it, the way the reference page the owner chose for
+  the look does, rather than as a sheet with a drawer behind a button. A
+  stored choice in either direction wins (`drawerWasPinned`). Tests
+  about the gestures from the closed state start from a stored `0`
+  (`browser/_drawer.py`); the default itself is held by
+  `test_invariants.py::test_a_wide_screen_opens_with_the_contents_pinned`.
 - **Modal** is the narrow case. There is no pinned state below 900px
   because the remainder would be narrower than the narrow measure; a
   window that shrinks past the threshold unpins, and one that grows back
@@ -176,8 +183,12 @@ strength ninety marks on the reference page read as a ruler across the
 top of every page — the busiest texture on the first screen, ahead of
 the title, and one of the reasons the owner called the kit dated. The
 shapes still say what each mark points at; they say it once a reader
-reaches for the rail. The capsule's edge is a hairline ring rather than
-a border plus a shadow. Held by
+reaches for the rail. **At rest the capsule's fill is the canvas itself
+and it has no ring**, so the band reads as a name, a progress line, the
+marks and a percentage; pointing at it or focusing it brings the white
+capsule and its ring back. The fill stays opaque, which is what keeps a
+mark legible over scrolled text, so every geometry here is unchanged.
+Held by
 `test_page_rail.py::test_the_marks_are_quiet_at_rest_and_full_when_reached_for`.
 
 It was a 12px strip along the top edge of the window, above the buttons
@@ -280,7 +291,7 @@ menu. See "One button holds every presentation choice" below.
 
 **The width control has three stops, and you can see which one you are
 in.** `narrow` (760px, a short measure) · `comfortable` (the default,
-900px) · `max` (the full width of what is available, for wide tables and
+800px) · `max` (the full width of what is available, for wide tables and
 matrices). One stop per thing a reader wants.
 
 The default is a reading measure, fixed. It was 1100px and grew with
@@ -289,7 +300,10 @@ monitor, and every paragraph ran 92 characters to the line on a 1440px
 laptop against a readable 45–75. A measure is counted in characters,
 and a wider screen does not make the eye's return trip shorter. With one
 right edge, tables share the measure; a page of wide tables is what
-`max` is for.
+`max` is for. The default was 900px while prose was set in Literata; in
+Atkinson Hyperlegible Next, which sets wider, 900px held a 90-character
+median against the 45-80 `test_presentation_measure` asks for, and
+800px holds about 78.
 
 It was a cycler with a three-segment icon, filled left-to-right, because
 a 44px box in the corner has no room for words. That icon had to be
