@@ -239,21 +239,21 @@
      used when authors don't pin a colour on individual series; the
      chart renderer rotates through them for series 6+ that the
      5-name palette (accent/warn/danger/success/muted) can't cover. */
-  --series-1: #0f766e;
-  --series-2: #b45309;
-  --series-3: #4338ca;
-  --series-4: #c2410c;
-  --series-5: #15803d;
-  --series-6: #be185d;
-  --series-7: #0369a1;
+  --series-1: #2457e6;
+  --series-2: #0b8a5f;
+  --series-3: #6a2bd9;
+  --series-4: #b86e00;
+  --series-5: #d6246e;
+  --series-6: #0a7fb5;
+  --series-7: #b5179e;
   /* One step darker than the rest of the ramp was written at: every
      other light-theme series is a 700, this one was a 600, and it was
      the only colour in either theme under the 3:1 WCAG asks of a
      graphical object — 2.82 against --surface-2. At 700 it clears on
      every surface. See test_colour_contrast.py. */
-  --series-8: #4d7c0f;
-  --series-9: #7c2d12;
-  --series-10: #4b5563;
+  --series-8: #0e7468;
+  --series-9: #4338ca;
+  --series-10: #5d6b80;
   /* The fill that goes with each series colour. A figure that groups
      nodes by category needs a plate to write on, and the ramp above is
      for marks: `fill:var(--series-3)` under `color:var(--text)` is
@@ -263,16 +263,16 @@
      color:var(--text)` reads in both. It is the vocabulary a mermaid
      `classDef` has to use, since Mermaid's grammar takes CSS values and
      not CSS functions, so `color-mix()` is not available to it. */
-  --series-1-soft: #ccfbf1;
-  --series-2-soft: #fef3c7;
-  --series-3-soft: #e0e7ff;
-  --series-4-soft: #ffedd5;
-  --series-5-soft: #dcfce7;
-  --series-6-soft: #fce7f3;
-  --series-7-soft: #e0f2fe;
-  --series-8-soft: #ecfccb;
-  --series-9-soft: #fed7aa;
-  --series-10-soft: #e5e7eb;
+  --series-1-soft: #dee6fb;
+  --series-2-soft: #daede7;
+  --series-3-soft: #e9dff9;
+  --series-4-soft: #f4e9d9;
+  --series-5-soft: #f9dee9;
+  --series-6-soft: #daecf4;
+  --series-7-soft: #f4dcf0;
+  --series-8-soft: #dbeae8;
+  --series-9-soft: #e3e1f7;
+  --series-10-soft: #e7e9ec;
 }
 :root[data-theme="light"] { color-scheme: light; }
 /* A phone gets the same scale a step down, so a rule names its step
@@ -326,29 +326,29 @@
   /* Extended chart palette — dark theme. Lighter, more saturated
      versions of the light-theme ramp so contrast against the dark
      surface stays comfortable. */
-  --series-1: #5eead4;
-  --series-2: #fcd34d;
-  --series-3: #c7d2fe;
-  --series-4: #fdba74;
-  --series-5: #86efac;
-  --series-6: #f9a8d4;
-  --series-7: #7dd3fc;
-  --series-8: #bef264;
-  --series-9: #fca5a5;
-  --series-10: #d1d5db;
+  --series-1: #7ea2ff;
+  --series-2: #3dd69b;
+  --series-3: #a985ff;
+  --series-4: #ffc252;
+  --series-5: #ff6fa6;
+  --series-6: #4cc3f0;
+  --series-7: #f06bd8;
+  --series-8: #3fd1bf;
+  --series-9: #8e8bff;
+  --series-10: #98a5ba;
   /* Soft plates, dark theme. Deep rather than pale, and lifted off
      --surface far enough to read as a plate: 1.52 to 1.99 against it,
      with --text at 7.1 to 9.3 on top. See test_colour_contrast.py. */
-  --series-1-soft: #134e4a;
-  --series-2-soft: #78350f;
-  --series-3-soft: #312e81;
-  --series-4-soft: #7c2d12;
-  --series-5-soft: #14532d;
-  --series-6-soft: #831843;
-  --series-7-soft: #0c4a6e;
-  --series-8-soft: #365314;
-  --series-9-soft: #7f1d1d;
-  --series-10-soft: #374151;
+  --series-1-soft: #364770;
+  --series-2-soft: #215850;
+  --series-3-soft: #443e70;
+  --series-4-soft: #5f5138;
+  --series-5-soft: #5f3753;
+  --series-6-soft: #26516b;
+  --series-7-soft: #5a3563;
+  --series-8-soft: #22565b;
+  --series-9-soft: #3b4070;
+  --series-10-soft: #3e4859;
   color-scheme: dark;
 }
 }
