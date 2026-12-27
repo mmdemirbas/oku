@@ -292,13 +292,11 @@ def _localize_files(pp: PackPage, root: Path) -> None:
     data: URI. In a package each is a real file beside the page, so the
     payload gets the URL that reaches it from the page — which also
     makes a PDF chip openable (chrome.js opens it in a tab of its own).
-    `resolved` goes: it is an absolute path on this machine.
     """
     meta = pp.page.get("m") or {}
     proj = cli.project_root_for(pp.src.parent)
     for key in ("_files", "_files_more"):
         for ref in (meta.get(key) or {}).values():
-            ref.pop("resolved", None)
             if ref.get("status") not in ("ok", "over-cap") or not ref.get("rel"):
                 continue
             target = (proj / ref["rel"]).resolve()

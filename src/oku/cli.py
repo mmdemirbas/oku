@@ -8225,8 +8225,8 @@ def _file_ref_payload(href: str, page_src: Path, root: Path | None = None) -> di
     target, status = resolve_file_ref(href, page_src)
     out: dict = {"path": href, "name": Path(unquote(href)).name or href, "status": status}
     if status != "ok" or target is None:
-        if target is not None:
-            out["resolved"] = str(target)
+        # Where it was looked for is an absolute path on this machine, and
+        # the page is published: `oku check` names it, the page does not.
         return out
     try:
         out["rel"] = target.relative_to(root or project_root_for(page_src.parent)).as_posix()
