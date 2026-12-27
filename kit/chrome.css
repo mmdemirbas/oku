@@ -5490,7 +5490,7 @@ footer {
   margin: 16mm 15mm 18mm;
   @bottom-center {
     content: counter(page) " / " counter(pages);
-    font: 8.5pt 'Inter', system-ui, sans-serif;
+    font: 8.5pt 'Atkinson Hyperlegible Next', system-ui, sans-serif;
     color: #6b6b6b;
   }
 }
@@ -5504,10 +5504,20 @@ footer {
      language pills, 25 fold markers, 10 column-resize bars and a full
      table toolbar — filter box, stats counter, both copy buttons —
      printed onto paper, where none of them can be operated. */
-  .okt-code-lang, .okt-code-bar, .okt-bar, .okt-fold-marker, .okt-col-resize,
+  .okt-code-lang, .okt-code-bar, .okt-bar, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
   .okt-sortable > .okt-sort-btn::after { content: none !important; }
+  /* The marker keeps its box: it is the second of a code line's three grid
+     cells, and with `display: none` the code moved into its 14px column
+     and printed one letter to the line. */
+  pre .okt-fold-marker { visibility: hidden !important; }
+  /* A block the reader folded prints whole: paper cannot unfold it. */
+  pre .okt-code-line.okt-line-hidden { display: grid; }
+  /* The flip to print media starts every colour transition from its screen
+     value, and the sheet is taken before they end: a page read in the dark
+     theme printed pale words on white. */
+  *, *::before, *::after { transition: none !important; animation: none !important; }
   /* page-nav is listed because of the pinned state. Off-canvas it was
      invisible on paper for free; at left: 0 it would print, and its
      inset would print with it. */
@@ -5523,8 +5533,12 @@ footer {
   /* A heading is kept with what it heads: alone at the foot of a sheet
      it names a section the reader has to turn the page to start. */
   h1, h2, h3, h4 { break-after: avoid; break-inside: avoid; color: black; }
-  pre, .callout, .compare-grid, .kpi-grid, .compare-card, details.card, .tldr,
+  pre, .callout, .kpi-grid, .compare-card, details.card, .tldr,
   .okt-copy-region, oku-chart, oku-diagram, figure, img, oku-math { break-inside: avoid; }
+  /* The "Code" / "Output" label heads what is under it. A flex column does
+     not honour break-after, so the pair is a plain block here. */
+  .example-pair .example-code, .example-pair .example-output { display: block; }
+  .example-pair .example-col-label { break-after: avoid; }
   /* A table is NOT kept whole: one taller than a sheet would be pushed to
      the next one and leave the rest of this one blank, and then split
      anyway. Its rows are kept whole instead, and its column labels
@@ -5534,6 +5548,9 @@ footer {
   tr { break-inside: avoid; }
   thead { display: table-header-group; }
   thead th { position: static !important; box-shadow: none !important; }
+  /* The band repeats and a button inside it does not: the labels were on
+     the first sheet only. Without a box of its own its words are the cell's. */
+  thead .okt-sort-btn { display: contents; }
   .okt-table-ghost { display: none !important; }
   /* Fills carry data — a bar, a heatmap cell, a diagram plate, the
      header band — so they print, instead of the browser's default of
@@ -5548,7 +5565,10 @@ footer {
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; color: #555; }
   details { display: block; }
   details > *:not(summary) { display: block !important; }
-  details summary::after { content: " (expanded)"; font-size: 9pt; color: #888; }
+  /* Chromium hides a closed one's body in a box of its own (131 and
+     later), which the line above does not reach. */
+  details::details-content { display: block; content-visibility: visible; }
+  details summary { list-style-type: disclosure-open; }
   /* Paper does not scroll, so an `overflow: auto` box simply clips.
      Measured: a table board 1088px wide inside a 742px page lost 346px
      with nothing on the page to say so. */

@@ -2661,6 +2661,18 @@ computed-style assertion, the rule isn't found yet.
    verification record. The record is the proof — no record means
    no verification.
 
+**Print is looked at, sheet by sheet.** The print rules were written and
+tested as text, and the first PDF anyone looked at had one letter of code
+per line (docs/charts.md came to 447 pages, 88 after). Three traps, all in
+chrome.css's `@media print`. A grid cell taken out with `display: none`
+moves the next one into its column: the fold marker was the second of a
+code line's three, so it is `visibility: hidden`. A repeated `<thead>`
+paints its cells and not a button inside them, so the sort button is
+`display: contents` there. And a transition starts when the media flips,
+so the sheet is taken with the screen's colours: transitions are off in
+print. Held by `browser/test_pdf.py`, which reads the text, its size in
+points and the sheet it is on out of the PDF.
+
 **mermaid and Prism are fetched once, not per page.** Both were loaded
 from a CDN at runtime, so a built page with no network drew no diagrams
 and highlighted no code. `oku vendor` fetches them into
