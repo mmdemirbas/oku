@@ -13,6 +13,7 @@ documents.
 
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -619,3 +620,37 @@ def test_fix_keeps_the_files_line_endings(tmp_path):
     after = src.read_bytes()
     assert b"#f/src/app.py" in after
     assert after.count(b"\r\n") == 7 and b"\n" not in after.replace(b"\r\n", b"")
+
+
+@pytest.mark.parametrize("private", ["config/.env", "config/.env.local", "keys/server.pem", "local/plan.txt"])
+def test_a_file_that_is_not_for_publishing_is_never_turned_into_a_chip(tmp_path, private):
+    """A chip carries the file's bytes. A page saying where the key lives
+    was rewritten by `--fix` and `oku done` into a page holding the key."""
+    root = _project(tmp_path)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / ".gitignore").write_text("local/\n", encoding="utf-8")
+    for name in (private, "config/.env.example"):
+        (root / name).parent.mkdir(exist_ok=True)
+        (root / name).write_text("TOKEN=not-for-readers\n", encoding="utf-8")
+    cli._forget_tree_state()
+    src = root / "docs" / "page.md"
+    text = f"---\ntitle: T\n---\n\n## S {{#s}}\n\nIt is in `{private}`, shaped like `config/.env.example`.\n"
+    src.write_text(text, encoding="utf-8")
+    issues = cli.check_pages([(src, cli._page_from_source_file(src))], root)
+    named = [i["message"] for i in issues if i["code"] == "path-in-code-span"]
+    assert len(named) == 1 and "config/.env.example" in named[0], named
+    cli.apply_path_chip_fixes(issues, root)
+    after = src.read_text(encoding="utf-8")
+    assert "#f/config/.env.example" in after and f"#f/{private})" not in after
+    assert cli.fix_buffer(src, text)["moved"] == ["config/.env.example"]
+
+
+def test_an_ignored_page_still_gets_chips_to_the_files_ignored_beside_it(tmp_path):
+    root = _project(tmp_path)
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / ".gitignore").write_text("private/\n", encoding="utf-8")
+    (root / "private").mkdir()
+    (root / "private" / "plan.txt").write_text("plan\n", encoding="utf-8")
+    cli._forget_tree_state()
+    assert cli.offers_a_chip("private/plan.txt", root / "private" / "page.md")
+    assert not cli.offers_a_chip("private/plan.txt", root / "docs" / "page.md")

@@ -512,6 +512,7 @@ def project_skip_dirs(root: Path) -> frozenset[str]:
 
 
 _git_ignored_cache: dict[str, frozenset[str]] = {}
+_git_ignores_cache: dict[tuple[Path, Path], bool] = {}
 
 
 def project_skips_gitignored(root: Path) -> bool:
@@ -5589,8 +5590,7 @@ def check_pages(
             if is_materialised or not _looks_like_a_path(text):
                 continue
             if text not in span_counts:
-                status = resolve_file_line(text, p)[1]
-                if status != "ok":
+                if not offers_a_chip(text, p):
                     span_counts[text] = 0
                     continue
                 span_first[text] = (where, span_line)
@@ -6616,7 +6616,7 @@ def apply_path_chip_fixes(issues: list[dict], root: Path) -> list[tuple[Path, li
                 before = fh.read()
         except (OSError, UnicodeDecodeError):
             continue
-        after, moved = _rewrite_code_span_paths(before, lambda t: resolve_file_line(t, src)[1] == "ok")
+        after, moved = _rewrite_code_span_paths(before, lambda t: offers_a_chip(t, src))
         if not moved or after == before:
             continue
         _replace_file_text(src, after)
@@ -8278,6 +8278,48 @@ def resolve_file_line(href: str, page_src: Path) -> tuple[Path | None, str, str,
     return target, status, href, None, None
 
 
+# File names that hold a secret by convention. A committed template of
+# one (`.env.example`) is documentation and stays a file like any other.
+_SECRET_FILE_RE = re.compile(
+    r"^(?:\.env(?:\.(?!example$|sample$|template$|dist$).*)?|\.netrc|\.npmrc|\.pypirc|\.pgpass|\.htpasswd"
+    r"|id_(?:rsa|dsa|ecdsa|ed25519)|credentials(?:\.json)?"
+    r"|.*\.(?:pem|key|p12|pfx|jks|keystore|kdbx|ppk))$",
+    re.IGNORECASE,
+)
+
+
+def offers_a_chip(text: str, page_src: Path) -> bool:
+    """Whether a path in a code span should be turned into a `#f/` chip.
+
+    A chip carries the file's BYTES into the page, and `oku check --fix`
+    and `oku done` write chips nobody asked for one by one. So existing
+    inside the project is not enough: a sentence saying the key lives in
+    `config/.env` became a page holding the key. A file named like a
+    secret is never offered, and neither is one git ignores, which is the
+    project's own word for "not published" — unless the page is ignored
+    too, since then the two are private together. An author who wants
+    such a file in the page writes the link by hand.
+    """
+    target, status, *_ = resolve_file_line(text, page_src)
+    if status != "ok" or target is None or _SECRET_FILE_RE.match(target.name):
+        return False
+    root = project_root_for(page_src.parent)
+    return not _git_ignores(target, root) or _git_ignores(page_src.resolve(), root)
+
+
+def _git_ignores(path: Path, root: Path) -> bool:
+    """Whether git leaves this one file out. False where git cannot say
+    (no git, no repository); a tracked file is never ignored."""
+    key = (root, path)
+    if key not in _git_ignores_cache:
+        try:
+            out = _git(["-C", str(root), "check-ignore", "-q", "--", str(path)], timeout=20)
+            _git_ignores_cache[key] = out.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            _git_ignores_cache[key] = False
+    return _git_ignores_cache[key]
+
+
 def _file_kind(target: Path) -> tuple[str, str]:
     """(kind, mime) for a resolved file. `kind` is what the reader gets:
     a preview they can look at, or a line saying what the file is."""
@@ -9342,6 +9384,7 @@ def _forget_tree_state() -> None:
         _tree_kit_cache,
         _project_skip_cache,
         _git_ignored_cache,
+        _git_ignores_cache,
         _git_date_cache,
         _git_dir_dates,
         _project_root_cache,
@@ -10514,7 +10557,7 @@ def fix_buffer(md: Path, text: str, *, held: dict[Path, tuple[dict, list]] | Non
     if not any(i["code"] == "path-in-code-span" for i in reported):
         return {"text": text, "moved": []}
     page = md.resolve()
-    after, moved = _rewrite_code_span_paths(text, lambda t: resolve_file_line(t, page)[1] == "ok")
+    after, moved = _rewrite_code_span_paths(text, lambda t: offers_a_chip(t, page))
     return {"text": after, "moved": moved}
 
 
