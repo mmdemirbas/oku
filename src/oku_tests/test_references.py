@@ -86,3 +86,15 @@ def test_spec_prints_the_fence() -> None:
     examples = cli._load_examples()
     assert "references" in examples["blocks"]
     assert "references" in cli._FENCE_KINDS
+
+
+def test_a_mention_with_a_link_definition_is_a_link(tmp_path: Path) -> None:
+    """`[@octocat]` with `[@octocat]: url` is a GFM reference link, the way
+    changelogs credit people, and the renderer draws it as one."""
+    body = "Thanks to [@octocat].\n\n[@octocat]: https://github.com/octocat\n"
+    assert [i for i in _check(tmp_path, body) if i["code"] == "citation-dangling"] == []
+
+
+def test_a_readme_owes_the_kit_no_sources(tmp_path: Path) -> None:
+    (tmp_path / "CHANGELOG.md").write_text("# Changelog\n\n- Moved to [@types/node].\n", encoding="utf-8")
+    assert [i for i in _check(tmp_path, "Text.\n") if i["code"] == "citation-dangling"] == []

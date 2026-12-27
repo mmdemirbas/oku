@@ -3401,7 +3401,9 @@ _MD_HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.*?)(?:\s*\{#([\w-]+)\})?\s*$")
 # prose, and nothing failed when a page ignored it.
 _MD_HAND_CHROME_RE = re.compile(r"<(page-chrome|page-nav|page-toc|main|html|head|body)(?=[\s>/])", re.I)
 # Media that starts on its own takes the reader's pace away from them.
-_MD_AUTOPLAY_RE = re.compile(r"<(video|audio)\b[^>]*?\sautoplay\b", re.I)
+# Over the whole island, since a tag may run across lines, and past quoted
+# values, since `title="no autoplay"` starts nothing.
+_MD_AUTOPLAY_RE = re.compile(r"""<(video|audio)\b(?:"[^"]*"|'[^']*'|[^>"'])*?\sautoplay(?=[\s=/>])""", re.I)
 # Registry ids are human-readable keys, spaces included ("Iceberg paper",
 # "Time travel") — a \w-only id silently skipped most real references,
 # so unresolved ones were never reported.
@@ -3801,6 +3803,22 @@ def _lint_md_string(
             )
 
     issues.extend(_math_string_issues(text, fences))
+    if "autoplay" in text.lower():
+        # Code spans, fences and raw-text bodies blanked, offsets kept: a tag
+        # in one of those is a sample.
+        shown = _RAW_TEXT_ELEMENT_RE.sub(
+            lambda m: re.sub(r"[^\n]", " ", m.group(0)), _mask_code_spans(_md_fence_mask(text))
+        )
+        for m in _MD_AUTOPLAY_RE.finditer(shown):
+            issues.append(
+                (
+                    "warning",
+                    "autoplay",
+                    f"line {shown.count(chr(10), 0, m.start()) + 1}",
+                    f"<{m.group(1).lower()} autoplay> starts on its own and takes the reader's "
+                    "pace away; drop `autoplay` and keep `controls`.",
+                )
+            )
 
     prev_nonblank: str | None = None
     prev_blank = True
@@ -3976,17 +3994,6 @@ def _lint_md_string(
                             "already renders for every page; delete it and keep the island to content.",
                         )
                     )
-                av = _MD_AUTOPLAY_RE.search(code_line)
-                if av:
-                    issues.append(
-                        (
-                            "warning",
-                            "autoplay",
-                            f"line {lineno}",
-                            f"<{av.group(1).lower()} autoplay> starts on its own and takes the reader's "
-                            "pace away; drop `autoplay` and keep `controls`.",
-                        )
-                    )
                 for m in _MD_ELEMENT_REF_RE.finditer(code_line):
                     attrs = {
                         k.lower(): (v if v is not None else w)
@@ -4006,7 +4013,7 @@ def _lint_md_string(
         hlevel = _MD_HEADING_LINE_RE.match(line)
         if hlevel and len(hlevel.group(1)) == 2 and open_els:
             _report_unclosed(f"before the `## {hlevel.group(2)}` heading")
-        if hlevel and len(hlevel.group(1)) > 4:
+        if hlevel and len(hlevel.group(1)) > 4 and not skip_prose:
             issues.append(
                 (
                     "warning",
@@ -4431,14 +4438,18 @@ _CITE_KEY = r"[A-Za-z0-9_][A-Za-z0-9_:.#&+/-]*"
 _MD_CITE_RE = re.compile(r"(?<!\\)\[(@" + _CITE_KEY + r"(?:\s*;\s*@" + _CITE_KEY + r")*)\](?![(\[])")
 
 
-def _citation_issues(body: list, block_starts: dict) -> list[tuple[str, str, str, str, int | None]]:
+def _citation_issues(
+    body: list, block_starts: dict, link_defs: Iterable[str] = ()
+) -> list[tuple[str, str, str, str, int | None]]:
     """A citation to no source, a source cited nowhere, and one id given
     to two sources, across one page — the scope the renderer numbers in.
 
     Sources are the entries of every ```oku-references fence, lifted or
     left in a string the browser lifts. Citations are read with fences,
     code spans and raw-text elements blanked, as the renderer never
-    parses those as prose. Returns (severity, code, where, message, line).
+    parses those as prose. A label the page defines as a link
+    (`link_defs`: `[@octocat]: https://…`) is that link, as it is to the
+    renderer. Returns (severity, code, where, message, line).
     """
     defined: dict[str, str] = {}
     out: list[tuple[str, str, str, str, int | None]] = []
@@ -4470,6 +4481,8 @@ def _citation_issues(body: list, block_starts: dict) -> list[tuple[str, str, str
         shown = _RAW_TEXT_ELEMENT_RE.sub(lambda m: re.sub(r"[^\n]", " ", m.group(0)), _md_fence_mask(text))
         shown = _mask_code_spans(shown)
         for m in _MD_CITE_RE.finditer(shown):
+            if m.group(1).lower() in link_defs:
+                continue
             rel = shown[: m.start()].count("\n") + 1
             line = base + rel - 1 if base else None
             for part in m.group(1).split(";"):
@@ -5184,6 +5197,10 @@ def check_pages(
                 scrubbed = _INLINE_CODE_RE.sub("", _md_fence_mask(blk))
                 for m in _MD_LINK_TARGET_RE.finditer(scrubbed):
                     link_refs.append((where, m.group(1), _abs(scrubbed[: m.start()].count("\n") + 1)))
+                # `[words][label]` goes where its definition says.
+                for rel, line in enumerate(scrubbed.split("\n"), 1):
+                    if defined := _MD_LINK_DEF_RE.match(line):
+                        link_refs.append((where, defined.group(2), _abs(rel)))
                 for m in _MD_XREF_RE.finditer(scrubbed):
                     xref_refs.append((where, m.group(1), _abs(scrubbed[: m.start()].count("\n") + 1)))
                 for m in _MD_FILE_REF_RE.finditer(scrubbed):
@@ -5382,7 +5399,12 @@ def check_pages(
             )
         links_by_page[p] = [r for r in link_refs if not (r[1].startswith("#") and r[1][1:] in dangling)]
 
-        for severity, code, cite_where, message, cite_line in _citation_issues(body, block_starts):
+        for severity, code, cite_where, message, cite_line in _citation_issues(
+            # A file nobody wrote as a kit page owes the kit no sources.
+            [] if is_materialised else body,
+            block_starts,
+            link_defs,
+        ):
             add(p, severity, code, cite_where, message, line=cite_line)
 
         # 8. Glossary + ext-ref resolution — every inline reference

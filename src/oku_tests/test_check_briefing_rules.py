@@ -63,3 +63,15 @@ class TestAutoplay:
 
     def test_autoplay_in_a_code_sample_is_not(self, tmp_path) -> None:
         assert "autoplay" not in _codes(tmp_path, "```html\n<audio autoplay></audio>\n```\n")
+
+    def test_an_attribute_on_a_line_of_its_own_counts(self, tmp_path) -> None:
+        assert "autoplay" in _codes(tmp_path, '<video controls\n  autoplay\n  src="a.mp4"></video>\n')
+
+    def test_the_word_in_another_attribute_does_not(self, tmp_path) -> None:
+        assert "autoplay" not in _codes(tmp_path, '<video controls title="no autoplay here"></video>\n')
+
+
+def test_a_readme_is_not_held_to_the_kits_outline(tmp_path) -> None:
+    """A file with no `title` in its front matter was not written as a page."""
+    (tmp_path / "README.md").write_text("# R\n\n## A\n\n### B\n\n#### C\n\n##### D\n", encoding="utf-8")
+    assert "heading-too-deep" not in _codes(tmp_path, "")
