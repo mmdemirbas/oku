@@ -18185,11 +18185,11 @@ var __mermaidLoader = (function () {
         + '.radarCurve-' + i + ',.radarLegendBox-' + i + '{fill:' + mark(i) + ';stroke:' + mark(i) + ';color:' + mark(i) + ';}';
     }
     // A mindmap's root (`.section--1`) is the one node drawn solid, in
-    // --accent-strong with a mark's words on it, so the centre of the
-    // figure reads as its centre. Said here and not through cScale0,
-    // which a treemap also reads for a section.
+    // --accent-strong with the page colour on it (7.6:1 light, 12.6:1
+    // dark), so the centre of the figure reads as its centre. Said here
+    // and not through cScale0, which a treemap also reads for a section.
     css += '.section--1 rect,.section--1 path,.section--1 circle,.section--1 polygon{fill:' + t.accentStrong + ';stroke:' + t.accentStrong + ';}'
-      + '.section--1 text{fill:' + t.onMark + ';}.section--1 span{color:' + t.onMark + ';}';
+      + '.section--1 text{fill:' + t.bg + ';}.section--1 span{color:' + t.bg + ';}';
     // A treemap picks a label's colour from an ordinal scale fed in a
     // different order from the fill's, so a label lands on another
     // section's plate: measured, the page colour on a pale plate at
@@ -18209,9 +18209,9 @@ var __mermaidLoader = (function () {
     // Journey: section and task plates.
     for (var j = 0; j < 8; j++) v['fillType' + j] = plate(j);
     // gitGraph: a branch is a line, so its colour is a mark; its name is
-    // written on a plate of that colour.
+    // written on a plate of that colour, below.
     for (var g = 0; g < 8; g++) {
-      v['git' + g] = labelled(g);
+      v['git' + g] = mark(g);
       v['gitBranchLabel' + g] = t.onMark;
     }
     v.commitLabelColor = t.text;
@@ -18219,6 +18219,7 @@ var __mermaidLoader = (function () {
     v.tagLabelColor = t.text;
     v.tagLabelBackground = t.accentSoft;
     v.tagLabelBorder = t.accent;
+    for (var b = 0; b < 8; b++) css += '.branchLabelBkg.label' + b + '{fill:' + labelled(b) + ';}';
     // Quadrant chart: four plates, the points and every word in --text.
     for (var q = 1; q <= 4; q++) {
       v['quadrant' + q + 'Fill'] = plate(q - 1);
@@ -18329,10 +18330,10 @@ var __mermaidLoader = (function () {
       soft.push(token('--series-' + (si + 1) + '-soft', SOFT_FALLBACK[si]));
     }
     var vars = mermaidPalette(series, soft, {
-      text: text, textSoft: textSoft, bg: bg, border: border,
-      accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2, dark: isDark,
       // A mark carries white in light and the page's own dark in dark.
       onMark: isDark ? bg : '#ffffff',
+      text: text, textSoft: textSoft, bg: bg, border: border,
+      accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2, dark: isDark,
     });
     return {
       startOnLoad: false,
