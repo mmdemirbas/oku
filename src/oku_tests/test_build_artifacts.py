@@ -829,7 +829,7 @@ class TestPayloadBudget:
     # lists sharing one count, counted numbers out of the since-read digest,
     # the stuck header leaving with its table, a formula read once as its
     # TeX, Enter in the search, and an address kept at its place
-    # (`__okuLanding`): 1,586,345.
+    # (`__okuLanding`): 1,586,542.
     KIT_BUDGET_BYTES = 1_587_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit

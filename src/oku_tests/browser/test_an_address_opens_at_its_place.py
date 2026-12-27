@@ -137,6 +137,33 @@ def test_an_in_place_move_finds_a_section_not_written_in_english(built, page) ->
         _lands(page, "özet")
 
 
+def test_a_move_while_the_scroll_has_just_stopped_lands_on_the_section(built, page) -> None:
+    """The line is written a moment after scrolling stops. The address is
+    the next page's by then and the text is not, so the line of the page
+    being left was kept as the next page's."""
+    held = []
+
+    def hold(route):
+        held.append(route.request.url)
+        page.wait_for_timeout(800)
+        route.continue_()
+
+    page.route("**/b.json*", hold)
+    with tree_url(built, "site") as url:
+        page.goto(url.format("a"), wait_until="load")
+        page_quiet(page)
+        _settled(page)
+        page.evaluate(
+            f"""() => {{ window.scrollBy({{ top: ({TOP})('p5') + 300, behavior: 'instant' }});
+              const a = document.querySelector("main a[href='b.html']"); a.href = 'b.html#p5';
+              requestAnimationFrame(() => a.click()); }}"""
+        )
+        until(page, "() => document.title.startsWith('Page B')", what="moved")
+        assert held, "the page's JSON was not held, so the move was too quick to test this"
+        page_quiet(page)
+        _lands(page, "p5")
+
+
 def test_a_page_drawn_in_place_starts_at_its_top_and_offers_to_continue(built, page) -> None:
     with tree_url(built, "site") as url:
         page.goto(url.format("b"), wait_until="load")
