@@ -131,17 +131,20 @@ def test_the_contents_follow_the_reader_and_take_them_to_a_section(browser, buil
         assert g["toc"] and g["toc"]["top"] >= g["body"]["top"] - 1, g
 
         hash_before = page.evaluate("location.hash")
-        page.locator(".okt-viewer-toc a", has_text=SECTIONS[5]).click()
+        # Not the last section: it is shorter than the frame (the case the
+        # next test is about), so how close its heading can come to the top
+        # depends on the column's width rather than on the jump.
+        page.locator(".okt-viewer-toc a", has_text=SECTIONS[4]).click()
         frames(page, 2)
         top = measured(
             page,
             """() => { const b = document.querySelector('.okt-mdview-body').getBoundingClientRect().top;
-                 const h = [...document.querySelectorAll('.okt-mdview-rendered section > h2')][5];
+                 const h = [...document.querySelectorAll('.okt-mdview-rendered section > h2')][4];
                  return h.getBoundingClientRect().top - b; }""",
         )
         assert 0 <= top <= 80, top
         assert page.evaluate("location.hash") == hash_before
-        assert page.evaluate(GEO)["entries"][page.evaluate(GEO)["current"]] == SECTIONS[5]
+        assert page.evaluate(GEO)["entries"][page.evaluate(GEO)["current"]] == SECTIONS[4]
     finally:
         context.close()
 

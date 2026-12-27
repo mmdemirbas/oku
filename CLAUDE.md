@@ -327,10 +327,13 @@ is the failure, and a new one opts in. Prose before the first `##` is a
 child of `main` (or of the viewer's rendered body) rather than of a
 section, and the lists name that too, held by
 `browser/test_prose_before_the_first_section.py`. The default column
-is 800px and does not grow with the screen — at 1100 → 1240 → 1400 a
-paragraph ran 92 characters to the line on a 1440px laptop; Atkinson
-sets wider than the face the old 900px default was measured for, and
-800px holds about 78 (see
+is 960px and does not grow with the screen — at 1100 → 1240 → 1400 a
+paragraph ran 92 characters to the line on a 1440px laptop. It was 800px,
+40px from narrow's 760, and the owner found the two indistinguishable on
+a laptop ("comfortable da narrow gibi hissettiriyor"), so the stops are
+680 / 960 / full and the default is the roomy one by his choice: 82
+characters to the line on a Turkish guide, 106 on the English fixture,
+with the short measure one press away (see
 [the width rule](PRESENTATION-RULES.md#the-width-control-has-three-stops-and-the-icon-h)).
 Labels are sentence case: a tracked-out capital label is the one every
 template draws, and it spells Turkish with dotted capitals nobody typed.
@@ -1503,7 +1506,7 @@ beside the column (`fitContents` MEASURES the room, because the window,
 the width stop and the text scale all decide it) and not at all where it
 does not, never over the text. And the bar carries the width stops,
 because the presentation menu is under the overlay — the PAGE's setting
-through `setContentWidth`, not a second one, hidden below 820px where
+through `setContentWidth`, not a second one, hidden below 740px where
 all three stops draw the same column. Max gives every track to the text
 and the list goes with it. Held by
 `browser/test_viewer_contents_and_width.py`.

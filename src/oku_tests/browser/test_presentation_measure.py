@@ -231,14 +231,30 @@ def test_the_default_is_a_reading_measure_on_every_screen(measure_url, browser, 
     """The default stop is a measure, and a measure is counted in
     characters. It grew with the screen — 1100px, 1240 from 1500, 1400
     from 1900 — so a paragraph ran 92 characters to the line on a 1440px
-    laptop and further on a wide monitor, against a readable 45-75 (80
-    allowed here for the variance of a fixture's words). A wider screen
-    adds margin now, not line length."""
+    laptop and further on a wide monitor. A wider screen adds margin now,
+    not line length: the column is capped at the comfortable stop.
+
+    The bound on the default is the owner's, and it moved. It was 45-80,
+    and comfortable sat at 800px, 40px from narrow's 760: "comfortable da
+    narrow gibi hissettiriyor laptop ekranında" (2026-12-27). Comfortable
+    is 960px now, and the bound is what that measures plus room for a
+    fixture's words: 75-110. Measured: this English fixture sets 106
+    characters to the line at 960 and 71 at narrow's 680; a delivered
+    Turkish guide, whose words are longer, 82 and 58. That is past the
+    classic 45-75 in English, knowingly — the short measure did not go
+    away, narrow holds it one press away, and is held to 45-75 below."""
     page = browser.new_page(viewport={"width": viewport, "height": 900})
     page.goto(f"{measure_url}/page.html")
     page_quiet(page)
     got = page.evaluate(MEDIAN_CHARS)
+    page.evaluate("() => document.body.setAttribute('data-content-width', 'narrow')")
+    measured(page, EDGES)
+    short = page.evaluate(MEDIAN_CHARS)
     page.close()
     assert got["n"] >= 1, got
-    assert 45 <= got["median"] <= 80, got
-    assert got["width"] <= 900, got
+    assert 75 <= got["median"] <= 110, got
+    assert got["width"] <= 960, got
+    assert 45 <= short["median"] <= 75, short
+    # Visibly distinct stops: the owner's complaint was two stops a
+    # reader could not tell apart, so the gap is held, not just the order.
+    assert got["width"] - short["width"] >= 200, (got, short)

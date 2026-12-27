@@ -900,8 +900,8 @@ class TestChromeKitMarkers:
         """Reader has a chrome button to cycle content width, and it has
         exactly THREE stops.
 
-        narrow (760px, a short measure); comfortable (the boot default,
-        900px, a reading measure that no longer grows with the screen);
+        narrow (680px, a short measure); comfortable (the boot default,
+        960px, a reading measure that no longer grows with the screen);
         max (the whole viewport, for wide tables and matrices). The mode
         persists to localStorage so the choice survives reloads.
 
