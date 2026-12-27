@@ -5,8 +5,8 @@ tree takes the rest of it along: the site manifest, llms.txt and the
 search index name every page beside it, a carried markdown file can hold
 an absolute path from the author's machine, and a PDF that a `#f/` chip
 names is never carried at all. A pack is the other shape. The pages the
-author names, every page their prose links reach, every file any of them
-references carried as a real file, all under one root, and the result
+author names, every page of the same project their prose links reach,
+every file any of them references carried as a real file, all under one root, and the result
 checked for anything that would leave the machine with it before a byte
 is placed at `--out`.
 
@@ -21,7 +21,7 @@ author's machine.
 A host that serves many packages can keep ONE copy of the kit instead of
 one per package: `oku kit export` writes exactly the files a page loads
 from it, in layers named for their content (`core-<hex>`, `fonts-<hex>`,
-`mermaid-<hex>`, `prism-<hex>`), the same bytes on every run; `oku pack
+`katex-<hex>`, `mermaid-<hex>`, `prism-<hex>`), the same bytes on every run; `oku pack
 --kit <export> --kit-url /k/` then writes no `_oku/` and points every kit
 reference at those layers under that address.
 """
@@ -29,14 +29,19 @@ reference at those layers under that address.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import html as html_lib
+import io
 import json
 import os
 import re
 import shutil
 import sys
 import tempfile
+import zipfile
+import zlib
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from urllib.parse import unquote
@@ -105,6 +110,67 @@ _NOT_LOCAL_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//|#)", re.I)
 _PAGE_SUFFIXES = (".md", ".html")
 
 
+# A tag with its attributes, and one attribute in any of HTML's spellings:
+# quoted either way, or bare. The value may hold spaces and `>`.
+_TAG_RE = re.compile(r"""<([a-zA-Z][\w:-]*)((?:\s|/)(?:"[^"]*"|'[^']*'|[^'">])*)>""")
+_ATTR_RE = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+))""")
+_STYLE_BODY_RE = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.S | re.I)
+_CSS_URL_RE = re.compile(r"""url\(\s*["']?([^"')\s]+)|@import\s+["']([^"']+)""", re.I)
+# The attributes that make a browser fetch, on any tag that has them; an
+# `href` fetches everywhere but on a link the reader has to press.
+_FETCHING_ATTRS = ("src", "poster", "data", "srcset", "background", "ping")
+
+
+def _attrs(text: str) -> Iterator[tuple[str, str, str]]:
+    """Every `(tag, attribute, value)` of a stretch of HTML."""
+    for tag in _TAG_RE.finditer(text):
+        for a in _ATTR_RE.finditer(tag.group(2)):
+            value = next(v for v in a.groups()[1:] if v is not None)
+            yield tag.group(1).lower(), a.group(1).lower(), html_lib.unescape(value).strip()
+
+
+def _html_refs(text: str) -> Iterator[tuple[str, bool]]:
+    """Every address in a stretch of HTML, and whether opening the page
+    fetches it: attributes, inline and embedded CSS, and a frame's own
+    document in `srcdoc`."""
+    for tag, name, value in _attrs(text):
+        if name == "srcdoc":
+            yield from _html_refs(value)
+        elif name == "style":
+            yield from ((a or b, True) for a, b in _CSS_URL_RE.findall(value))
+        elif name == "srcset":
+            yield from ((c.split()[0], True) for c in value.split(",") if c.split())
+        elif name in ("href", "xlink:href") or name in _FETCHING_ATTRS:
+            yield value, name in _FETCHING_ATTRS or tag != "a"
+    for body in _STYLE_BODY_RE.findall(text):
+        yield from ((a or b, True) for a, b in _CSS_URL_RE.findall(body))
+
+
+def _html_texts(blk: object) -> Iterator[str]:
+    """The strings of a block a browser reads as HTML: its prose, with code
+    taken out, and a live snippet's source, which runs in a frame."""
+    for s in cli._iter_block_strings(blk):
+        yield cli._strip_code(s)
+    yield from _snippet_sources(blk)
+
+
+def _snippet_sources(node: object) -> Iterator[str]:
+    if isinstance(node, list):
+        for x in node:
+            yield from _snippet_sources(x)
+    elif isinstance(node, dict):
+        if node.get("k") in ("live-snippet", "svg") and isinstance(node.get("src"), str):
+            yield node["src"]
+        for v in node.values():
+            yield from _snippet_sources(v)
+
+
+def _definition_hrefs(text: str) -> list[str]:
+    """The addresses of `[label]: href` lines, which `[words][label]` links to."""
+    matches = (cli._MD_LINK_DEF_RE.match(line) for line in text.split("\n"))
+    return [m.group(2) for m in matches if m]
+
+
 def _local_refs(page: dict) -> list[tuple[str, str]]:
     """Every local reference in a page's body as `(href, how)`.
 
@@ -115,12 +181,9 @@ def _local_refs(page: dict) -> list[tuple[str, str]]:
     """
     refs: list[tuple[str, str]] = []
     for blk in page.get("b") or []:
-        for s in cli._iter_block_strings(blk):
-            text = cli._strip_code(s)
-            refs += [(h, "link") for h in cli._MD_LINK_TARGET_RE.findall(text)]
-            refs += [(h, "raw") for h in _ISLAND_REF_RE.findall(text)]
-            for m in cli._HTML_SRCSET_RE.finditer(text):
-                refs += [(c.split()[0], "raw") for c in m.group(1).split(",") if c.split()]
+        for text in _html_texts(blk):
+            refs += [(h, "link") for h in cli._MD_LINK_TARGET_RE.findall(text) + _definition_hrefs(text)]
+            refs += [(h, "raw") for h, _fetched in _html_refs(text)]
         if isinstance(blk, dict):
             refs += [(h, "link") for h in cli._iter_block_hrefs(blk)]
             if blk.get("k") == "image" and isinstance(blk.get("src"), str):
@@ -149,6 +212,13 @@ def _page_target(href: str, how: str, src: Path) -> Path | None:
     return md if md.is_file() else None
 
 
+def _data_targets(page: dict, src: Path) -> list[Path]:
+    """The files the page's tables and charts read their rows from. The rows
+    are in the page, so what is wrong with one is fixed in the file."""
+    blocks = cli._data_blocks(page.get("b") or [])
+    return [cli._data_target(b["src"], src) for b in blocks if isinstance(b["src"], str)]
+
+
 def _chip_targets(page: dict, src: Path) -> list[Path]:
     """The files the page's `#f/` chips carry, its own and its files' files."""
     meta = page.get("m") or {}
@@ -164,12 +234,15 @@ def _chip_targets(page: dict, src: Path) -> list[Path]:
 def plan_pack(entries: list[Path]) -> Plan:
     """The pages and files a pack holds, and the root they sit under.
 
-    Pages are followed through links without a fence: the author linked
-    them, and the contract is the closure of those links. Files answer to
-    the same project fence `oku build` applies (`asset_within_project`),
-    because carrying a file publishes its bytes; one past the fence stays
-    behind, and the check reports the reference that names it.
+    A page and a file answer to the same project fence `oku build` applies
+    to a file (`asset_within_project`), because packing either publishes
+    it: one past the fence stays behind, and the check reports the
+    reference that names it. A link used to carry a page from anywhere,
+    so `[notes](../../other/private.md)` sent the whole of another
+    project's page with no word said. A page named on the command line is
+    packed wherever it is, and its project is inside the fence.
     """
+    fences = {cli.project_root_for(e.parent) for e in entries}
     pages: dict[Path, dict] = {}
     files: set[Path] = set()
     queue = list(entries)
@@ -184,7 +257,8 @@ def plan_pack(entries: list[Path]) -> Plan:
         for href, how in _local_refs(page):
             linked = _page_target(href, how, src)
             if linked is not None:
-                queue.append(linked)
+                if cli.asset_within_project(linked, src) or any(f in linked.parents for f in fences):
+                    queue.append(linked)
                 continue
             if href.startswith("/"):
                 continue
@@ -232,10 +306,10 @@ def _localize_files(pp: PackPage, root: Path) -> None:
 
 
 def _text_sources(pp: PackPage) -> list[Path]:
-    """The carried files whose text rides inside this page's JSON."""
+    """The files whose text rides inside this page's JSON."""
     meta = pp.page.get("m") or {}
     proj = cli.project_root_for(pp.src.parent)
-    out = []
+    out = _data_targets(pp.page, pp.src)
     for key in ("_files", "_files_more"):
         for ref in (meta.get(key) or {}).values():
             if ref.get("text") is not None and ref.get("rel"):
@@ -315,10 +389,16 @@ def _manifest(plan: Plan, title: str, summary: str) -> dict:
 
 
 def _kit_config(plan: Plan, title: str, summary: str) -> dict:
-    """The kit.json the package's pages fetch: the tree's own, titled as
-    the package, with the rebuild command off."""
+    """The kit.json the package's pages fetch: the one the entry page builds
+    with, titled as the package, with the rebuild command off.
+
+    Found from the page up, not at the package root: that root is the
+    common directory of what is packed, so a page alone in a subfolder
+    sits below its tree's kit.json and lost every glossary term. What only
+    the build reads goes: `skip_dirs` names directories nobody was sent."""
     data: dict = {}
-    found = cli.find_kit_json(plan.root)
+    entry = plan.pages[0].src.parent
+    found = cli._nearest_kit_json(entry, cli.project_root_for(entry)) or cli.find_kit_json(plan.root)
     if found is not None:
         try:
             loaded = json.loads(found.read_text(encoding="utf-8"))
@@ -326,7 +406,8 @@ def _kit_config(plan: Plan, title: str, summary: str) -> dict:
         except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             data = {}
     data["name"] = title
-    data.pop("description", None)
+    for key in ("description", "skip_dirs", "skip_gitignored"):
+        data.pop(key, None)
     if summary:
         data["description"] = summary
     data["rebuild_command"] = False
@@ -754,23 +835,70 @@ _HOME_RE = re.compile(
     rb"(?:(?<![\w.-])|(?<=\\[nrt]))(?:/Users|/home)/[^/\s\"'<>`|\\*]+/[^\s\"'<>`|\\*)\]]*"
     rb"|[A-Za-z]:(?:\\\\|\\)Users(?:\\\\|\\)[^\\\s\"'<>]+"
 )
-_EXTERNAL_RE = re.compile(r"^(?:https?:)?//", re.I)
-_EXTERNAL_TAG_RE = re.compile(
-    r"<(?:script|img|iframe|frame|embed|object|video|audio|source|track|link|input|image|use)\b[^>]*?"
-    r"\b(?:src|href|data|poster|srcset|xlink:href)\s*=\s*[\"']\s*((?:https?:)?//[^\"'\s]+)",
-    re.I,
-)
-_EXTERNAL_CSS_RE = re.compile(r"""(?:url\(\s*["']?|@import\s+["'])\s*((?:https?:)?//[^"')\s]+)""", re.I)
+_EXTERNAL_RE = re.compile(r"^(?:(?:https?|wss?):)?//", re.I)
 _EXTERNAL_JS_RE = re.compile(
     r"""(?:\b(?:fetch|import|importScripts|EventSource|WebSocket|Worker|SharedWorker|sendBeacon)\s*\(|"""
     r"""\.src\s*=)\s*["'`]((?:https?:|wss?:)?//[^"'`\s]+)"""
 )
-_ANCHOR_RE = re.compile(r"""<a\b[^>]*?\bhref\s*=\s*["']((?:https?:)?//[^"'\s]+)""", re.I)
 _LOAD_KEYS = ("src", "poster", "image", "img", "icon", "thumbnail")
 # Blocks whose `src` is their own source text, not an address: code that
 # opens with a `//` comment reads as a protocol-relative URL otherwise.
 # What such a block loads is found in its text, like any other string.
 _SOURCE_TEXT_KINDS = ("code", "annotated-code", "live-snippet", "diagram", "svg")
+
+
+# How much a compressed part of one file may open to. A real document's
+# metadata is far smaller; a file built to expand forever is not read on.
+_MAX_UNPACKED = 64 * 1024 * 1024
+_DATA_URI_RE = re.compile(rb"data:[\w.+/-]*(?:;[\w.+=-]*)*;base64,([A-Za-z0-9+/]+={0,2})")
+_PDF_STREAM_RE = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
+_PDF_HEX_RE = re.compile(rb"<([0-9A-Fa-f\s]{16,})>")
+
+
+def _inflated(data: bytes, wbits: int) -> bytes:
+    """What `data` opens to, as far as it does: a PDF stream under another
+    filter is not zlib and gives nothing."""
+    try:
+        return zlib.decompressobj(wbits).decompress(data, _MAX_UNPACKED)
+    except zlib.error:
+        return b""
+
+
+def _readable(data: bytes) -> Iterator[bytes]:
+    """A file's bytes, and the ones a recipient reads by opening it.
+
+    A home path sits in the metadata of a PDF, in a document that is a zip
+    or in an image a page carries as base64, and the raw bytes show none
+    of the three. UTF-16, which a PDF title turns to for a letter like
+    `ş`, reads as text once its zero bytes are out."""
+    yield data
+    if b"\0" in data:
+        yield data.replace(b"\0", b"")
+    for m in _DATA_URI_RE.finditer(data):
+        yield from _readable(base64.b64decode(m.group(1) + b"=" * (-len(m.group(1)) % 4)))
+    if data.startswith(b"%PDF"):
+        for part in [data, *(_inflated(m.group(1), zlib.MAX_WBITS) for m in _PDF_STREAM_RE.finditer(data))]:
+            if part is not data:
+                yield part
+                yield part.replace(b"\0", b"")
+            for m in _PDF_HEX_RE.finditer(part):
+                digits = b"".join(m.group(1).split())
+                yield bytes.fromhex(digits[: len(digits) // 2 * 2].decode("ascii")).replace(b"\0", b"")
+    elif data.startswith(b"PK\x03\x04"):
+        yield from _zip_members(data)
+    elif data.startswith(b"\x1f\x8b"):
+        yield _inflated(data, zlib.MAX_WBITS | 16)
+
+
+def _zip_members(data: bytes) -> Iterator[bytes]:
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            for info in z.infolist():
+                yield info.filename.encode("utf-8")
+                if info.file_size <= _MAX_UNPACKED:
+                    yield z.read(info)
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, zlib.error, OSError):
+        return  # not a zip, encrypted, or a method Python lacks: its bytes were read above
 
 
 def _home_findings(staging: Path, origins: dict[str, list[Path]], texts: dict[Path, str]) -> list[Finding]:
@@ -779,16 +907,22 @@ def _home_findings(staging: Path, origins: dict[str, list[Path]], texts: dict[Pa
     Bytes, not text: a PDF's metadata is where a script's working
     directory ends up, and it is as much a part of what is sent as the
     page is. Each one is reported against the file the author edits.
+    What a PDF draws on its sheets is glyph numbers and is not read.
     """
-    home = str(Path.home()).encode()
-    extra = None if home.startswith((b"/Users/", b"/home/")) else re.compile(re.escape(home) + rb"(?=/)")
+    home = str(Path.home())
+    # This machine's home with nothing after it names the account too. Any
+    # other `/home/x` that ends there may be a web address, so it passes.
+    known = home.startswith(("/Users/", "/home/"))
+    own = re.compile(re.escape(home.encode()) + (rb"(?!/|[\w-]|\.\w)" if known else rb"(?![\w-])"))
     found: dict[tuple, Finding] = {}
     for f in sorted(p for p in staging.rglob("*") if p.is_file()):
         rel = f.relative_to(staging).as_posix()
-        data = f.read_bytes()
-        hits = [m.group(0) for m in _HOME_RE.finditer(data)]
-        if extra is not None:
-            hits += [m.group(0) for m in extra.finditer(data)]
+        hits = dict.fromkeys(
+            m.group(0)
+            for part in _readable(f.read_bytes())
+            for rx in (_HOME_RE, own)
+            for m in rx.finditer(part)
+        )
         for raw in hits:
             token = raw.decode("utf-8", "replace").rstrip(".,;:")
             src, line = _locate(token, origins.get(rel, []), texts)
@@ -831,6 +965,8 @@ def _why_not_carried(href: str, src: Path) -> str:
     if target.is_dir():
         return "names a directory"
     if not cli.asset_within_project(target, src):
+        if _page_target(href, "link", src) is not None:
+            return "is a page outside the project; name it on the command line too if it is meant to be sent"
         return f"names a file outside the project ({cli.project_root_for(src.parent).name}), which is not carried"
     return "names a file the package does not carry"
 
@@ -865,7 +1001,7 @@ def _ref_findings(
         base = (staging / pp.rel).parent
         for href, how in _local_refs(page):
             problem = _dangling(href, how, base, staging)
-            if problem == "missing":
+            if problem == "missing" or (problem == "resolves outside the package" and how == "link"):
                 problem = _why_not_carried(href, pp.src)
             if problem:
                 src, line = _locate(href, [pp.src], texts)
@@ -956,23 +1092,24 @@ def _external(page: dict) -> tuple[list[str], list[str]]:
     loads: list[str] = []
     links: list[str] = []
     for blk in page.get("b") or []:
-        for s in cli._iter_block_strings(blk):
-            text = cli._strip_code(s)
+        for text in _html_texts(blk):
             images = {m.group(1) for m in cli._MD_IMAGE_RE.finditer(text)}
-            loads += [h for h in images if _EXTERNAL_RE.match(h)]
-            loads += (
-                _EXTERNAL_TAG_RE.findall(text)
-                + _EXTERNAL_CSS_RE.findall(text)
-                + _EXTERNAL_JS_RE.findall(text)
-            )
-            links += [
-                h for h in cli._MD_LINK_TARGET_RE.findall(text) if _EXTERNAL_RE.match(h) and h not in images
-            ]
-            links += _ANCHOR_RE.findall(text)
+            loads += [*images, *_EXTERNAL_JS_RE.findall(text)]
+            links += [h for h in cli._MD_LINK_TARGET_RE.findall(text) if h not in images]
+            links += _definition_hrefs(text)
+            for href, fetched in _html_refs(text):
+                (loads if fetched else links).append(href)
         if isinstance(blk, dict):
-            loads += [v for v in _values_at(blk, _LOAD_KEYS) if _EXTERNAL_RE.match(v)]
-            links += [h for h in cli._iter_block_hrefs(blk) if _EXTERNAL_RE.match(h)]
-    return list(dict.fromkeys(loads)), list(dict.fromkeys(links))
+            loads += _values_at(blk, _LOAD_KEYS)
+            links += cli._iter_block_hrefs(blk)
+    return tuple([h for h in dict.fromkeys(found) if _EXTERNAL_RE.match(h)] for found in (loads, links))
+
+
+def _comments(page: dict) -> list[str]:
+    """HTML comments in the page's prose. No reader sees one on the page,
+    and everyone who is sent the package has it, in the `.md` and the JSON."""
+    texts = (cli._strip_code(s) for blk in page.get("b") or [] for s in cli._iter_block_strings(blk))
+    return [m.group(0) for text in texts for m in cli._HTML_COMMENT_RE.finditer(text)]
 
 
 def _values_at(node, keys: tuple[str, ...]):
@@ -990,7 +1127,8 @@ def _values_at(node, keys: tuple[str, ...]):
 
 
 def _external_findings(staging: Path, plan: Plan, texts: dict[Path, str]) -> list[Finding]:
-    """(c) External resource loads are findings; plain links are notes.
+    """(c) External resource loads are findings; plain links are notes, and
+    so are the comments that travel unseen.
 
     Scanned: every packed page, and every carried markdown file, because
     the viewer draws one the way a page draws its body (its images too).
@@ -1022,6 +1160,11 @@ def _external_findings(staging: Path, plan: Plan, texts: dict[Path, str]) -> lis
             seen.add(url)
             where, line = _locate(url, [src], texts)
             out.append(Finding(severity, kind, url, where, line, {rel.as_posix()}))
+        for comment in _comments(page):
+            where, line = _locate(comment, [src], texts)
+            shown = " ".join(comment.split())
+            shown = shown if len(shown) <= 80 else shown[:79] + "…"
+            out.append(Finding("info", "comment", shown, where, line, {rel.as_posix()}))
     return out
 
 
@@ -1089,6 +1232,18 @@ def _validate(pages: list[str], out: str) -> tuple[list[Path], Path]:
     if not out_dir.parent.is_dir():
         raise PackUsageError(f"{out}: its parent directory does not exist")
     return entries, out_dir
+
+
+def _staging(out_dir: Path, what: str) -> tuple[Path, Path]:
+    """(the directory to remove afterwards, the directory to write in).
+
+    Two, because `mkdtemp` makes one only its owner may open, and the tree
+    is renamed into place with the mode it was made with: a web server
+    under another account answered 403 for every page."""
+    holder = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.{what}-", dir=out_dir.parent))
+    staging = holder / what
+    staging.mkdir()
+    return holder, staging
 
 
 def _place(staging: Path, out_dir: Path) -> None:
@@ -1199,7 +1354,7 @@ def run(
     # The vendor copy matters only to a package that carries it; with a
     # shared kit, `oku kit export` is the command that answered for it.
     findings = ([] if kit is not None else _vendor_findings(plan)) + _check_findings(plan)
-    staging = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.pack-", dir=out_dir.parent))
+    holder, staging = _staging(out_dir, "pack")
     try:
         origins, written = _write_tree(plan, staging, kit, sidecar_files)
         findings += written + leak_check(staging, plan, origins, kit)
@@ -1218,7 +1373,7 @@ def run(
         print(f"✗ Pack failed: {e}. Nothing was written to {out}.", file=sys.stderr)
         return EXIT_FINDINGS
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(holder, ignore_errors=True)
     print(f"✓ Packed {len(plan.pages)} page(s), {count} file(s) into {out}")
     print(f"  entry: {plan.pages[0].rel.as_posix()}")
     if kit is not None:
@@ -1406,7 +1561,7 @@ def export_kit(out: str) -> int:
         )
         return EXIT_FINDINGS
     layers = export_layers()
-    staging = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.kit-", dir=out_dir.parent))
+    holder, staging = _staging(out_dir, "kit")
     try:
         for layer, files in layers.items():
             for rel, data in files.items():
@@ -1416,7 +1571,7 @@ def export_kit(out: str) -> int:
         print(f"✗ Export failed: {e}. Nothing was written to {out}.", file=sys.stderr)
         return EXIT_FINDINGS
     finally:
-        shutil.rmtree(staging, ignore_errors=True)
+        shutil.rmtree(holder, ignore_errors=True)
     count = sum(len(files) for files in layers.values())
     total = sum(len(d) for files in layers.values() for d in files.values())
     print(

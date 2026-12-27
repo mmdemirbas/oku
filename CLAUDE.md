@@ -1645,8 +1645,9 @@ publishes a tree, so one report sent out of `atolye/raporlar` took the
 titles of fifty others with it (manifest, llms.txt, Pagefind), its
 carried notes kept their `/Users/...` paths, and its PDF chips opened
 nothing because a PDF is named, never carried. `oku pack` is the shape
-for sending: the named pages, the pages their prose `.md` links reach,
-every file any of them names as a real file (a chip's payload gets the
+for sending: the named pages, the pages of the same project their prose
+`.md` links reach (one past the fence goes only when it is named on the
+command line), every file any of them names as a real file (a chip's payload gets the
 file's relative `url`, which is what makes a PDF chip open it in a tab),
 under the common root of all of it, with the site tree, manifest and
 llms.txt built from those pages alone. No Pagefind (its worker and wasm
@@ -1654,7 +1655,10 @@ would loosen a host's CSP; `_pack.json` carries each page's plain text
 instead) and no rebuild command. The leak check runs on the BUILT
 package, before the swap into `--out`, and reports each hit against the
 markdown that carried it, at its line; there is no flag to skip it,
-because the fix is in the source. Held by `test_pack.py` and
+because the fix is in the source. It reads what a recipient can open, not
+only the bytes: a PDF's compressed streams and UTF-16 title, a zip's
+members, a base64 image inside the page JSON (`_readable`), and a load in
+any spelling HTML has (`_html_refs`). Held by `test_pack.py` and
 `browser/test_pack_under_a_prefix.py`, which serves the package under
 `/d/x/` behind the strict CSP a host would send.
 

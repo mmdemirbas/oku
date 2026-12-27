@@ -167,7 +167,7 @@ oku clean
 
 ## oku pack {#pack}
 
-Adını verdiğiniz sayfaları tek bir dizine yazar; ağaçlarından başka hiçbir şeyi almaz. Bütün bir derlemeden tek bir sayfa paylaşıldığında ağacın geri kalanı da onunla gidiyordu. `site-manifest.json`, llms.txt ve arama dizini yanındaki her sayfanın adını taşıyordu. Sayfanın taşıdığı bir not dosyası da yazıldığı makinedeki mutlak yolları içinde tutuyordu. Bir pakette yalnızca şunlar bulunur: adı verilen sayfalar, bu sayfaların düz yazıdaki `.md` bağlantılarıyla ulaşılan bütün sayfalar ve bunlardan herhangi birinin gösterdiği her yerel dosya. Görseller, PDF'ler dahil `#f/` dosyaları, `.md` notları ve betikler gerçek birer dosya olarak gelir.
+Adını verdiğiniz sayfaları tek bir dizine yazar; ağaçlarından başka hiçbir şeyi almaz. Bütün bir derlemeden tek bir sayfa paylaşıldığında ağacın geri kalanı da onunla gidiyordu. `site-manifest.json`, llms.txt ve arama dizini yanındaki her sayfanın adını taşıyordu. Sayfanın taşıdığı bir not dosyası da yazıldığı makinedeki mutlak yolları içinde tutuyordu. Bir pakette yalnızca şunlar bulunur: adı verilen sayfalar, bu sayfaların düz yazıdaki `.md` bağlantılarıyla ulaşılan, aynı projedeki bütün sayfalar ve bunlardan herhangi birinin gösterdiği her yerel dosya. Görseller, PDF'ler dahil `#f/` dosyaları, `.md` notları ve betikler gerçek birer dosya olarak gelir.
 
 ```bash
 oku pack raporlar/evrad.md --out ~/share/evrad
@@ -184,9 +184,9 @@ Dizin, içinde yalnızca bu sayfaların olduğu bir dist/site ağacıdır. Büt�
 
 | Bulgu | Anlamı |
 |---|---|
-| `home-path` | Paketteki herhangi bir dosyada bir ev dizinine giden yol (`/Users/<ad>/`, `/home/<ad>/`). Düzelteceğiniz dosyada gösterilir: yolu pakete taşıyan not dosyası ve satırı. |
-| `outside-package` | Paketteki bir dosyaya varmayan yerel bir başvuru. Proje dışında kalan bir dosya, kökten başlayan bir yol ya da var olmayan bir sayfaya bağlantı olabilir. |
-| `external-load` | Başka bir kaynaktan yüklenen betik, stil dosyası, görsel, yazı tipi, çerçeve ya da istek. Başka sitelere düz bağlantılara izin verilir; bunlar not olarak listelenir. |
+| `home-path` | Paketteki herhangi bir dosyada bir ev dizinine giden yol (`/Users/<ad>/`, `/home/<ad>/`). PDF'in üst verisi, `.docx` ve `.xlsx` dosyalarının parçaları ve sayfanın içindeki görseller de okunur; PDF'in sayfalarına çizilen metin okunmaz. Düzelteceğiniz dosyada gösterilir: yolu pakete taşıyan not dosyası ve satırı. |
+| `outside-package` | Paketteki bir dosyaya varmayan yerel bir başvuru. Proje dışında kalan bir dosya ya da sayfa, kökten başlayan bir yol ya da var olmayan bir sayfaya bağlantı olabilir. Başka bir projenin sayfası ancak komut satırında adı verilirse pakete girer. |
+| `external-load` | Başka bir kaynaktan yüklenen betik, stil dosyası, görsel, yazı tipi, çerçeve ya da istek. Başka sitelere düz bağlantılara izin verilir; bunlar not olarak listelenir. HTML yorumları da not olarak listelenir: okur onu sayfada görmez, ama paketi alan herkes ona sahip olur. |
 | `check` | Paketlenen bir sayfa için `oku check` komutunun bildirdiği bir hata. |
 | `kit-incomplete` | Kitin yerel kopyası eksik; sayfalar bir CDN'e başvururdu. |
 
@@ -194,20 +194,20 @@ Denetimi atlatan bir seçenek yoktur. Kaynağı düzeltip yeniden paketleyin. 2 
 
 ### Birçok paket için tek kit {#pack-kit-url}
 
-Çok sayıda paket sunan bir sunucunun her pakette kitin ayrı bir kopyasını tutması gerekmez. `--kit-url`, sunucunun [`oku kit export`](#kit-export) ile yazılmış tek kopyayı sunduğu adresi verir:
+Çok sayıda paket sunan bir sunucunun her pakette kitin ayrı bir kopyasını tutması gerekmez. `--kit`, [`oku kit export`](#kit-export) ile yazılmış kiti; `--kit-url`, sunucunun onu sunduğu adresi verir:
 
 ```bash
-oku kit export --out ~/share/kit
-oku pack raporlar/evrad.md --out ~/share/evrad --kit-url /k/3f9a/
+oku kit export --out ~/share/k
+oku pack raporlar/evrad.md --out ~/share/evrad --kit ~/share/k --kit-url /k/
 
 # ✓ Packed 1 page(s), 12 file(s) into /Users/you/share/evrad
 #   entry: raporlar/evrad.html
-#   kit:   /k/3f9a/ (not carried; serve `oku kit export` there)
+#   kit:   /k/ + core-837c63c05697ffd1, fonts-1ca9514ee0aabc85, katex-c851dfdfff55f45a, mermaid-c7edbe33be3ba58a, prism-5dbf9d52ebfeaf7b (not carried; serve the export there)
 ```
 
-Bu durumda pakette `_oku/` dizini olmaz. Sayfanın kite yaptığı her başvuru bu adrese gider. Her sayfadaki betikler ve stil dosyası `?v=` damgalarıyla birlikte oraya bakar. Stil dosyasının adını verdiği yazı tipleri de oradan gelir. Sayfanın sonradan yüklediği dosyalar da öyle: mermaid, Prism ve sözdizimi tanımları, İngilizce olmayan bir sayfanın çeviri tablosu, `kit.json` dosyasında adı geçen sözlük ve bağlantı kayıtları. Her sayfa paketin kökünü de kendi konumuna göre yazar. Böylece paket hangi yol öneki altında sunulursa sunulsun çalışır. `_pack.json` dosyasına `"kit": {"url": "/k/3f9a/"}` eklenir. Sunucu buradan sayfaların kiti bu adreste beklediğini öğrenir.
+Bu durumda pakette `_oku/` dizini olmaz. Sayfanın kite yaptığı her başvuru, aradığını tutan katmana gider. Her sayfadaki betikler ve stil dosyası çekirdek katmana bakar; `?v=` damgası taşımazlar, çünkü katmanın adı içeriğiyle birlikte zaten değişir. Yazı tipleri, stil dosyası üzerinden yazı tipi katmanından gelir. Sayfanın sonradan yüklediklerinden mermaid, KaTeX, Prism ve sözdizimi tanımları kendi katmanlarından; İngilizce olmayan bir sayfanın çeviri tablosu ile `kit.json` dosyasında adı geçen sözlük ve bağlantı kayıtları çekirdekten gelir. Her sayfa paketin kökünü de kendi konumuna göre yazar. Böylece paket hangi yol öneki altında sunulursa sunulsun çalışır. `_pack.json` dosyasına `"kit": {"url": "/k/", "layers": [...]}` eklenir. Sunucu, sayfaların o adreste hangi katmanları beklediğini buradan öğrenir.
 
-Adres kökten başlayan ve `/` ile biten bir yol olmalıdır. Başka her biçim 2 koduyla reddedilir: göreli bir yol, bir şema ya da sunucu adı, bir sorgu, boş ya da nokta olan bir bölüm. Denetim bu seçenek yokken nasıl çalışıyorsa öyle çalışır. Tek fark, kit adresinin altındaki bir başvurunun paketle değil, `oku kit export` komutunun yazdığı dosyalarla karşılaştırılmasıdır. `--kit-url` verilmezse hiçbir şey değişmez.
+`--kit` ile `--kit-url` birlikte verilir. Adres kökten başlayan ve `/` ile biten bir yol olmalıdır. Başka her biçim 2 koduyla reddedilir: göreli bir yol, bir şema ya da sunucu adı, bir sorgu, boş ya da nokta olan bir bölüm. Başka bir oku sürümünün yazdığı kit de 2 koduyla reddedilir, çünkü bu sürümün sayfalarını o sürümün çizicisi çalıştırırdı. Denetim bu seçenekler yokken nasıl çalışıyorsa öyle çalışır. Tek fark, kit adresinin altındaki bir başvurunun paketle değil, dışa aktarılan kitin dosyalarıyla karşılaştırılmasıdır. Seçenekler verilmezse hiçbir şey değişmez.
 
 ### Taşınan dosyalar ayrı dosya olarak {#pack-sidecar-files}
 
@@ -217,21 +217,30 @@ Bir sayfa, rozetlerinin adını verdiği her dosyanın metnini varsayılan olara
 oku pack raporlar/evrad.md --out ~/share/evrad --sidecar-files
 ```
 
-Bu durumda sunucu `_oku-files/` altındaki her dosyayı, paket köküne göre yolundan, GET ile sunmalıdır. Metin dosyaları `.txt` ile biter, resimler kendi uzantısını korur. Dosyanın adı içeriğinin SHA-256 özetidir, bu yüzden sunucu onu süresiz önbellekte tutabilir. `_pack.json` bu dosyaları da her dosya gibi listeler. Bir dosya gelmezse rozetin kartı ve görüntüleyici bunu söyler ve HTTP durumunu verir. Denetim bu dosyaları da okur, yani birinde geçen bir ev dizini yolu paketlemeyi yine durdurur.
+Bu durumda sunucu `_oku-files/` altındaki her dosyayı, paket köküne göre yolundan, GET ile sunmalıdır. Metin dosyaları `.txt` ile biter, resimler kendi uzantısını korur. Dosyanın adı içeriğinin SHA-256 özetinin başıdır, bu yüzden sunucu onu süresiz önbellekte tutabilir. `_pack.json` bu dosyaları da her dosya gibi listeler. Bir dosya gelmezse rozetin kartı ve görüntüleyici bunu söyler ve HTTP durumunu verir. Denetim bu dosyaları da okur, yani birinde geçen bir ev dizini yolu paketlemeyi yine durdurur.
 
 ## oku kit export {#kit-export}
 
-Bir sayfanın çalışırken yüklediği kiti yazar. Sunucu bu kopyayı bir kez, paketlerin [`--kit-url`](#pack-kit-url) ile verdiği adreste sunar.
+Bir sayfanın çalışırken yüklediği kiti yazar. Sunucu onu, [`--kit`](#pack-kit-url) ile hazırlanan bütün paketler için bir kez sunar.
 
 ```bash
-oku kit export --out ~/share/kit
+oku kit export --out ~/share/k
 
-# ✓ Exported kit 2026-10-17-r128: 321 file(s), 6.0 MB into /Users/you/share/kit
+# ✓ Exported kit 2026-12-27-r136: 5 layers, 349 file(s), 8.6 MB into /Users/you/share/k
+#   core-837c63c05697ffd1  16 file(s), 0.9 MB
+#   fonts-1ca9514ee0aabc85  14 file(s), 0.8 MB
+#   katex-c851dfdfff55f45a  22 file(s), 0.6 MB
+#   mermaid-c7edbe33be3ba58a  1 file(s), 5.8 MB
+#   prism-5dbf9d52ebfeaf7b  296 file(s), 0.6 MB
 ```
 
-İçinde chrome.css, chrome.js, chrome-boot.js ve renderer.js, `i18n/`, `glossary/` ve `extrefs/` tabloları ve mermaid, Prism ile yazı tiplerinin bulunduğu `vendor/` vardır. `schema/` dışarıda kalır, çünkü hiçbir sayfa bir şema ya da `examples.json` yüklemez. Bu dosyalar `oku check` ve `oku spec` için vardır.
+Her katman, içeriğinden adlandırılmış bir dizindir: 16 onaltılık basamak, katmanın içindeki yollarla yazılmış ve sıralanmış `yol<TAB>sha256` satırlarının SHA-256 özetinin başıdır. Çekirdekte chrome.css, chrome.js, chrome-boot.js ve renderer.js her derlemenin gönderdiği gibi küçültülmüş hâlde durur; `i18n/`, `glossary/` ve `extrefs/` tabloları da oradadır. Öteki dört katman yerel kopyaları tutar, her dosya `vendor/` altındaki yoluyla. `schema/` dışarıda kalır, çünkü hiçbir sayfa bir şema ya da `examples.json` yüklemez. Bu dosyalar `oku check` ve `oku spec` için vardır.
 
-Kurulu aynı oku her çalıştırmada aynı baytları yazar ve bunların içinde zaman damgası yoktur. Bu sayede sunucu kopyaya içeriğinden türettiği bir ad verebilir. Kopyada sabitlenmiş Prism sürümünün bütün sözdizimi tanımları bulunur (293 dosya, 0,56 MB, `~/.cache/oku/` altına bir kez indirilir). Bu makinedeki derlemelerin o güne kadar indirdiği tanımlar alınmaz. O küme büyür, her yeni tanım kopyanın adını değiştirir ve her okur kiti yeniden indirmek zorunda kalırdı.
+Katmanlar yeni bir oku sürümünün okura maliyetini küçük tutar. Yalnızca oku'nun kendi kodunu değiştiren bir sürüm yalnızca çekirdeğin adını değiştirir; mermaid, KaTeX, yazı tipleri ve sözdizimi tanımları adlarını korur. Her adresi kalıcı olarak tutan bir sunucu okura yalnızca yeni çekirdeği gönderir ve yalnızca onu saklar. Yeni yazı tipleri çekirdeği de değiştirir, çünkü stil dosyası yazı tipi katmanının adını verir.
+
+Kurulu aynı oku her çalıştırmada aynı baytları yazar ve bunların içinde zaman damgası yoktur. Bu yüzden prism katmanı, bu makinedeki derlemelerin o güne kadar indirdiği tanımları değil, sabitlenmiş Prism sürümünün bütün sözdizimi tanımlarını taşır (293 dosya, `~/.cache/oku/` altına bir kez indirilir). O küme büyür ve her yeni tanım katmanın adını değiştirirdi.
+
+`--out` yalnızca bu oku'nun katmanlarını tutar; oradaki önceki bir dışa aktarımın yerini alır. Dizini kendisi sunan bir sunucu, her yeni dışa aktarımı eskilerin yanına kopyalayarak önceki katmanları korur; iki katman hiçbir zaman aynı adı taşımaz.
 
 Yerel kopya eksikse ya da bir sözdizimi tanımı indirilemezse 1 koduyla çıkar ve hiçbir şey yazmaz. `--out` dizininde bir kit dışa aktarımının yazmayacağı bir dosya varsa 2 koduyla çıkar.
 
