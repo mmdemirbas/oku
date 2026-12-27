@@ -835,6 +835,7 @@ class TestPayloadBudget:
     # Then by the sheet a page prints on (`@page`, page numbers, code and
     # table labels that survive print, transitions off) and labels Mermaid
     # can measure with Reduce Motion on: 1,598,567.
+    # Then by the sideways subgraphs of a top-down chart: 1,598,867.
     KIT_BUDGET_BYTES = 1_599_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
