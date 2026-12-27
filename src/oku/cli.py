@@ -6409,6 +6409,41 @@ def find_unparseable_json(root: Path) -> list[tuple[Path, str]]:
     return bad
 
 
+def tree_issues(pages: list, root: Path) -> list[dict]:
+    """Everything `oku check` reports about a tree: its pages, the files
+    that did not become pages, and the sources a page JSON hides.
+
+    One function for check, build and done. Each had its own sum of these,
+    and each sum was short somewhere: the build and `oku done` drew a page
+    from a `.json` shadowing the `.md` that was edited and called it clean,
+    and `oku check --fix` forgot a broken kit.json once it had rewritten
+    anything."""
+    return check_pages(pages, root) + unparseable_json_issues(root) + _shadowed_source_issues(pages)
+
+
+def _shadowed_source_issues(pages: list) -> list[dict]:
+    """A real .json page next to a .md source silently WINS in discovery
+    and serving, so the rendered page stops following the source the author
+    edits. This exact failure (a stale global `oku init` materialising v1
+    .json shadows over every docs/*.md) once broke a whole review pass — it
+    must never again be silent."""
+    out = []
+    for p, _data in pages:
+        source = _source_sibling(p)
+        if p.suffix == ".json" and p.exists() and source.exists():
+            out.append(
+                {
+                    "path": p,
+                    "severity": "error",
+                    "code": "shadowed-source",
+                    "where": "(file)",
+                    "message": f"Real page-JSON shadows the {source.name} source — the rendered page "
+                    f"ignores the source file. Delete the .json (it is derived) or the source.",
+                }
+            )
+    return out
+
+
 def unparseable_json_issues(root: Path) -> list[dict]:
     """`find_unparseable_json` as issue rows, for every surface.
 
@@ -6586,16 +6621,12 @@ def cmd_check(args: argparse.Namespace) -> int:
       1 — at least one error (or any warning when --strict).
     """
     root = Path.cwd()
-    # Unparseable JSON has to be surfaced BEFORE find_json_pages drops
-    # it — otherwise an authored page with a misplaced comma silently
-    # disappears from the nav and check still reports "all clean".
-    bad_json = unparseable_json_issues(root)
     pages = find_json_pages(root)
     if not pages:
         print(f"✗ No page-JSON files found under {root}", file=sys.stderr)
         return 1
 
-    issues = check_pages(pages, root) + bad_json
+    issues = tree_issues(pages, root)
 
     if getattr(args, "fix", False):
         # Rewrite first, then fall through and check the tree AS
@@ -6617,32 +6648,9 @@ def cmd_check(args: argparse.Namespace) -> int:
             _PAGE_SOURCE_OF.clear()
             _PAGE_BLOCK_LINES.clear()
             pages = find_json_pages(root)
-            issues = check_pages(pages, root)
+            issues = tree_issues(pages, root)
         else:
             print("✎ nothing to rewrite")
-
-    # Shadowed sources — a real .json page next to a .md source
-    # silently WINS in discovery and serving, so the
-    # rendered page stops following the source the author edits. This
-    # exact failure (a stale global `oku init` materialising v1 .json
-    # shadows over every docs/*.md) once broke a whole review pass —
-    # it must never again be silent.
-    for p, _data in pages:
-        if p.suffix != ".json" or not p.exists():
-            continue
-        for sib in (_source_sibling(p),):
-            if sib.exists():
-                issues.append(
-                    {
-                        "path": p,
-                        "severity": "error",
-                        "code": "shadowed-source",
-                        "where": "(file)",
-                        "message": f"Real page-JSON shadows the {sib.name} source — the rendered page "
-                        f"ignores the source file. Delete the .json (it is derived) or the source.",
-                    }
-                )
-                break
 
     if args.json:
         if not _HAS_JSONSCHEMA:
@@ -8841,12 +8849,11 @@ def _cmd_build(args: argparse.Namespace) -> int:
     # standalone linter would have rejected. Soft-fails without
     # jsonschema (the structural checks still run).
     if json_pages:
-        # The same scan `oku check` runs, and for the reason the build
-        # needs it more: `find_json_pages` has already dropped anything
-        # that would not parse, so without this the build's report is
-        # taken over the pages that survived and says nothing about the
-        # one that did not.
-        check_issues = check_pages(json_pages, root) + unparseable_json_issues(root)
+        # What `oku check` reports, the files that did not become pages
+        # included: `find_json_pages` has already dropped anything that
+        # would not parse, so a report over what it returned says nothing
+        # about the one that did not.
+        check_issues = tree_issues(json_pages, root)
         errors = [i for i in check_issues if i["severity"] == "error"]
         warnings = [i for i in check_issues if i["severity"] == "warning"]
         if errors:
@@ -11425,6 +11432,27 @@ class _VerifySiteHandler(http.server.SimpleHTTPRequestHandler):
             pass
 
 
+class BrowserMissing(Exception):
+    """Playwright is installed and the browser it pins is not."""
+
+
+def launch_browser(browser_type):  # noqa: ANN001, ANN201 - playwright's own types, an optional import
+    """`browser_type.launch()`, with a browser that is not installed said in
+    a sentence naming the command that installs it."""
+    from playwright.sync_api import Error
+
+    try:
+        return browser_type.launch()
+    except Error as err:
+        if "Executable doesn't exist" not in str(err):
+            raise
+        name = getattr(browser_type, "name", "chromium")
+        raise BrowserMissing(
+            f"the {name} this playwright pins is not installed; "
+            f"run `{sys.executable} -m playwright install {name}`"
+        ) from err
+
+
 def _verify_one(new_page, url: str, rel: str, sizes: list[tuple[int, int, str]]) -> list[str]:
     """Open one page and record everything a source check cannot see.
 
@@ -11530,7 +11558,11 @@ def cmd_verify(args: argparse.Namespace) -> int:
 
     desk = [(1440, 900, "@1440px"), (360, 900, "@360px")]
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        try:
+            browser = launch_browser(p.chromium)
+        except BrowserMissing as err:
+            print(f"✗ oku verify: {err}", file=sys.stderr)
+            return 2
         for html in standalone:
             failures += _verify_one(browser.new_page, html.as_uri(), str(html.relative_to(root)), desk)
 
@@ -11569,16 +11601,9 @@ def cmd_verify(args: argparse.Namespace) -> int:
         # and a second engine in memory; the default run is unchanged.
         if getattr(args, "webkit", False):
             try:
-                webkit = p.webkit.launch()
-            except Exception as err:  # noqa: BLE001 - playwright raises a bare Error for a missing browser
-                if "Executable doesn't exist" not in str(err):
-                    raise
-                print(
-                    "✗ oku verify --webkit needs the WebKit build this playwright pins: "
-                    f"run `{Path(sys.executable).name} -m playwright install webkit` with the "
-                    f"python that runs oku ({sys.executable})",
-                    file=sys.stderr,
-                )
+                webkit = launch_browser(p.webkit)
+            except BrowserMissing as err:
+                print(f"✗ oku verify --webkit: {err}", file=sys.stderr)
                 return 2
             # An iPhone's viewport, touch and DPR: `(pointer: coarse)` and
             # `(hover: none)` decide which controls are drawn, so a desk
@@ -11682,17 +11707,21 @@ def cmd_done(args: argparse.Namespace) -> int:
         _PAGE_SOURCE_OF.clear()
         _PAGE_BLOCK_LINES.clear()
         pages = find_json_pages(root)
-        return pages, check_pages(pages, root) + unparseable_json_issues(root)
+        return pages, tree_issues(pages, root)
+
+    def is_mine(issue: dict) -> bool:
+        # A `.json` shadowing the page is reported at the `.json`.
+        path = Path(issue["path"]).resolve()
+        return path == md or (path.suffix == ".json" and _source_sibling(path) == md)
 
     pages, issues = run_check()
-    moved = apply_path_chip_fixes(issues, root)
+    # This page's own slips. The same one in a page beside it is left to
+    # whoever is writing that page.
+    moved = apply_path_chip_fixes([i for i in issues if is_mine(i)], root)
     if moved:
         total = sum(len(paths) for _src, paths in moved)
         print(f"✎ rewrote {total} path(s) in code spans into #f/ chips")
         pages, issues = run_check()
-
-    def is_mine(issue: dict) -> bool:
-        return Path(issue["path"]).resolve() == md
 
     data = next((d for p, d in pages if Path(_PAGE_SOURCE_OF.get(p, p)).resolve() == md), None)
     mine = [i for i in issues if is_mine(i) and i["severity"] in ("error", "warning")]
@@ -11755,7 +11784,12 @@ def cmd_done(args: argparse.Namespace) -> int:
         print(f"→ built, unverified: {built}")
         return 2
     with sync_playwright() as p:
-        browser = p.chromium.launch()
+        try:
+            browser = launch_browser(p.chromium)
+        except BrowserMissing as err:
+            print(f"! not verified in a browser: {err}. Say so when you deliver.")
+            print(f"→ built, unverified: {built}")
+            return 2
         try:
             failures = _verify_one(
                 browser.new_page, built.as_uri(), rel_md, [(1440, 900, "@1440px"), (360, 900, "@360px")]

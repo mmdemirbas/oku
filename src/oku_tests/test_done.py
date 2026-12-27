@@ -128,3 +128,51 @@ def test_anything_but_a_markdown_page_is_refused(tmp_path, capsys) -> None:
     (tmp_path / "p.json").write_text("{}", encoding="utf-8")
     assert _done(tmp_path / "p.json") == 1
     assert _done(tmp_path / "missing.md") == 1
+
+
+def test_only_the_page_named_is_rewritten(tmp_path, capsys) -> None:
+    """The gate is for one page. The same slip in a page beside it is that
+    page's business: its author may be in the middle of it."""
+    (tmp_path / "kit.json").write_text("{}", encoding="utf-8")
+    (tmp_path / "src").mkdir()
+    (tmp_path / "src" / "tool.py").write_text("print('hi')\n", encoding="utf-8")
+    page = _page(tmp_path / "p.md", CLEAN + "\nThe code lives in `src/tool.py`.\n")
+    other = _page(tmp_path / "other.md", CLEAN + "\nIt is `src/tool.py` here too.\n", title="Other")
+    before = other.read_bytes()
+    assert _done(page) == 0
+    assert "#f/src/tool.py" in page.read_text(encoding="utf-8")
+    assert other.read_bytes() == before
+
+
+def test_a_page_a_json_shadows_is_not_delivered(tmp_path, capsys) -> None:
+    """The build draws the `.json` beside a `.md`, so the gate named a file
+    holding the old page and called it done."""
+    page = _page(tmp_path / "p.md", CLEAN)
+    (tmp_path / "p.json").write_text('{"k":"page","t":"Old","m":{},"b":["## Old"]}', encoding="utf-8")
+    assert _done(page) == 1
+    out = capsys.readouterr().out
+    assert "shadowed-source" in out and "deliver" not in out
+
+
+def test_no_chromium_is_said_and_the_built_file_named(tmp_path, capsys, monkeypatch) -> None:
+    """The package is there and its browser is not: a fresh install."""
+    sync_api = pytest.importorskip("playwright.sync_api")
+
+    class _Playwright:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc) -> None:
+            return None
+
+        class chromium:  # noqa: N801 - playwright's own name
+            @staticmethod
+            def launch():
+                raise sync_api.Error("BrowserType.launch: Executable doesn't exist at /x/chrome")
+
+    monkeypatch.setattr(sync_api, "sync_playwright", _Playwright)
+    page = _page(tmp_path / "p.md", CLEAN)
+    assert _done(page, browser=True) == 2
+    out = capsys.readouterr().out
+    assert "not verified" in out and "playwright install chromium" in out
+    assert out.strip().splitlines()[-1].endswith("p.html")

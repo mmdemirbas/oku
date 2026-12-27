@@ -1131,6 +1131,45 @@ class TestAJsonThatWillNotParse:
         assert rc == 0, capsys.readouterr().out
         assert (tmp_path / "dist" / "standalone" / "good.html").exists()
 
+    def test_a_fix_does_not_lose_what_it_did_not_fix(self, tmp_path, capsys, monkeypatch) -> None:
+        """`--fix` checked the tree again after rewriting and left this scan
+        out of the second look: exit 0 over a kit.json that does not parse."""
+        monkeypatch.chdir(tmp_path)
+        (tmp_path / ".git").mkdir()
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "x.py").write_text("x = 1\n", encoding="utf-8")
+        self._page(tmp_path)
+        with (tmp_path / "good.md").open("a", encoding="utf-8") as fh:
+            fh.write("\nSee `src/x.py`.\n")
+        (tmp_path / "kit.json").write_text('{"name": "P",}', encoding="utf-8")
+        args = self._Args()
+        args.fix = True
+        assert cli.cmd_check(args) == 1
+        out = capsys.readouterr().out
+        assert "rewrote 1 path(s)" in out and "json-parse-failed" in out
+
+    def test_the_build_refuses_a_source_its_json_shadows(self, tmp_path, capsys, monkeypatch) -> None:
+        """`oku check` calls it an error; the build drew the old page and
+        said the tree was clean."""
+        monkeypatch.chdir(tmp_path)
+        self._page(tmp_path)
+        (tmp_path / "good.json").write_text('{"k":"page","t":"Old","m":{},"b":["## Old"]}', encoding="utf-8")
+        assert cli.cmd_build(argparse.Namespace(no_search=True, no_vendor=True)) == 1
+        assert "shadowed-source" in capsys.readouterr().out
+        assert not (tmp_path / "dist").exists()
+
+    def test_a_reference_link_to_a_missing_page_is_reported(self, tmp_path, capsys, monkeypatch) -> None:
+        """`[words][label]` goes where its definition says, and only the
+        inline spelling was ever resolved."""
+        monkeypatch.chdir(tmp_path)
+        self._page(tmp_path)
+        with (tmp_path / "good.md").open("a", encoding="utf-8") as fh:
+            fh.write("\nSee [it][z] and [that][y].\n\n[z]: nowhere.md\n[y]: good.md\n")
+        cli.cmd_check(self._Args())
+        out = capsys.readouterr().out
+        assert "unresolved-link" in out and "nowhere.md" in out
+        assert "good.md)" not in out
+
 
 # ---------- find_kit_json placement priority ----------
 #
