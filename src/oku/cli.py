@@ -7457,9 +7457,7 @@ def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = N
             html = _INLINE_MANIFEST_RE.sub(lambda m: f"window.__okuManifest={fresh};</script>", html, count=1)
         html = _with_html_lang(_mark_built(html), _built_language(page_data, manifest))
         dest_html.write_text(
-            _with_html_lazy_figures(
-                _with_html_style(html, _page_style(_page_meta(page or {}), src)), page
-            ),
+            _with_html_lazy_figures(_with_html_style(html, _page_style(_page_meta(page or {}), src)), page),
             encoding="utf-8",
         )
 
