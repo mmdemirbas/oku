@@ -224,7 +224,9 @@ def test_a_page_prints_whole_from_local_files(tmp_path: Path, browser) -> None:
         assert chrome not in whole, f"{chrome!r} printed"
 
     # The type is the vendored type, embedded.
-    fonts = set(re.findall(rb"/BaseFont\s*/[A-Z]{6}\+([A-Za-z0-9-]+)", data))
+    # A variable face is written as Type 3 glyphs, which have a name in the
+    # font's descriptor and no BaseFont.
+    fonts = set(re.findall(rb"/FontName\s*/[A-Z]{6}\+([A-Za-z0-9-]+)", data))
     names = b" ".join(fonts)
     for face in (b"Atkinson", b"Bricolage", b"JetBrains", b"KaTeX"):
         assert face in names, f"{face.decode()} is not embedded: {sorted(fonts)}"

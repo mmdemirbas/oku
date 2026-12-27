@@ -2670,7 +2670,7 @@ tested as text, and the first PDF anyone looked at had one letter of code
 per line (docs/charts.md came to 447 pages, 88 after). Three traps, all in
 chrome.css's `@media print`. A grid cell taken out with `display: none`
 moves the next one into its column: the fold marker was the second of a
-code line's three, so it is `visibility: hidden`. A repeated `<thead>`
+code line's three, so the code names its column. A repeated `<thead>`
 paints its cells and not a button inside them, so the sort button is
 `display: contents` there. And a transition starts when the media flips,
 so the sheet is taken with the screen's colours: transitions are off in
