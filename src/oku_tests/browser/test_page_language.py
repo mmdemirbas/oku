@@ -24,6 +24,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 from pathlib import Path
 
 import pytest
@@ -131,10 +132,13 @@ def test_the_delivered_html_carries_the_language(built, tree) -> None:
     """In the file itself, not only after the renderer runs: the first
     layout is the one that hyphenates, and a language arriving after it
     re-breaks every paragraph on the page."""
-    html = (built / tree / "tr-page.html").read_text(encoding="utf-8")
-    assert '<html lang="tr">' in html
-    assert '<html lang="en">' not in html
-    assert '<html lang="en">' in (built / tree / "en-page.html").read_text(encoding="utf-8")
+    for page, lang in (("tr-page.html", "tr"), ("en-page.html", "en")):
+        html = (built / tree / page).read_text(encoding="utf-8")
+        tags = re.findall(r"<html\b[^>]*>", html)
+        assert tags, f"{page} has no <html> tag"
+        # The tag carries the page's style too, so the attribute is read,
+        # and once: a second `lang` is one the browser ignores.
+        assert re.findall(r'\slang="([^"]*)"', tags[0]) == [lang], tags[0]
 
 
 def test_the_browser_reads_it(built, browser) -> None:
