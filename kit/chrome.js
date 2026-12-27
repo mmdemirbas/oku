@@ -10295,7 +10295,7 @@ function okuNames(labels, slot, x, y, kind) {
   // Turned names sit slot × sin 40° apart: under a line of text they would
   // be drawn through each other, so then every other one is named. A name
   // runs down and to the left, and stops at the figure's edge.
-  var A = 40 * Math.PI / 180, every = Math.max(1, Math.ceil(15 / (slot * Math.sin(A)))), low = 0, svg = '';
+  var A = 40 * Math.PI / 180, every = Math.max(1, Math.ceil(17 / (slot * Math.sin(A)))), low = 0, svg = '';
   labels.forEach(function (l, i) {
     if (i % every) return;
     var at = x(i) + 4, short = okuCut(l, Math.min(130, (at - 2) / Math.cos(A)), kind || 'tick');
@@ -11392,7 +11392,7 @@ class OkuChart extends HTMLElement {
     var parts = [this._open(W, H, 'okc-heatmap', 'Heatmap')];
     // Turned lines sit cw × sin 45° apart; closer than a line of text they
     // would be drawn through each other.
-    var every = turned ? Math.max(1, Math.ceil(14 / (cw * 0.71))) : 1;
+    var every = turned ? Math.max(1, Math.ceil(17 / (cw * 0.71))) : 1;
     if (hasCols) for (var c = 0; c < cols; c += every) {
       var cxp = (left + c * cw + cw / 2).toFixed(1), full = String(x.col_labels[c] || '');
       var short = turned ? okuCut(full, turnW, 'tick') : full;
@@ -12987,7 +12987,7 @@ class OkuChart extends HTMLElement {
       parts.push('<g class="okc-series" data-series-idx="' + si + '"><path d="' + curve(edge) + ' ' + curve(next, true) + ' Z" fill="' + palette[si] + '" class="okc-stream-band" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: s.label || '', kv: categories.length > 12 ? [{ kit: 'max', v: fmtReading(Math.max.apply(null, categories.map(function (_, i) { return at(s, i); }))) }] : categories.map(function (c, i) { return { k: String(c), v: fmtReading(at(s, i)) }; }) })) + '"><title>' + escapeXml(s.label || '') + '</title></path></g>');
       edge = next;
     });
-    var fit = okuFitAxisTicks(categories, { slot: W / n });
+    var fit = okuFitAxisTicks(categories, { slot: W / (n - 1), edge: true });
     categories.forEach(function (c, i) {
       if (fit.shows(i)) parts.push(fit.text(sx(i).toFixed(1), foot + 18, c, 'okc-tick', i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'));
     });
@@ -15425,7 +15425,10 @@ function okuFitAxisTicks(labels, opts) {
   if (shown.length && shown[shown.length - 1] !== last) {
     // The end of the range is the one a reader looks for, so it is always
     // labelled, and the one before it goes when the two would touch.
-    if (((last - shown[shown.length - 1]) * slot - gap) * part < need) shown.pop();
+    // Against the width the labels are cut to, which can be more than
+    // `need`: the last pair stands closer than the others.
+    var drawn = Math.min(widest, (slot * step - gap) * part);
+    if (((last - shown[shown.length - 1]) * slot - gap) * part < drawn) shown.pop();
     shown.push(last);
   }
   var isShown = {};

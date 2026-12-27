@@ -135,9 +135,31 @@ def test_no_visible_label_is_a_one_letter_stub_on_a_phone(browser, served, varia
     )
 
 
-def test_the_rule_actually_hides_something_on_a_phone(phone_wordy):
+# A drawing with room for two letters of a word, put on the page as is: the
+# kit's own charts now leave room for every name, so none of them can be
+# relied on to need the rule.
+NO_ROOM = """() => {
+  const main = document.querySelector('main');
+  main.insertAdjacentHTML('beforeend', '<div><svg class="okc-svg" id="no-room" width="60" height="20"'
+    + ' viewBox="0 0 60 20" style="overflow:hidden;width:60px"><text x="40" y="14" font-size="12">Throughput</text></svg></div>');
+  const svg = document.getElementById('no-room');
+  __okuFitSvgTextToViewBox(svg);
+  const t = svg.querySelector('text');
+  return {hidden: t.hasAttribute('data-oku-fit-hidden'), visibility: getComputedStyle(t).visibility,
+          title: (t.querySelector('title') || {}).textContent};
+}"""
+
+
+def test_a_label_with_no_room_is_hidden_and_keeps_its_word(browser, served):
     """Without this the stub test passes on a fit that never runs."""
-    assert any(r["hidden"] for r in phone_wordy), "no label was hidden — the long fixture stopped being long"
+    pg = browser.new_page(viewport={"width": 360, "height": 900})
+    try:
+        pg.goto(f"{served}/plain.html")
+        page_quiet(pg)
+        got = pg.evaluate(NO_ROOM)
+    finally:
+        pg.close()
+    assert got == {"hidden": True, "visibility": "hidden", "title": "Throughput"}
 
 
 def test_a_hidden_label_is_still_on_its_marks_reading(phone_wordy):
