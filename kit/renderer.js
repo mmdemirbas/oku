@@ -2112,17 +2112,27 @@
    * which is in English or the page's language depending on whether the
    * string table had arrived — so a block is the same block while its
    * author's text is the same, on any rebuild, in either tree. A unit
-   * with no words of its own has no identity and is never marked. */
+   * with no words of its own has no identity and is never marked.
+   *
+   * A number the page counts is the kit's word too: a source cited, a
+   * footnote or an equation added near the top renumbers every later
+   * one, and each block holding a later number read as changed. */
+  const COUNTED = '[data-oku-t], .okt-cite-ref, .okt-ref-num, .okt-fn-ref, .okt-eqnum, .okt-xref';
   function unitDigest(node) {
     if (node.nodeType !== 1 || node.hasAttribute('data-oku-t')) return null;
     let text = '';
     const walk = document.createTreeWalker(node, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
       acceptNode(n) {
-        if (n.nodeType === 1) return n.hasAttribute('data-oku-t') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
+        if (n.nodeType === 1) return n.matches(COUNTED) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP;
         return NodeFilter.FILTER_ACCEPT;
       },
     });
     while (walk.nextNode()) text += walk.currentNode.nodeValue + ' ';
+    // What a number stood for is the author's, so naming another source
+    // or another figure is a change.
+    node.querySelectorAll('.okt-cite-num, .okt-xref').forEach((a) => {
+      text += ' @' + (a.getAttribute('data-oku-ref') || a.getAttribute('data-oku-xref'));
+    });
     text = text.replace(/\s+/g, ' ').trim();
     if (!text) return null;
     // cyrb53 (public domain): 53 bits, 9-11 base-36 characters.

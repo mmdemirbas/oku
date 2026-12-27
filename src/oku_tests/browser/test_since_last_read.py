@@ -111,3 +111,49 @@ def test_a_return_visit_marks_what_changed_and_only_that(tmp_path, browser, mode
             assert third.evaluate(MARKED) == [], "the next visit has nothing new"
     finally:
         context.close()
+
+
+SOURCES = (
+    "\n\n## Sources {#sources}\n\n```oku-references\n"
+    '{"items":[{"id":"a","name":"First source"},{"id":"b","name":"Second source"}]}\n```\n\n'
+    "[^n]: A note.\n\n[^m]: Another note.\n"
+)
+
+
+def test_a_number_the_page_counts_does_not_mark_the_block_that_shows_it(tmp_path, browser):
+    """A source, a footnote and an equation added near the top renumber
+    every later one. The blocks showing the later numbers were marked as
+    changed though no word of theirs was; the one whose citation names
+    another source now was changed by its author, and is."""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    old = list(PARAS)
+    old[5] += " As said before [@b]."
+    old[6] += " See the note[^n]."
+    old[7] += " By [](#eq-late) it holds."
+    old[8] += " As shown [@b]."
+    old[9] = "```math {#eq-late}\ne = 2\n```"
+    _build(docs, _md(old) + SOURCES, SHORT_V1)
+    context = browser.new_context(viewport={"width": 1440, "height": 900})
+    try:
+        with tree_url(docs / "dist", "standalone") as url:
+            first = context.new_page()
+            _open(first, url.format("visits"))
+            first.close()
+            new = list(old)
+            new[0] += " It cites [@a] and a note[^m]."
+            new[1] = "```math {#eq-early}\ne = 1\n```"
+            new[8] = new[8].replace("[@b]", "[@a]")
+            _build(docs, _md(new) + SOURCES, SHORT_V1)
+            again = context.new_page()
+            _open(again, url.format("visits"))
+            numbers = again.evaluate(
+                "() => [...document.querySelectorAll('.okt-cite-num')].map((a) => a.textContent)"
+            )
+            assert numbers == ["1", "2", "1"], f"nothing was renumbered, so this tested nothing: {numbers}"
+            marked = again.evaluate(MARKED)
+            assert [m for m in marked if m.startswith("Paragraph")] == ["Paragraph 0 ", "Paragraph 8 "], (
+                marked
+            )
+    finally:
+        context.close()
