@@ -154,3 +154,15 @@ def test_outside_a_repository_it_says_so(tmp_path: Path, capsys) -> None:
 def test_migration_writes_none_of_it_back(repo: Path) -> None:
     page = {"k": "page", "t": "C", "m": {"_changes": {"ranges": [[1, 2]]}, "_lines": [6]}, "b": ["x"]}
     assert "_changes" not in cli.page_to_md(page) and "_lines" not in cli.page_to_md(page)
+
+
+def test_a_git_that_does_not_answer_is_said_not_thrown(tmp_path: Path) -> None:
+    def slow(args, *, cwd=None, timeout):
+        raise subprocess.TimeoutExpired(["git", *args], timeout)
+
+    assert "git" in changes.resolve("HEAD", tmp_path, slow)
+    page = tmp_path / "c.md"
+    page.write_text(NEW, encoding="utf-8")
+    since = changes.Since("a" * 40, "aaaaaaa", "2026-01-01", tmp_path)
+    data: dict = {"b": []}
+    assert changes.annotate(data, page, since, {}, slow) is False and data == {"b": []}
