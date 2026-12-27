@@ -13238,8 +13238,10 @@ class OkuChart extends HTMLElement {
     // pad.top - 22, and the axis name at pad.top - 8. At 28 the tick
     // row began 6 units inside the title's box and the two were drawn
     // over each other — title descent plus tick ascent is the number
-    // that decides it, not the title's baseline.
-    var titleTop = this._title ? 34 : 12;
+    // that decides it, not the title's baseline. 34 left them touching:
+    // drawn small, a glyph box rounds up to whole pixels, and at 345px
+    // of page they were over each other again.
+    var titleTop = this._title ? 40 : 12;
     var pad = { left: 40, right: 40, top: titleTop + 20, bottom: 40 };
     var plotW = W - pad.left - pad.right;
     var plotH = H - pad.top - pad.bottom;
