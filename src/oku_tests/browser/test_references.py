@@ -113,7 +113,7 @@ def test_a_number_goes_to_its_line_and_shows_the_source(opened):
     link.hover()
     opened.mouse.move(5, 5)
     link.hover()
-    opened.wait_for_selector(".oku-tooltip .okt-cite-title", timeout=8000)
+    opened.wait_for_selector(".oku-tooltip .okt-cite-title", timeout=3000)
     assert (
         opened.locator(".oku-tooltip .okt-cite-title").first.text_content() == "Problem Details for HTTP APIs"
     )

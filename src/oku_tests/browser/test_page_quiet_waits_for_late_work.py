@@ -64,6 +64,9 @@ CASES = {
     "prism": "() => !!document.querySelector('pre code .okt-code-line')",
     "katex": "() => [...document.querySelectorAll('oku-math')].every(m => !!m.querySelector('.katex')"
     " || m.classList.contains('okt-math-unloaded') || m.classList.contains('okt-math-error'))",
+    # A face that lands later widens the text and moves a link out from
+    # under a pointer that is still, so its hover card never opens.
+    "woff2": "() => document.fonts.status === 'loaded'",
 }
 
 
@@ -89,6 +92,8 @@ def site_url(tmp_path_factory):
 
 @pytest.mark.parametrize("needle", sorted(CASES))
 def test_page_quiet_waits_while_a_fetch_the_walk_started_is_held(browser, site_url, needle) -> None:
+    if needle == "woff2" and not cli.vendor_fonts_present():
+        pytest.skip("the faces were never fetched, so the build names none")
     held: list = []
     state = {"holding": True}
 
