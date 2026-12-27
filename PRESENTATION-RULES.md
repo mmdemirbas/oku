@@ -443,7 +443,7 @@ and operable where the reader now finds it.
 ## One button holds every presentation choice. {#one-button-holds-every-presentation-choice}
 
 **One button holds every presentation choice.** Text size, column width,
-theme, language and snippet placeholders are rows in the panel behind
+style, theme, language and snippet placeholders are rows in the panel behind
 `.menu-toggle`. The corner keeps search and the warning indicator, and
 nothing else.
 
@@ -488,6 +488,12 @@ Three properties hold it together, and each is a decision:
   change on the first run of `test_standalone_stored_state.py` — a
   top-level throw there takes the whole kit with it, and the reader who
   sees it has no control left to undo it with.
+
+The Style row offers *Auto* first, as the theme's offers System: the
+absence of a stored choice is the page's own style, and Auto is the way
+back to it. Its stops come from the registry, so the control wraps when
+there are more of them than the panel holds. On a touch screen every stop
+is 44px tall.
 
 The panel is a `<body>` child, not a child of the cluster: the cluster is
 a flex row of 44px boxes and a 300px panel inside it would size the row.

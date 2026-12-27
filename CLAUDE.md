@@ -119,6 +119,7 @@ AI/LLM surface.
 |---|---|
 | `chrome.js` | Custom Elements (chart with 53 render modes, diagram, live-snippet, annotated-code, glossary-term, ext-ref, page-chrome / page-nav / page-toc), init-time DOM enhancement (table chrome, code fold, line numbers, sidebar wiring, bar-chart hover/click-pin/legend toggle), Prism + Mermaid lazy loaders, glossary tooltip controller, lightbox with pan/zoom/pinch fullscreen, the top rail (progress + landmark minimap), the presentation menu (text scale, width, theme, language, placeholders), the markdown viewer. ~13k LoC. |
 | `chrome.css` | All visual tokens (light/dark, --series-1..--series-10, --prose-width), layout grid (asymmetric bleed, three-mode content width), every primitive's styling. ~6.5k LoC. |
+| `styles/` | The styles over chrome.css, one override layer each; the registry is at the top of `chrome-boot.js`. |
 | `renderer.js` | page JSON → DOM mapping. Walks `b[]`; strings parsed by the GFM block parser (headings → sections, paragraphs, lists, GFM tables, fences — `oku-*`/`mermaid` fences lift to typed blocks, def-lists, task-lists, HTML islands w/ executing scripts, admonitions); typed objects dispatched to typed renderers. v1→v2 shim keeps older pages rendering. ~2.6k LoC. |
 | `kit/schema/page.schema.json` | JSON-schema for page payloads. Every page (converted from .md) validates against it; the optional `jsonschema` dep makes the check active. Chart `type` enum here is the single source of truth for known chart types. |
 | `kit/{glossary,extrefs}/<domain>.json` | Central glossary + ext-ref registries by domain; fetched at runtime by chrome.js. |
@@ -244,7 +245,7 @@ whole below.
   table/chart/diagram, hollow square for every other figure. → [why](PRESENTATION-RULES.md#shape-says-what-kind-of-thing-it-is)
 - **The top-right corner is one flex row, not five offsets.** Held by `test_invariants`. → [why](PRESENTATION-RULES.md#the-top-right-corner-is-one-flex-row-not-five-of)
 - **One button holds every presentation choice.** Text size, column
-  width, theme, language and placeholders are rows in the menu behind
+  width, style, theme, language and placeholders are rows in the menu behind
   `.menu-toggle`; the corner keeps search and the warning indicator.
   Held by `test_chrome_menu.py`. → [why](PRESENTATION-RULES.md#one-button-holds-every-presentation-choice)
 - **The reader can make the document bigger, and the document is all of
@@ -288,28 +289,61 @@ dark #141c2c): the cover is the hero card, each `##` section is a card
 (`main > section`, bleeding outward by `--sec-pad` so the text inside
 keeps the column's edges), and every figure — chart, diagram, table,
 code, compare and step card — is a white sheet with one hairline edge
-(`--sheet-edge`) at `--r-sheet` 14px. Before this every element lay on
+(`--border`) at `--r-md` 14px. Before this every element lay on
 one paper and only a line told a figure from the text around it, so a
 page's structure could not be seen before its words were read. One
 elevation system: the hairline, plus a faint two-layer shadow on the
-section cards (`--card-shadow`); overlays keep `--shadow-2/3`. Radii
-are 8 / 14 / 22 and pills 999. **Each section takes a hue** from an
-eight-colour ramp (`--hue-1..8`, in order, by `nth-of-type`), carried
-by the marker before its h2, its number tile in the contents and the
-current entry's tint and dot — the contents list takes the same hue for
-the same row, so a section and its entry are one colour. The TL;DR is a
-white card under the hero, its label in its section's hue. A callout is
-a pastel card in its type's pair with the icon white on a 40px tile in
-the type's colour; a warning has a 2px border. The top band at rest is
-a line: the rail capsule's fill is the canvas (still opaque, so a mark
-reads over scrolled text) and the corner buttons are ghosts until
-reached for. The field step clears every tree accent at 4.5:1 as link
-text only because the amber and green accents are a step darker than
-they were (#ae5008, #147c3b). The stylesheet's section is "Canvas,
-cards and hues". Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
+section cards (`--card-shadow`); overlays keep `--shadow-2/3`. Every
+radius, size and shadow in the stylesheet names a step of the scale on
+`:root`. The TL;DR is a white card under the hero. A callout is a pastel
+card in its type's colour with the icon on a 40px tile; a warning is
+amber, and one that can cost the reader something (CAUTION, danger) is
+red behind a 2px edge. The corner buttons are bare glyphs, and the one
+pointed at or holding its panel open stands on a white tile. The field
+step clears every tree accent at 4.5:1 as link text only because the
+amber and green accents are a step darker than they were (#ae5008,
+#147c3b). Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
 `test_presentation_defaults.py::test_the_summary_is_a_tinted_card`,
 `test_presentation_measure.py` (the cards keep the column's edges) and
 `test_colour_contrast.py`.
+
+**The accent is the page, a hue is one section.** Both were spent on the
+same things once, and the sidebar showed three colours at a time: the
+page being read in the accent, the section being read in its hue, that
+section's subsections in the accent again. ACCENT: links, controls,
+focus, selection, progress, the cover. HUE (`--hue-1..8`, in order, by
+`nth-of-type`, the same for a section and its row in the contents): the
+marker before the h2, the contents row, and the tiles and numerals inside
+the section. A link inside a section is still the accent. The ramp starts
+with the page's own colour: `_applyAccent` sets `--hue-1` to the accent
+and gives the step that wore it `--important`, so no two sections match.
+The current page's row in the site tree is neutral. `--hue-ink` is the hue
+as text, a step toward the ink. Held by
+`browser/test_which_colour_speaks_where.py`.
+
+**A style is one file and one line, and it is an override layer.**
+`window.__okuStyles` in chrome-boot.js is the registry; its first entry is
+chrome.css itself (`spectrum`), every other is `kit/styles/<name>.css`
+(`calm`, `cards`) under `[data-oku-style="<name>"]`. `kit_source`
+appends every layer to chrome.css, so one stylesheet holds them all in
+every delivery mode (10 KB minified for two) and a reader's change of
+mind needs no request; `oku serve` answers `_oku/chrome.css` with the same
+text, since the file on disk is the base alone. The author's `style`
+(front matter, else the tree's kit.json) is stamped on `<html>` by
+`_with_html_style` beside `lang`, in every writer; the reader's choice,
+kept as `oku-style`, wins and is applied by chrome-boot.js before the
+first paint. Three traps, each held by `test_styles.py`. **Tokens go under
+`:root:where([data-oku-style="…"])`**: without `:where()` a light token
+ties with `:root[data-theme="dark"]` on weight and, coming later, wins on
+a dark page. **A one-accent style repoints the hue ramp on `body`**, not
+on `:root`, where renderer.js writes the page's own `--hue-1` later. **The
+faces are the stylesheets' to name**: `_kit_fonts` reads the `@font-face`
+rules, so a style's fonts are vendored, carried and dropped (a family with
+a file missing loses its rules, alone) with no list to edit. A build
+carries the faces of every registered style, because the reader can pick
+any of them, and none that no style names. The contrast tests and the
+no-sideways-scroll sweep run once per registered style. Held by
+`test_styles.py`, `browser/test_styles.py` and `test_colour_contrast.py`.
 
 **The page reads in two faces, at a reading measure.** No serif: the
 reference page the owner chose sets nothing in one, and a serif body
@@ -1754,14 +1788,16 @@ asked for — had shipped, and that box-plot has no legend to wire.
 the page's contents shared one scroll region, so a long tree pushed the
 contents out of sight — measured on a delivered research page, the
 contents began at y=1993 in a 900px window. Each list scrolls on its
-own now (`.page-nav-panel`, `page-toc .toc-list`) and the contents claim
-height FIRST: `flex: 0 0 auto` up to 64% of the column, the tree
-`flex: 0 1 auto` with what is left, so a short outline leaves the tree
-everything and a long one still leaves it a third. Two consequences:
+own now (`.page-nav-panel`, `page-toc .toc-list`), and they share the
+height 3:4, either one taking what the other leaves: grid tracks of
+`minmax(0, max-content)`, three spanned by the tree and four by the
+contents. The contents used to claim height first, up to 64%, and a tree
+beside a long outline was a sliver of two rows. Two consequences:
 the scroll-spy's `revealActive` scrolls the TOC's own list, and the tree
 scrolls ITSELF to the page being read (`_revealActiveRow`, arithmetic on
 the panel's `scrollTop`, never `scrollIntoView`, which takes the
-document with it). After: contents at y=338 on the same page.
+document with it). The panel stands over the top band (z 195 over 190),
+which had painted over the filter in its first row at every desk width.
 
 **Each row names its file.** Near-same titles could not be told apart,
 so a row is `.page-nav-title` over `.page-nav-file` — the basename of
@@ -1990,8 +2026,8 @@ was a defect once, and the reason it was is still the rule: it was
 three overlapping layers of `--accent-soft`, so the tint doubled where
 they crossed and the field read blotchy, and it spent the tree's accent
 on decoration (amber read as a promotion). The hero is ONE gradient,
-so nothing doubles, and its hue is the section ramp's first, not the
-accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
+so nothing doubles, and its hue is the ramp's first, which is the
+page's accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
 which counts the gradient layers.
 
 **A label's room is decided before its text is.** Every renderer that

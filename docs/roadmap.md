@@ -49,6 +49,8 @@ Kanban board — filter by area or priority to scope. Each chip filters; the boa
 
 ## Recent landings {#recent}
 
+- A page is drawn in one of three styles: `spectrum`, `calm` or `cards`. The author sets `style` in `kit.json` or on one page, the build stamps it on `<html>`, and the reader's pick in the presentation menu wins and is remembered. A style is one override stylesheet and one registry line, with fonts vendored like the rest. See [styles](reference.md#styles).
+
 - A table or chart in a markdown file opened in the viewer draws the rows its `{"src": "data/x.csv"}` names. The viewer renders the file in the browser, where nothing can read a file, so the build reads the rows from that file's place and carries them in the page (`m._file_data`); a data file it cannot carry draws a card naming the file and the reason. See [Data from a file](reference.md#data-src).
 
 - A return visit marks what changed since the reader last read the page. Each block keeps a digest of the words it was built with, the browser keeps those digests per page and nothing else, and a block whose digest is new gets the change marks' margin rule; a moved block is not marked. Off on a first visit, on a short page and when more than half the page differs; the presentation menu hides the marks. See [Since you last read](reference.md#since-last-read).

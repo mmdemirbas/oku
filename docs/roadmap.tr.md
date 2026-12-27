@@ -49,6 +49,8 @@ Kanban panosu — kapsamı daraltmak için alana ya da önceliğe göre süzün.
 
 ## Son eklenenler {#recent}
 
+- Bir sayfa üç stilden biriyle çiziliyor: `spectrum`, `calm` ya da `cards`. Yazar `style` değerini `kit.json` içinde ya da tek bir sayfada verir, derleme onu `<html>` üzerine yazar; okurun sunum menüsünde seçtiği ise hepsinin önüne geçer ve hatırlanır. Stil, tek bir stil dosyası ile kayıt listesinde bir satırdan oluşur; yazı tipleri ötekiler gibi yanında taşınır. Bkz. [stiller](reference.tr.md#styles).
+
 - Görüntüleyicide açılan bir markdown dosyasındaki tablo ya da grafik, `{"src": "data/x.csv"}` ile adlandırdığı satırları çiziyor. Görüntüleyici dosyayı tarayıcıda çizer ve tarayıcıda hiçbir şey bir dosyayı okuyamaz; bu yüzden derleme satırları o dosyanın yerinden okur ve sayfanın içinde taşır (`m._file_data`). Taşıyamadığı veri dosyası için dosyayı ve nedenini söyleyen bir kart çizilir. Bkz. [Veri bir dosyadan](reference.md#data-src).
 
 - Geri dönüşte okurun sayfayı son okuyuşundan beri değişenler imleniyor. Her blok, derlendiği sözcüklerin bir özetini taşır; tarayıcı sayfa başına yalnızca bu özetleri tutar ve özeti yeni olan blok, değişiklik imlerinin kenar çizgisini alır; yeri değişen blok imlenmez. İlk ziyarette, kısa bir sayfada ve sayfanın yarısından fazlası değiştiğinde kapalıdır; sunum menüsü imleri gizler. Bkz. [Son okumanızdan beri](reference.md#since-last-read).

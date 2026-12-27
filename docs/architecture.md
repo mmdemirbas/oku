@@ -66,7 +66,7 @@ oku/
 │   └── templates/                # starter page pair for `oku init`
 ├── src/oku_tests/                # pytest suite
 ├── kit/                          # chrome.{js,css}, chrome-boot.js, renderer.js,
-│                                 # schema/, glossary/, extrefs/
+│                                 # styles/, schema/, glossary/, extrefs/
 ├── docs/                         # this site — .md sources + _oku symlink
 ├── examples/                     # tour pages — same shape as docs/
 └── README.md, CLAUDE.md
