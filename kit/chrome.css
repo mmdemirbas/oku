@@ -2588,6 +2588,11 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
+  /* Except where Mermaid measures. It sets a label's style and reads the
+     size at once, and a value in even the shortest transition is still at
+     its start: the labels were sized wrong and came out as specks. The box
+     is the one it draws in on <body>, `d` + the id the kit gave it. */
+  [id^="dokd-"], [id^="dokd-"] * { transition: none !important; }
 }
 
 /* ============ Cover header ============ *
