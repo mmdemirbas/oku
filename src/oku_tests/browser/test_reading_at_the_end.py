@@ -116,22 +116,24 @@ def test_a_click_on_a_last_entry_marks_that_entry(browser, built, width, scale) 
         if not page.evaluate("() => document.body.classList.contains('drawer-open')"):
             page.click(".drawer-toggle")
         until(page, "() => document.body.classList.contains('drawer-open')")
-        link = page.locator('page-toc .toc-list li.toc-h2[data-target="s38"] .toc-head > a')
+        # The last entry but one: Section 38 rises to the line at a text
+        # scale of 1.25, where a section is about 200px tall.
+        link = page.locator('page-toc .toc-list li.toc-h2[data-target="s39"] .toc-head > a')
         link.scroll_into_view_if_needed()
         link.click()
         scroll_stable(page)
         until(
             page,
-            "() => (document.querySelector('.okt-rail-where') || {}).textContent === 'Section 38'",
+            "() => (document.querySelector('.okt-rail-where') || {}).textContent === 'Section 39'",
             what="the rail names the section clicked",
         )
         got = measured(page, STATE)
-        # The guard: the click could not bring s38 to the line, and it is
+        # The guard: the click could not bring s39 to the line, and it is
         # not the last heading on screen, so only the jump can name it.
         assert got["atEnd"], got
-        assert 150 < got["tops"]["s38"] < got["tops"]["s40"] < got["view"], got
-        assert got["active"] == "s38", got
-        assert got["where"] == "Section 38", got
+        assert 150 < got["tops"]["s39"] < got["tops"]["s40"] < got["view"], got
+        assert got["active"] == "s39", got
+        assert got["where"] == "Section 39", got
 
         # The reader's own scroll ends the jump: back up the page and down
         # again, and the end is the last heading on screen once more.
