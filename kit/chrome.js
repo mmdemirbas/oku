@@ -16526,8 +16526,29 @@ var __mermaidLoader = (function () {
     // --accent-strong with the page colour on it (7.6:1 light, 12.6:1
     // dark), so the centre of the figure reads as its centre. Said here
     // and not through cScale0, which a treemap also reads for a section.
-    css += '.section--1 rect,.section--1 path,.section--1 circle,.section--1 polygon{fill:' + t.accentStrong + ';stroke:' + t.accentStrong + ';}'
-      + '.section--1 text{fill:' + t.bg + ';}.section--1 span{color:' + t.bg + ';}';
+    // Scoped to a mindmap's node: a timeline numbers its first period -1
+    // too, and one dark period among pale ones read as the current one.
+    css += '.mindmap-node.section--1 rect,.mindmap-node.section--1 path,.mindmap-node.section--1 circle,.mindmap-node.section--1 polygon{fill:' + t.accentStrong + ';stroke:' + t.accentStrong + ';}'
+      + '.mindmap-node.section--1 text{fill:' + t.bg + ';}.mindmap-node.section--1 span{color:' + t.bg + ';}';
+    /* The charts' own shapes, said to Mermaid: a node is a rounded plate
+       with a thin edge in its mark, a line is quiet and the same weight
+       everywhere, and a name is set in the label weight. The accent stays
+       out of it, as it does on a chart. An author's `classDef` still wins:
+       Mermaid writes it inline. */
+    css += '.node rect,.node polygon,.node path,.node circle,.node ellipse,.statediagram-state rect{stroke-width:1.25px;}'
+      + '.node rect.label-container,.node rect.basic,.statediagram-state rect.basic,rect.actor,.cluster rect{rx:8px;ry:8px;}'
+      + '.nodeLabel,.cluster-label,.actor tspan,text.actor{font-weight:500;}'
+      + '.cluster-label .nodeLabel,.cluster-label span,.cluster-label text{font-weight:650;color:' + t.textSoft + ';fill:' + t.textSoft + ';}'
+      + '.flowchart-link,.transition,.relation,.relationshipLine,.messageLine0,.messageLine1{stroke-width:1.5px;}'
+      + '.messageLine0,.messageLine1{stroke:' + t.line + ';}'
+      + '#arrowhead path,.arrowheadPath{fill:' + t.line + ';stroke:' + t.line + ';}'
+      + '.actor-line{stroke:' + t.rule + ';stroke-width:1px;}'
+      + '.note{rx:6px;ry:6px;}'
+      + '.loopLine{stroke:' + t.rule + ';stroke-width:1.25px;}'
+      + '.edgeLabel{font-size:12px;}'
+      + '.titleText,.pieTitleText{font-weight:650;}'
+      + '.grid .tick{stroke:' + t.grid + ';}.task{stroke-width:1.25px;rx:5px;ry:5px;}'
+      + '.pieOuterCircle{stroke:none;}';
     // A treemap picks a label's colour from an ordinal scale fed in a
     // different order from the fill's, so a label lands on another
     // section's plate: measured, the page colour on a pale plate at
@@ -16637,9 +16658,10 @@ var __mermaidLoader = (function () {
     return { themeVariables: v, css: css, c4: c4 };
   }
   function buildConfig() {
-    var accent       = token('--accent',         '#0f766e');
-    var accentSoft   = token('--accent-soft',    '#ccfbf1');
-    var accentStrong = token('--accent-strong',  '#115e59');
+    // Lines between things, and the two rules a chart is drawn on.
+    var line         = token('--text-faint',     '#5d6b80');
+    var rule         = token('--chart-axis',     '#a9b4c3');
+    var grid         = token('--chart-grid',     '#e6eaf0');
     var text         = token('--text',           '#1f1d2c');
     var textSoft     = token('--text-soft',      '#605d80');
     var textFaint    = token('--text-faint',     '#8b8aa0');
@@ -16671,7 +16693,8 @@ var __mermaidLoader = (function () {
       // A mark carries white in light and the page's own dark in dark.
       onMark: isDark ? bg : '#ffffff',
       text: text, textSoft: textSoft, bg: bg, border: border,
-      accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2, dark: isDark,
+      accent: series[0], accentSoft: soft[0], accentStrong: series[0], surface: surface, surface2: surface2, dark: isDark,
+      line: line, rule: rule, grid: grid,
     });
     return {
       startOnLoad: false,
@@ -16700,7 +16723,7 @@ var __mermaidLoader = (function () {
       fontSize: 13,
       // Flowchart geometry: curved edges + generous spacing read far
       // less "boring boxes-and-lines" than the sharp default.
-      flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, wrappingWidth: 180, padding: 14, nodeSpacing: 46, rankSpacing: 54, diagramPadding: 8 },
+      flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, wrappingWidth: 180, padding: 14, nodeSpacing: 40, rankSpacing: 46, diagramPadding: 4 },
       themeVariables: Object.assign({
         /* The size a label is MEASURED at. `fontSize` above does not
            reach it: labels were measured at Mermaid's 16px and drawn at
@@ -16717,42 +16740,42 @@ var __mermaidLoader = (function () {
         darkMode: isDark,
         // Flowchart / generic
         background:       bg,
-        primaryColor:     accentSoft,
+        primaryColor:     soft[0],
         primaryTextColor: text,
-        primaryBorderColor: accent,
+        primaryBorderColor: series[0],
         secondaryColor:   surface2,
         secondaryTextColor: text,
         secondaryBorderColor: border,
         tertiaryColor:    surface,
         tertiaryTextColor: text,
         tertiaryBorderColor: border,
-        mainBkg:          surface,
-        nodeBorder:       accent,
+        mainBkg:          soft[0],
+        nodeBorder:       series[0],
         clusterBkg:       surface2,
         clusterBorder:    border,
-        lineColor:        accent,
+        lineColor:        line,
         textColor:        text,
         titleColor:       text,
         // Sequence
-        actorBkg:         surface,
-        actorBorder:      accent,
+        actorBkg:         soft[0],
+        actorBorder:      series[0],
         actorTextColor:   text,
-        actorLineColor:   textFaint,
-        signalColor:      text,
+        actorLineColor:   rule,
+        signalColor:      line,
         signalTextColor:  text,
-        labelBoxBkgColor: accentSoft,
-        labelBoxBorderColor: accent,
-        labelTextColor:   accentStrong,
+        labelBoxBkgColor: surface2,
+        labelBoxBorderColor: rule,
+        labelTextColor:   text,
         loopTextColor:    text,
-        noteBkgColor:     accentSoft,
-        noteBorderColor:  accent,
-        noteTextColor:    accentStrong,
-        activationBkgColor: accentSoft,
-        activationBorderColor: accent,
+        noteBkgColor:     soft[4],
+        noteBorderColor:  series[4],
+        noteTextColor:    text,
+        activationBkgColor: soft[0],
+        activationBorderColor: series[0],
         sequenceNumberColor: bg,
         // State / class
-        stateBkg:         surface,
-        stateBorder:      accent,
+        stateBkg:         soft[0],
+        stateBorder:      series[0],
         // Text colour on state-diagram labels — Mermaid defaults to
         // a white-ish stateLabelColor that's invisible against our
         // light surface. Pin to --text so it tracks the theme.
@@ -16768,21 +16791,22 @@ var __mermaidLoader = (function () {
         attributeBackgroundColorPrimary: surface,
         attributeBackgroundColorSecondary: surface2,
         classText:        text,
-        relationColor:    textSoft,
+        relationColor:    line,
         relationLabelColor: text,
         // Mindmap / timeline / journey / pie / xychart / quadrant /
         // gitGraph / kanban / treemap / radar: from mermaidPalette(),
         // merged below, so the two ramps are read in one place.
         // Gantt
-        gridColor:        border,
+        gridColor:        grid,
         sectionBkgColor:  surface2,
         sectionBkgColor2: surface,
-        taskBkgColor:     accentSoft,
+        taskBkgColor:     soft[0],
+        taskBorderColor:  series[0],
         taskTextColor:    text,
         taskTextDarkColor: text,
         taskTextLightColor: text,
         taskTextOutsideColor: text,
-        taskTextClickableColor: accentStrong,
+        taskTextClickableColor: series[0],
         doneTaskBkgColor: surface,
         doneTaskBorderColor: textFaint,
         critBkgColor:     dangerSoft,
