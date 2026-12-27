@@ -5056,6 +5056,10 @@ def check_pages(
         # with a hole in it — and gets its own code.
         xref_refs: list[tuple[str, str, int | None]] = []
         asset_refs: list[tuple[str, str, int | None]] = []
+        # The ones an island's own markup asks for. A markdown image is a
+        # link to the pass below, a path inside a `<script>` is a string
+        # being built, and a typed block's HTML is a sample.
+        island_refs: set[tuple[str, str]] = set()
         # One island stack for the whole page, because a typed fence cuts
         # one markdown document into several `b[]` strings and an island
         # opened before the fence is closed after it. Scanning each string
@@ -5096,6 +5100,9 @@ def check_pages(
             # so the check reports exactly what the build would publish.
             # A page-level scan would lose the block, and the block is
             # how an author finds the reference in a long file.
+            if isinstance(blk, str):
+                markup = _MD_IMAGE_RE.sub("", _SCRIPT_ELEMENT_RE.sub("", _strip_code(blk)))
+                _sub_html_assets(markup, lambda h, _w=where: island_refs.add((_w, h)))
             for href in _asset_hrefs(blk):
                 pos = blk.find(href) if isinstance(blk, str) else -1
                 asset_refs.append((where, href, _abs(blk[:pos].count("\n") + 1) if pos >= 0 else None))
@@ -5603,7 +5610,20 @@ def check_pages(
                 continue
             href_base = root if href.startswith("/") else p.parent
             target = (href_base / unquote(_asset_file_part(href).lstrip("/"))).resolve()
-            if not target.is_file() or asset_within_project(target, p):
+            if not target.is_file():
+                if (where, href) in island_refs:
+                    add(
+                        p,
+                        "warning",
+                        "unresolved-link",
+                        f"{where} {href}",
+                        f"Image file '{_asset_file_part(href)}' does not exist relative to this page, so "
+                        "the page is built with nothing in its place."
+                        + _did_you_mean(href, [q.name for q in p.parent.glob("*") if q.is_file()]),
+                        line=ref_line,
+                    )
+                continue
+            if asset_within_project(target, p):
                 continue
             add(
                 p,
@@ -5742,7 +5762,8 @@ def check_pages(
                 continue
             if file_part.startswith("/"):
                 continue  # root-absolute: relative to the served root, not to us
-            target = (p.parent / file_part).resolve()
+            # Percent-encoding is how a markdown link spells a space at all.
+            target = (p.parent / unquote(file_part)).resolve()
             # `foo.md` and `foo.html` both name the page whose virtual
             # path is `foo.json`; renderLink rewrites the first to the
             # second, so both have to resolve to the same entry.
