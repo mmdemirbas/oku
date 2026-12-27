@@ -4270,8 +4270,11 @@ var __okuChromeMenu = (function () {
 
   /* Style: the page's own, then every style the kit has. Auto is where
      a reader starts, and the way back to what the author chose, as System
-     is for the theme. */
-  register({
+     is for the theme. A host that draws a page in its own frame may leave
+     chrome-boot.js out, and the styles live there: no styles, no row. The
+     row threw on the missing object instead, on the way to opening, and
+     took the whole menu with it. */
+  if (window.__okuStyle) register({
     id: 'style', order: 25,
     html: function () {
       var stops = [{ name: '', label: 'Auto' }].concat(window.__okuStyles || []);
@@ -8053,7 +8056,7 @@ function initReadingAids() {
    their browser/IDE isn't serving a stale cached copy:
        console look for: [oku] kit boot · build=...
    The console.info emits once per page load; cheap insurance. */
-var __okuKitBuild = '2026-12-27-r136';
+var __okuKitBuild = '2026-12-27-r137';
 
 var __okuDocsRoot = (function () {
   // Explicit override wins. Use this for pages that live outside the

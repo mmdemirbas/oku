@@ -60,6 +60,9 @@ def served(tmp_path_factory):
     d = tmp_path_factory.mktemp("chromeonly")
     (d / "_oku").symlink_to(KIT, target_is_directory=True)
     (d / "page.html").write_text(PAGE, encoding="utf-8")
+    boot = '<script src="_oku/chrome-boot.js"></script>\n'
+    assert boot in PAGE
+    (d / "no-boot.html").write_text(PAGE.replace(boot, ""), encoding="utf-8")
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), cli._make_serve_handler(d))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{httpd.server_address[1]}"
@@ -113,6 +116,9 @@ def standalone(tmp_path_factory) -> str:
     d = tmp_path_factory.mktemp("chromeonly-standalone").resolve()
     (d / "_oku").symlink_to(KIT, target_is_directory=True)
     (d / "page.html").write_text(PAGE, encoding="utf-8")
+    boot = '<script src="_oku/chrome-boot.js"></script>\n'
+    assert boot in PAGE
+    (d / "no-boot.html").write_text(PAGE.replace(boot, ""), encoding="utf-8")
     cwd = Path.cwd()
     os.chdir(d)
     try:
@@ -148,3 +154,22 @@ def test_the_passes_that_wait_for_content_run(browser, served, standalone, mode)
     assert got["wrapped"], got
     assert "#s" in got["toc"], got
     assert got["rendered"], got
+
+
+def test_the_menu_opens_where_the_host_leaves_the_boot_script_out(browser, served):
+    """A host that draws a page in its own frame sets the theme itself and may
+    not load chrome-boot.js, which holds the registry of styles. The Style row
+    read it unasked, threw while the menu was opening, and no control in the
+    menu could be reached: the reader pressed the button and nothing happened."""
+    pg = browser.new_page()
+    errors: list[str] = []
+    pg.on("pageerror", lambda e: errors.append(e.message))
+    pg.goto(f"{served}/no-boot.html")
+    page_quiet(pg, rendered=False)
+    assert pg.evaluate("typeof window.__okuStyle") == "undefined"
+    pg.click('button[aria-controls="oku-chrome-menu"]')
+    pg.click('#oku-chrome-menu [data-theme-choice="dark"]', timeout=5000)
+    assert pg.get_attribute("html", "data-theme-mode") == "dark"
+    assert pg.locator("[data-style-choice]").count() == 0
+    assert errors == []
+    pg.close()
