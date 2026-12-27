@@ -5512,14 +5512,14 @@ footer {
      language pills, 25 fold markers, 10 column-resize bars and a full
      table toolbar — filter box, stats counter, both copy buttons —
      printed onto paper, where none of them can be operated. */
-  .okt-code-lang, .okt-code-bar, .okt-bar, .okt-col-resize,
+  .okt-code-lang, .okt-code-bar, .okt-bar, .okt-fold-marker, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
   .okt-sortable > .okt-sort-btn::after { content: none !important; }
-  /* The marker keeps its box: it is the second of a code line's three grid
-     cells, and with `display: none` the code moved into its 14px column
-     and printed one letter to the line. */
-  pre .okt-fold-marker { visibility: hidden !important; }
+  /* The fold marker is the second of a code line's three grid cells. With
+     it gone the code moved into its 14px column and printed one letter to
+     the line, so the code names its own. */
+  pre.okt-line-numbered .okt-code-content { grid-column: 3; }
   /* A block the reader folded prints whole: paper cannot unfold it. */
   pre .okt-code-line.okt-line-hidden { display: grid; }
   /* The flip to print media starts every colour transition from its screen
