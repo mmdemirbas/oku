@@ -7693,7 +7693,11 @@ def _iter_strings(node, skip: frozenset[str] = frozenset()):
 # a JSON page. All three shipped as broken references, because the build
 # carried the page and left the file behind.
 _MD_IMAGE_RE = re.compile(r"!\[(?:[^\[\]]|\[[^\[\]]*\])*\]\(\s*<?([^)\s<>]+?)>?(?:\s+[\"'(][^\n]*?)?\s*\)")
-_HTML_ASSET_ATTR_RE = re.compile(r"""\b(?:src|poster)\s*=\s*["']([^"'\s]+)["']""", re.I)
+# A tag with its attributes; a quoted value may hold `>` and line breaks.
+_HTML_TAG_ATTRS_RE = re.compile(r"""<([a-zA-Z][\w:-]*)((?:\s|/)(?:"[^"]*"|'[^']*'|[^'">])*)>""")
+# Read inside a tag only, since unquoted is a spelling too and `src=x.png` in
+# a sentence is a sentence.
+_HTML_ASSET_ATTR_RE = re.compile(r"""\b(src|poster)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'<>=`]+))""", re.I)
 _HTML_SRCSET_RE = re.compile(r"""\bsrcset\s*=\s*["']([^"']+)["']""", re.I)
 
 # Past this, a standalone page stops inlining and copies the file beside
@@ -7779,8 +7783,9 @@ def _asset_hrefs(page_data) -> list[str]:
             text = _strip_code(node)
             for m in _MD_IMAGE_RE.finditer(text):
                 add(m.group(1))
-            for m in _HTML_ASSET_ATTR_RE.finditer(text):
-                add(m.group(1))
+            for tag in _HTML_TAG_ATTRS_RE.finditer(text):
+                for m in _HTML_ASSET_ATTR_RE.finditer(tag.group(2)):
+                    add(m.group(2) or m.group(3) or m.group(4))
             for m in _HTML_SRCSET_RE.finditer(text):
                 for candidate in m.group(1).split(","):
                     parts = candidate.split()
@@ -7910,6 +7915,10 @@ def _rewrite_assets(node, uris: dict[str, str]):
             uri = uris.get(m.group(1).strip())
             return m.group(0) if uri is None else m.group(0).replace(m.group(1), uri, 1)
 
+        def sub_attr(m):
+            uri = uris.get((m.group(2) or m.group(3) or m.group(4)).strip())
+            return m.group(0) if uri is None else f'{m.group(1)}="{uri}"'
+
         def sub_srcset(m):
             out = []
             for candidate in m.group(1).split(","):
@@ -7921,7 +7930,7 @@ def _rewrite_assets(node, uris: dict[str, str]):
 
         def rewrite(chunk: str) -> str:
             chunk = _MD_IMAGE_RE.sub(sub_group, chunk)
-            chunk = _HTML_ASSET_ATTR_RE.sub(sub_group, chunk)
+            chunk = _HTML_TAG_ATTRS_RE.sub(lambda t: _HTML_ASSET_ATTR_RE.sub(sub_attr, t.group(0)), chunk)
             return _HTML_SRCSET_RE.sub(sub_srcset, chunk)
 
         out: list[str] = []
