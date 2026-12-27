@@ -167,7 +167,7 @@ oku clean
 
 ## oku pack {#pack}
 
-Write one directory that holds the pages you name and nothing else from their tree. A page shared out of a whole build took the tree along: the site manifest, llms.txt and the search index named every page beside it, and a carried notes file kept the absolute paths it was written with. A pack holds the named pages, every page their prose `.md` links reach, and every local file any of them references, each as a real file: images, `#f/` files including PDFs, `.md` notes, scripts.
+Write one directory that holds the pages you name and nothing else from their tree. A page shared out of a whole build took the tree along: the site manifest, llms.txt and the search index named every page beside it, and a carried notes file kept the absolute paths it was written with. A pack holds the named pages, every page of the same project their prose `.md` links reach, and every local file any of them references, each as a real file: images, `#f/` files including PDFs, `.md` notes, scripts.
 
 ```bash
 oku pack raporlar/evrad.md --out ~/share/evrad
@@ -184,9 +184,9 @@ Before anything is written to `--out`, the built package is checked. Any of thes
 
 | Finding | What it means |
 |---|---|
-| `home-path` | A path into a home directory (`/Users/<name>/`, `/home/<name>/`) in any file of the package. Reported against the file you edit: the notes file that carried it, at its line. |
-| `outside-package` | A local reference that does not land on a file in the package: a file past the project, a root-absolute path, a link to a page that does not exist. |
-| `external-load` | A script, stylesheet, image, font, frame or fetch from another origin. Plain links to other sites are allowed and listed as notes. |
+| `home-path` | A path into a home directory (`/Users/<name>/`, `/home/<name>/`) in any file of the package, the metadata of a PDF, the parts of a `.docx` or `.xlsx` and the pictures inside a page included. Text a PDF draws on its sheets is not read. Reported against the file you edit: the notes file that carried it, at its line. |
+| `outside-package` | A local reference that does not land on a file in the package: a file or a page past the project, a root-absolute path, a link to a page that does not exist. A page of another project is packed only when it is named on the command line. |
+| `external-load` | A script, stylesheet, image, font, frame or fetch from another origin. Plain links to other sites are allowed and listed as notes. An HTML comment is a note too: no reader sees it on the page, and everyone who gets the package has it. |
 | `check` | An error `oku check` reports for a packed page. |
 | `kit-incomplete` | The kit's vendored copy is incomplete, so the pages would reach a CDN. |
 
@@ -202,10 +202,10 @@ oku pack raporlar/evrad.md --out ~/share/evrad --kit ~/share/k --kit-url /k/
 
 # ✓ Packed 1 page(s), 12 file(s) into /Users/you/share/evrad
 #   entry: raporlar/evrad.html
-#   kit:   /k/ + core-4d4187a0638cdba1, fonts-9a373fac28ff9efd, mermaid-02511f5f0d243ec1, prism-5dbf9d52ebfeaf7b (not carried; serve the export there)
+#   kit:   /k/ + core-837c63c05697ffd1, fonts-1ca9514ee0aabc85, katex-c851dfdfff55f45a, mermaid-c7edbe33be3ba58a, prism-5dbf9d52ebfeaf7b (not carried; serve the export there)
 ```
 
-The package then has no `_oku/` directory. Every reference a page makes to the kit goes to the layer that holds it: the scripts and the stylesheet in each page, to the core layer, with no `?v=` stamp because the layer's name already changes with its content; the fonts, through the stylesheet, to the fonts layer; and what a page loads later, which is mermaid and Prism with its grammars from their own layers, and the translation table of a page not in English and the glossary and link registries `kit.json` names from the core. Each page also names the package root relative to itself, so the package still works under any path prefix. `_pack.json` gains `"kit": {"url": "/k/", "layers": [...]}`, which tells the host which layers the pages expect there.
+The package then has no `_oku/` directory. Every reference a page makes to the kit goes to the layer that holds it: the scripts and the stylesheet in each page, to the core layer, with no `?v=` stamp because the layer's name already changes with its content; the fonts, through the stylesheet, to the fonts layer; and what a page loads later, which is mermaid, KaTeX and Prism with its grammars from their own layers, and the translation table of a page not in English and the glossary and link registries `kit.json` names from the core. Each page also names the package root relative to itself, so the package still works under any path prefix. `_pack.json` gains `"kit": {"url": "/k/", "layers": [...]}`, which tells the host which layers the pages expect there.
 
 `--kit` and `--kit-url` go together. The URL is a root-relative path that ends in `/`; anything else is exit 2: a relative path, a scheme or a host, a query, an empty or a dot segment. An export written by another oku is exit 2 as well, since its renderer would run this oku's pages. The check runs as it does without the flags, except that a reference under the kit URL is held to the files of the export instead of to the package. Without them, nothing changes.
 
@@ -217,7 +217,7 @@ By default a page carries the text of every file its chips name inside its own J
 oku pack raporlar/evrad.md --out ~/share/evrad --sidecar-files
 ```
 
-The host must then serve every file under `_oku-files/` with a GET, at its path relative to the package root. Text files end in `.txt` and pictures keep their own extension. A file's name is its content's SHA-256, so the host may cache it for good. `_pack.json` lists these files like any other. When a file does not arrive, the chip's card and the viewer say so and name the HTTP status. The check reads these files too, so a home path in one still stops the pack.
+The host must then serve every file under `_oku-files/` with a GET, at its path relative to the package root. Text files end in `.txt` and pictures keep their own extension. A file's name is the start of its content's SHA-256, so the host may cache it for good. `_pack.json` lists these files like any other. When a file does not arrive, the chip's card and the viewer say so and name the HTTP status. The check reads these files too, so a home path in one still stops the pack.
 
 ## oku kit export {#kit-export}
 
@@ -226,16 +226,17 @@ Write the kit a page loads at runtime, for a host to serve once to every package
 ```bash
 oku kit export --out ~/share/k
 
-# ✓ Exported kit 2026-10-18-r130: 4 layers, 321 file(s), 7.8 MB into /Users/you/share/k
-#   core-4d4187a0638cdba1  16 file(s), 0.8 MB
-#   fonts-9a373fac28ff9efd  8 file(s), 0.6 MB
-#   mermaid-02511f5f0d243ec1  1 file(s), 5.8 MB
+# ✓ Exported kit 2026-12-27-r136: 5 layers, 349 file(s), 8.6 MB into /Users/you/share/k
+#   core-837c63c05697ffd1  16 file(s), 0.9 MB
+#   fonts-1ca9514ee0aabc85  14 file(s), 0.8 MB
+#   katex-c851dfdfff55f45a  22 file(s), 0.6 MB
+#   mermaid-c7edbe33be3ba58a  1 file(s), 5.8 MB
 #   prism-5dbf9d52ebfeaf7b  296 file(s), 0.6 MB
 ```
 
-Each layer is a directory named for its content: the 16 hex digits are the start of the SHA-256 of its sorted `path<TAB>sha256` lines, paths inside the layer. The core holds chrome.css, chrome.js, chrome-boot.js and renderer.js, minified as every build ships them, with the `i18n/`, `glossary/` and `extrefs/` tables. The other three hold the vendored copies, each under the path it has in `vendor/`. `schema/` is left out: no page loads a schema or `examples.json`. Those serve `oku check` and `oku spec`.
+Each layer is a directory named for its content: the 16 hex digits are the start of the SHA-256 of its sorted `path<TAB>sha256` lines, paths inside the layer. The core holds chrome.css, chrome.js, chrome-boot.js and renderer.js, minified as every build ships them, with the `i18n/`, `glossary/` and `extrefs/` tables. The other four hold the vendored copies, each under the path it has in `vendor/`. `schema/` is left out: no page loads a schema or `examples.json`. Those serve `oku check` and `oku spec`.
 
-The layers are what let a new oku cost a reader little. A release that changes only oku's own code changes only the core's name; mermaid, the fonts and the grammars keep theirs, so a host that keeps every address for good serves readers the new core and nothing else, and stores nothing else. New fonts change the core too, because its stylesheet names the fonts layer.
+The layers are what let a new oku cost a reader little. A release that changes only oku's own code changes only the core's name; mermaid, KaTeX, the fonts and the grammars keep theirs, so a host that keeps every address for good serves readers the new core and nothing else, and stores nothing else. New fonts change the core too, because its stylesheet names the fonts layer.
 
 The same installed oku writes the same bytes on every run, with no timestamps in them. That is why the prism layer carries every grammar of the pinned Prism release (293 files, fetched once into `~/.cache/oku/`) and not the grammars this machine's builds happened to fetch. Those grow, and each new one would rename the layer.
 

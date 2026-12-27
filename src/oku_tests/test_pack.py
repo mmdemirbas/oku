@@ -639,3 +639,161 @@ def test_what_counts_as_a_home_path(data: bytes, found: bytes | None) -> None:
     `n`; a URL's path segment called `home` follows its host."""
     m = pack._HOME_RE.search(data)
     assert (m.group(0) if m else None) == found
+
+
+SECRET = "/Users/alice/clients/acme/plan.md"
+
+
+def _second(project: Path, body: str) -> None:
+    (project / "docs" / "second.md").write_text(SECOND + "\n" + body + "\n", encoding="utf-8")
+
+
+class TestAPathThatIsNotInPlainSight:
+    """The check reads what a recipient can read, and a recipient can open
+    a PDF, unzip a spreadsheet and decode an image. Scanning the files'
+    raw bytes alone passed every one of these."""
+
+    def _refused(self, project: Path, capsys, where: str = "") -> None:
+        rc, out = _pack(project)
+        printed = capsys.readouterr().out
+        assert rc == 1, printed
+        assert "[home-path] /Users/alice/" in printed and where in printed, printed
+        assert not out.exists()
+
+    def test_in_an_image_a_carried_note_shows(self, project: Path, capsys) -> None:
+        # Carried as a base64 data: URI inside the page JSON.
+        svg = f'<svg xmlns="http://www.w3.org/2000/svg"><desc>{SECRET}</desc></svg>'
+        (project / "files" / "d.svg").write_text(svg, encoding="utf-8")
+        (project / "files" / "notes.md").write_text(NOTES + "\n![d](d.svg)\n", encoding="utf-8")
+        self._refused(project, capsys)
+
+    def test_in_a_pdfs_compressed_stream(self, project: Path, capsys) -> None:
+        import zlib
+
+        body = zlib.compress(f"<</Title({SECRET})>>".encode())
+        pdf = PDF + b"2 0 obj<</Type/ObjStm/Filter/FlateDecode>>stream\n" + body + b"\nendstream endobj\n"
+        (project / "files" / "manual.pdf").write_bytes(pdf)
+        self._refused(project, capsys, "manual.pdf")
+
+    @pytest.mark.parametrize("hexed", [False, True])
+    def test_in_a_pdfs_utf16_title(self, project: Path, capsys, hexed: bool) -> None:
+        # What a PDF writer uses once the path holds a letter outside Latin-1.
+        raw = b"\xfe\xff" + "/Users/alice/Masaüstü/ş.md".encode("utf-16-be")
+        title = b"<" + raw.hex().encode() + b">" if hexed else b"(" + raw + b")"
+        (project / "files" / "manual.pdf").write_bytes(PDF + b"<</Title" + title + b">>\n")
+        self._refused(project, capsys, "manual.pdf")
+
+    def test_in_a_spreadsheets_zip(self, project: Path, capsys) -> None:
+        import zipfile
+
+        with zipfile.ZipFile(project / "files" / "t.xlsx", "w", zipfile.ZIP_DEFLATED) as z:
+            z.writestr("xl/workbook.xml", f"<absPath url='{SECRET}'/>" * 3)
+        _second(project, "[sheet](#f/../files/t.xlsx)")
+        self._refused(project, capsys, "t.xlsx")
+
+    def test_the_machines_own_home_with_nothing_after_it(self, project: Path, capsys, monkeypatch) -> None:
+        monkeypatch.setattr(pack.Path, "home", classmethod(lambda cls: Path("/Users/alice")))
+        _second(project, "Run it from /Users/alice.")
+        rc, _out = _pack(project)
+        printed = capsys.readouterr().out
+        assert rc == 1 and "second.md:10 [home-path] /Users/alice" in printed, printed
+
+    def test_in_the_rows_a_table_reads_from_a_file(self, project: Path, capsys) -> None:
+        (project / "docs" / "d.csv").write_text(f"a,b\n1,2\n3,{SECRET}\n", encoding="utf-8")
+        _second(project, '```oku-table\n{"src":"d.csv"}\n```')
+        self._refused(project, capsys, "d.csv:3")
+
+
+class TestALoadInAnySpelling:
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "<div>\n<img src=https://t.example/x.png>\n</div>",
+            '<div style="background:url(https://t.example/x.png)">\n\nx\n\n</div>',
+            '<div>\n<img alt="a > b"\n  src="https://t.example/x.png">\n</div>',
+            "<div>\n<iframe srcdoc=\"&lt;img src='https://t.example/x.png'&gt;\"></iframe>\n</div>",
+            '```oku-live-snippet\n{"src":"<script src=\\"https://t.example/x.png\\"></script>"}\n```',
+        ],
+        ids=["unquoted", "style", "gt-in-attribute", "srcdoc", "live-snippet"],
+    )
+    def test_an_external_load_stops_the_pack(self, project: Path, capsys, body: str) -> None:
+        _second(project, body)
+        rc, _out = _pack(project)
+        printed = capsys.readouterr().out
+        assert rc == 1 and "[external-load] https://t.example/x.png" in printed, printed
+
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "<div>\n<img src=img/late.png>\n</div>",
+            '<div style="background:url(img/late.png)">\n\nx\n\n</div>',
+            '<div>\n<img src="img/late.png?v=2">\n</div>',
+        ],
+        ids=["unquoted", "style", "query"],
+    )
+    def test_a_local_file_is_carried(self, project: Path, capsys, body: str) -> None:
+        (project / "docs" / "img" / "late.png").write_bytes(PNG)
+        _second(project, body)
+        rc, out = _pack(project)
+        assert rc == 0, capsys.readouterr().out
+        assert (out / "docs" / "img" / "late.png").is_file()
+
+    def test_a_reference_link_is_followed_like_any_other(self, project: Path, capsys) -> None:
+        _second(project, "See [the zebra][z].\n\n[z]: sibling.md")
+        rc, out = _pack(project)
+        assert rc == 0, capsys.readouterr().out
+        assert (out / "docs" / "sibling.html").is_file()
+
+    def test_a_reference_link_to_nothing_stops_the_pack(self, project: Path, capsys) -> None:
+        _second(project, "See [the zebra][z].\n\n[z]: nowhere.md")
+        rc, _out = _pack(project)
+        assert rc == 1 and "nowhere.md" in capsys.readouterr().out
+
+
+class TestWhatThePackageMayHold:
+    def test_a_page_past_the_project_is_not_packed_by_a_link(self, project: Path, capsys) -> None:
+        other = project.parent / "other"
+        other.mkdir()
+        (other / "private.md").write_text("# Private\n\nNot for sending.\n", encoding="utf-8")
+        _second(project, "See [it](../../other/private.md).")
+        rc, out = _pack(project)
+        printed = capsys.readouterr().out
+        assert rc == 1 and "second.md:10 [outside-package] ../../other/private.md" in printed, printed
+        assert "command line" in printed
+        # Naming it is the deliberate way.
+        rc = pack.run([str(project / "docs" / "entry.md"), str(other / "private.md")], str(out))
+        assert rc == 0, capsys.readouterr().out
+
+    def test_the_trees_skip_list_stays_home(self, project: Path) -> None:
+        (project / "docs" / "kit.json").write_text(
+            '{"name":"P","skip_dirs":["acme-secret"],"skip_gitignored":false}', encoding="utf-8"
+        )
+        rc, out = _pack(project)
+        assert rc == 0
+        assert not [n for n, data in _files(out).items() if b"acme-secret" in data]
+
+    def test_a_page_in_a_subfolder_keeps_its_trees_glossary(self, project: Path) -> None:
+        (project / "docs" / "kit.json").write_text(
+            '{"name":"P","domains":["ours"],"glossary":{"ours":{"T":[{"definition":"d"}]}}}', encoding="utf-8"
+        )
+        deep = project / "docs" / "deep"
+        deep.mkdir()
+        (deep / "p.md").write_text("---\ntitle: P\nsummary: s\n---\n\n## P\n\n[T](#g/T)\n", encoding="utf-8")
+        rc, out = _pack(project, "deep/p.md")
+        assert rc == 0
+        assert "ours" in json.loads((out / "kit.json").read_text(encoding="utf-8")).get("glossary", {})
+
+    def test_the_directory_is_as_readable_as_any_other(self, project: Path) -> None:
+        rc, out = _pack(project)
+        assert rc == 0
+        plain = project.parent / "plain"
+        plain.mkdir()
+        assert out.stat().st_mode == plain.stat().st_mode
+
+    def test_a_comment_no_reader_sees_is_named(self, project: Path, capsys) -> None:
+        _second(project, "Text.\n\n<!-- ask about the price first -->\n\n`<!-- a sample -->`")
+        rc, _out = _pack(project)
+        printed = capsys.readouterr().out
+        assert rc == 0
+        assert "second.md:12 [comment] <!-- ask about the price first -->" in printed
+        assert "a sample" not in printed
