@@ -299,3 +299,26 @@ def test_the_arrow_keys_walk_the_results_and_enter_follows_the_first(browser, bu
         assert not page.evaluate(MODAL_OPEN)
     finally:
         context.close()
+
+
+@pytest.mark.parametrize("before", ["", "Filler paragraph 3"], ids=["nothing listed", "another query listed"])
+def test_enter_right_behind_the_last_letter_follows_what_was_typed(browser, built, site, before):
+    """The search waits for the typing to stop, so Enter came first: it
+    did nothing on an empty list, and on a full one it followed the
+    first result of the query before."""
+    context, page = _open(browser, _url("standalone", built, site, "guide"))
+    try:
+        if before:
+            _search(page, before)
+        else:
+            page.keyboard.press("Control+k")
+            page.wait_for_selector(".search-modal.open .search-input")
+        page.evaluate(
+            """() => { const i = document.querySelector('.search-input'); i.focus(); i.value = 'zephyrine';
+              i.dispatchEvent(new Event('input', { bubbles: true }));
+              i.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); }"""
+        )
+        page.wait_for_function(LANDED)
+        assert not page.evaluate(MODAL_OPEN)
+    finally:
+        context.close()

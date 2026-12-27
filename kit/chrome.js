@@ -20187,9 +20187,11 @@ var __okuSearch = (function () {
     var t = null;
     input.addEventListener('input', function () {
       if (t) clearTimeout(t);
+      followFirst = false;
       var query = input.value.trim();
       if (!query) {
         searchToken++;
+        listedFor = '';
         resultsEl.innerHTML = '';
         status.textContent = '';
         return;
@@ -20247,9 +20249,11 @@ var __okuSearch = (function () {
       var stops = Array.prototype.slice.call(resultsEl.querySelectorAll('a[href], .search-more button'));
       var at = stops.indexOf(document.activeElement);
       if (e.key === 'Enter' && document.activeElement === input) {
-        if (!stops.length || !stops[0].matches('a[href]')) return;
+        // An input method's Enter picks a word; it is not the reader's.
+        if (e.isComposing) return;
         e.preventDefault();
-        stops[0].click();
+        followFirst = true;
+        if (input.value.trim() === listedFor) follow();
       } else if (e.key === 'ArrowDown' && stops.length && (at >= 0 || document.activeElement === input)) {
         e.preventDefault();
         stops[Math.min(at + 1, stops.length - 1)].focus();
@@ -20473,6 +20477,20 @@ var __okuSearch = (function () {
     status.textContent = okuT('On this page: {0}', String(n)) + (note ? ' · ' + note : '');
   }
 
+  /* Enter asks for the first result of what is in the box. The search
+     waits for the typing to stop, so an Enter close behind the last
+     letter used to follow the previous query's first result, or, with
+     nothing listed yet, to do nothing. It is kept until the list is the
+     one for these words. */
+  var listedFor = '';
+  var followFirst = false;
+  function follow() {
+    if (!followFirst || !modal || !modal.classList.contains('open')) return;
+    followFirst = false;
+    var first = modal.querySelector('.search-results a[href]');
+    if (first) first.click();
+  }
+
   function runSearch(query, status, resultsEl) {
     var token = ++searchToken;
     status.textContent = okuT('Searching…');
@@ -20524,6 +20542,11 @@ var __okuSearch = (function () {
         } else {
           status.textContent = okuT('Search error:') + ' ' + msg;
         }
+      })
+      .then(function () {
+        if (token !== searchToken) return;
+        listedFor = query;
+        follow();
       });
   }
 
@@ -20542,6 +20565,7 @@ var __okuSearch = (function () {
   // `restore` is false when the reader chose a result: handing focus
   // back to whatever held it before would scroll the page back to it.
   function hide(restore) {
+    followFirst = false;
     if (modal) modal.classList.remove('open');
     if (restore !== false && _focusBeforeOpen && typeof _focusBeforeOpen.focus === 'function') {
       _focusBeforeOpen.focus();
