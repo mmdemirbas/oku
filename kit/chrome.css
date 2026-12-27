@@ -1111,6 +1111,12 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   cursor: pointer;
 }
 .okt-rail-open[hidden] { display: none; }
+/* The panel it opens stands over it (195), so the second tap that closes
+   the panel landed on the panel. At this width the panel keeps its top
+   row empty for the corner buttons, and the capsule stays with them. */
+@media (max-width: 520px) {
+  body.drawer-modal .okt-rail[data-compact] { z-index: 196; }
+}
 .okt-rail-open:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* A phone's capsule is the width of a thumb's reach: the name goes, the
    track and the number stay. */

@@ -21,7 +21,7 @@ asserted rather than eyeballed.
 
 from __future__ import annotations
 
-from ._wait import JS_WAITS, measured, page_quiet, stable, until
+from ._wait import JS_WAITS, box_stable, measured, page_quiet, stable, until
 
 import http.server
 import threading
@@ -1042,6 +1042,11 @@ def test_tapping_a_phone_capsule_opens_the_contents(rail_url, browser):
         got = page.evaluate(OPENER)
         assert got["expanded"] == "true", got
         assert page.locator("page-nav").bounding_box()["width"] > 200
+        # Once the panel has arrived: it stands over the capsule's place, and
+        # a second tap landed on it and closed nothing. Tapped while the
+        # panel was still sliding in, the same spot was the page behind.
+        box_stable(page, "page-nav")
+        assert page.evaluate(OPENER)["centre"], "the panel covers the capsule that closes it"
         page.touchscreen.tap(rail["x"] + rail["width"] - 12, rail["y"] + rail["height"] / 2)
         page.wait_for_function("() => !document.body.classList.contains('drawer-open')")
         assert page.evaluate(OPENER)["expanded"] == "false"
