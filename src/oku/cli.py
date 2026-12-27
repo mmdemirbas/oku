@@ -1959,6 +1959,18 @@ def _page_style(meta: dict | None, source: Path) -> str:
     return names[0]
 
 
+def _language_codes(data: dict) -> list[str]:
+    """The codes a kit.json's `languages` lists, each a string or an object
+    with a `code`. Any other shape lists none; the check reports it."""
+    raw = data.get("languages")
+    codes = (
+        [item.get("code") if isinstance(item, dict) else item for item in raw if item]
+        if isinstance(raw, list)
+        else []
+    )
+    return [c for c in codes if isinstance(c, str) and c]
+
+
 def _tree_languages(source: Path) -> tuple[list[str], str]:
     """The language codes in force for a page, and the default.
 
@@ -1977,9 +1989,7 @@ def _tree_languages(source: Path) -> tuple[list[str], str]:
     nearest one above some page.
     """
     data = _nearest_kit_data(source)
-    raw = data.get("languages") or []
-    codes = [item.get("code") if isinstance(item, dict) else item for item in raw]
-    codes = [c for c in codes if isinstance(c, str) and c]
+    codes = _language_codes(data)
     if len(codes) < 2:
         return [], ""
     default = data.get("defaultLanguage") or codes[0]
@@ -2041,9 +2051,7 @@ def _sole_language(data: dict) -> str | None:
     declaring `["tr"]` as `<html lang="en">`: English hyphenation, English
     chrome, `min read` over Turkish prose.
     """
-    raw = data.get("languages") or []
-    codes = [item.get("code") if isinstance(item, dict) else item for item in raw if item]
-    codes = [c for c in codes if isinstance(c, str) and _LANG_CODE_RE.match(c)]
+    codes = [c for c in _language_codes(data) if _LANG_CODE_RE.match(c)]
     return codes[0] if len(codes) == 1 else None
 
 
@@ -6756,9 +6764,7 @@ def declared_languages(root: Path) -> tuple[list[str], str]:
         data = json.loads(kit_path.read_text(encoding="utf-8"))
     except (json.JSONDecodeError, UnicodeDecodeError, OSError):
         return [], ""
-    raw = data.get("languages") or []
-    codes = [item.get("code") if isinstance(item, dict) else item for item in raw]
-    codes = [c for c in codes if isinstance(c, str) and c]
+    codes = _language_codes(data)
     if len(codes) < 2:
         return [], ""
     default = data.get("defaultLanguage") or codes[0]
@@ -6909,7 +6915,7 @@ def _front_door(root: Path, entries: list[dict], langs: list[str]) -> dict:
     for key in ("name", "description"):
         if isinstance(data.get(key), str) and data[key].strip():
             out[key] = data[key].strip()
-    if data.get("style") in {style["name"] for style in kit_styles()}:
+    if data.get("style") in [style["name"] for style in kit_styles()]:
         out["style"] = data["style"]
     paths = {e["path"] for e in entries}
     for home in ("index.html", "docs/index.html"):
@@ -7609,7 +7615,7 @@ def build_kit_bundle(src_root: Path) -> str | None:
     except (json.JSONDecodeError, UnicodeDecodeError, OSError):
         return None
 
-    domains = kit_data.get("domains") or []
+    domains = kit_data.get("domains") if isinstance(kit_data.get("domains"), list) else []
     glossary = {}
     extrefs = {}
 
