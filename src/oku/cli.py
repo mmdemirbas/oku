@@ -5490,6 +5490,16 @@ def check_pages(
                     line=ref_line,
                 )
                 continue
+            if target is not None and _SECRET_FILE_RE.match(target.name):
+                add(
+                    p,
+                    "warning",
+                    "filepath-secret",
+                    f"{where} #f/{href}",
+                    f"'{target.name}' is a name secrets are kept under, and a chip carries the file's "
+                    "whole contents into every built page. Write the path in a code span instead.",
+                    line=ref_line,
+                )
             payload = _file_ref_payload(key, p)
             if at_line is not None:
                 lines = payload.get("lines")
