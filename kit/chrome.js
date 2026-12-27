@@ -3506,12 +3506,13 @@ function __okuParseHash(rawHash) {
   return { page: page, anchor: anchor || null };
 }
 
+/* No anchor is the top of a page, and a page drawn in place of another
+   starts there: gliding up from the last page's offset shows its foot
+   first, and everything that asks where the reader is gets the old
+   place for the length of the glide. */
 function __okuScrollToAnchor(anchor) {
-  if (!anchor) { window.scrollTo(0, 0); return; }
-  requestAnimationFrame(function () {
-    var target = document.getElementById(anchor) || document.querySelector('[id="' + anchor + '"]');
-    if (target) target.scrollIntoView();
-  });
+  if (!anchor) { window.scrollTo({ top: 0, behavior: 'instant' }); return; }
+  requestAnimationFrame(function () { __okuLanding.arrive(anchor); });
 }
 
 function __okuPagePathFromLocation() {
@@ -3582,7 +3583,7 @@ function __okuFetchAndRender(pagePath, anchor) {
   if (window.OkuRenderer && OkuRenderer.renderFrontDoor && OkuRenderer.renderFrontDoor(doorUrl)) {
     ++__okuNavSeq;
     __okuRefreshActiveLink(pagePath);
-    __okuScrollToAnchor(anchor);
+    if (!anchor) __okuScrollToAnchor('');
     return Promise.resolve();
   }
   var wa = (window.__okuWithAuth || function (u) { return u; });
@@ -3608,7 +3609,8 @@ function __okuFetchAndRender(pagePath, anchor) {
       window.__okuCurrentPage = pagePath;
       new OkuRenderer({}).render(page);
       __okuRefreshActiveLink(pagePath);
-      __okuScrollToAnchor(anchor);
+      // With one, __okuLanding put the reader there on `oku:rendered`.
+      if (!anchor) __okuScrollToAnchor('');
     });
 }
 
@@ -3673,10 +3675,14 @@ window.addEventListener('popstate', function () {
   var pagePath = parsed.page || __okuPagePathFromLocation();
   var anchor = parsed.page ? parsed.anchor : (window.location.hash || '').replace(/^#/, '');
   try { window.dispatchEvent(new Event('oku:hash-routing')); } catch (e) { /* ignore */ }
+  setDrawer(false);
+  // Within the page there is nothing to draw: the browser scrolls to the
+  // fragment of a link just followed (that fires this event too), and
+  // __okuLanding puts a reader who came back on the line they left.
+  if (!parsed.page && (document.getElementById('__oku_page__') || window.__okuCurrentPage === pagePath)) return;
   __okuRenderIfNeeded(pagePath, anchor).catch(function (err) {
     console.warn('[oku] navigation failed', err);
   });
-  setDrawer(false);
 });
 
 // Intercept clicks on internal .html links that DON'T already use
@@ -3719,7 +3725,8 @@ document.addEventListener('click', function (e) {
   var anchor = url.hash.replace(/^#/, '');
   var target = url.pathname + (anchor ? '#' + anchor : '');
   try {
-    history.pushState({ okuPage: pagePath }, '', target);
+    __okuLanding.keepPlace();
+    history.pushState(null, '', target);
   } catch (err2) {
     // file:// or a sandboxed host that refuses pushState — fall back
     // to a normal full navigation; every page has a real stub.
@@ -4475,9 +4482,20 @@ function __okuReadingIndex(tops, jumped) {
   }
   return at;
 }
-/* The jump is the reader's last in-page link to a place; their own
-   scrolling ends it. A pointer press or key before the click that sets
-   it clears first, so the click still wins. */
+/* The jump is the place the reader last asked for, by an address or an
+   in-page link (__okuLanding sets it for both; the click below is for a
+   link to the place the address already names, which changes no hash);
+   their own scrolling ends it. A pointer press or key before the click
+   that sets it clears first, so the click still wins. */
+document.addEventListener('click', function (e) {
+  var a = e.target.closest && e.target.closest('a[href^="#"]');
+  if (!a) return;
+  var id = a.getAttribute('href').slice(1);
+  try { id = decodeURIComponent(id); } catch (err) { /* keep as written */ }
+  if (!id) return;
+  __okuReadingJump = document.getElementById(id);
+  if (!e.defaultPrevented) __okuLanding.keepPlace();
+});
 ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (ev) {
   window.addEventListener(ev, function () { __okuReadingJump = null; }, { capture: true, passive: true });
 });
@@ -4745,7 +4763,7 @@ function buildTOC(tocList) {
     var tops = [], jumped = -1;
     for (var k = 0; k < headings.length; k++) {
       tops.push(headings[k].el.getBoundingClientRect().top + window.scrollY);
-      if (headings[k].el === __okuReadingJump) jumped = k;
+      if (__okuReadingJump && headings[k].el.contains(__okuReadingJump)) jumped = k;
     }
     var current = headings[Math.max(0, __okuReadingIndex(tops, jumped))];
     if (!current) return;
@@ -4766,7 +4784,7 @@ function buildTOC(tocList) {
     // on index the hash collapses to empty.
     if (window.scrollY < 80) {
       if (window.location.hash !== pageBase) {
-        try { history.replaceState(null, '', window.location.pathname + window.location.search + pageBase); } catch (e) { /* ignore */ }
+        try { history.replaceState({ okuTop: null }, '', window.location.pathname + window.location.search + pageBase); } catch (e) { /* ignore */ }
         lastHash = pageBase;
       }
       return;
@@ -4777,7 +4795,7 @@ function buildTOC(tocList) {
       return;
     }
     try {
-      history.replaceState(null, '', window.location.pathname + window.location.search + nextHash);
+      history.replaceState({ okuTop: null }, '', window.location.pathname + window.location.search + nextHash);
       lastHash = nextHash;
     } catch (e) { /* ignore in environments without history API */ }
   }
@@ -4791,9 +4809,6 @@ function buildTOC(tocList) {
   /* Close mobile drawer on link click */
   tocList.querySelectorAll('a').forEach(function (a) {
     a.addEventListener('click', function () {
-      var id = (a.getAttribute('href') || '').replace(/^#/, '');
-      try { id = decodeURIComponent(id); } catch (e) { /* keep as written */ }
-      __okuReadingJump = id ? document.getElementById(id) : null;
       var nav = document.querySelector('page-toc, nav.toc');
       if (nav) nav.classList.remove('open');
     });
@@ -10404,6 +10419,134 @@ var LEADER_MIN = 6;
  * For row-per-item horizontal bars, use the bar-chart block instead
  * (handled directly by the renderer for layout-stability reasons).
  * --------------------------------------------------------------- */
+/* ---- Where an address puts the reader, and keeping them there ----
+   A page reached by an address with a fragment opens at that place. The
+   browser alone does not manage it: on a served page the text arrives
+   after a fetch, often after the browser has stopped looking for the
+   fragment (measured: the page stayed at the top), an in-place move has
+   no fragment scroll at all, and whatever draws above the target
+   afterwards (a diagram, a code block gaining its line numbers) pushes
+   it down.
+
+   So while the reader is landing, the kit owns the scroll offset: the
+   browser's own scroll anchoring is switched off, and every time the
+   page changes height the target is put back, instantly, where the
+   fragment scroll puts it. An offset that is not the one the kit left is
+   then the reader's doing, whatever they did it with (a scrollbar drag
+   sends no input event), and ends it, as any wheel, touch, press or key
+   does. From there on, see __okuFigures.
+
+   Following a link on the page scrolls smoothly, which is the browser's
+   to run: `at` is null until the target is in place or something grows
+   on the way, and only then is the offset judged. */
+var OKU_TARGET_TOP = 80;   // `:target`'s scroll-margin in chrome.css
+/* `behavior: 'instant'` on every scroll here, never an inline
+   `scroll-behavior: auto` on the root around the call: Chromium does not
+   recompute the style for it, so the scroll glided at the page's own
+   `smooth`, and each adjustment made during the glide added to it
+   (measured: a target three screens above the window). */
+var __okuLanding = (function () {
+  var id = null;
+  var at = null;
+  var top = null;
+  var since = 0;
+  var anchoring = '';
+  function target() {
+    var el = id ? document.getElementById(id) : null;
+    return el && el.closest('main') ? el : null;
+  }
+  function named(fragment) {
+    var name = String(fragment || '').replace(/^#/, '');
+    try { return decodeURIComponent(name); } catch (e) { return name; }
+  }
+  /* How far the target is from its place: `:target`'s own margin, or the
+     line a returning reader left it at. */
+  function miss(el) {
+    var want = top;
+    if (want === null) want = (parseFloat(getComputedStyle(el).scrollMarginTop) || OKU_TARGET_TOP) * __okuZoomOf(el);
+    return el.getBoundingClientRect().top - want;
+  }
+  function place() {
+    var el = target();
+    if (!el) { leave(); return; }
+    __okuReadingJump = el;
+    var d = miss(el);
+    if (Math.abs(d) >= 1) window.scrollBy({ top: d, behavior: 'instant' });
+    at = window.scrollY;
+  }
+  function leave() {
+    if (!id) return;
+    id = null;
+    document.documentElement.style.overflowAnchor = anchoring;
+  }
+  /* opts.smooth — the browser is on its way there; opts.top — the line
+     the target was left at. */
+  function arrive(fragment, opts) {
+    leave();
+    id = named(fragment) || null;
+    if (!id) return;
+    opts = opts || {};
+    at = null;
+    top = typeof opts.top === 'number' ? opts.top : null;
+    since = Date.now();
+    anchoring = document.documentElement.style.overflowAnchor;
+    document.documentElement.style.overflowAnchor = 'none';
+    // A heading in an HTML island is given its id by buildTOC, on the
+    // same event as this: not there yet, it is found when the body's
+    // first size arrives.
+    var el = target();
+    if (!opts.smooth) { if (el) place(); return; }
+    if (!el) leave(); else __okuReadingJump = el;
+  }
+  ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (type) {
+    window.addEventListener(type, leave, { passive: true, capture: true });
+  });
+  window.addEventListener('scroll', function () {
+    if (!id) return;
+    if (at !== null) {
+      if (Math.abs(window.scrollY - at) < 2) return;
+      // A reload has the browser glide to the section's head once the text
+      // is there; the reader did not ask for that. The next half second's
+      // scrolling, unless a hand is on it (see above), is the browser's.
+      if (top !== null && Date.now() - since < 500) place(); else leave();
+      return;
+    }
+    var el = target(), doc = document.documentElement;
+    if (el && (Math.abs(miss(el)) < 1 || window.scrollY + doc.clientHeight >= doc.scrollHeight - 2)) at = window.scrollY;
+  }, { passive: true });
+
+  /* The address says which section is being read; the history entry says
+     where in it. A reload, Back into the page, a phone browser that
+     discarded the tab: each draws the page again, and a page drawn after
+     a fetch is drawn too late for the browser to put the reader back, so
+     they returned to the top of the page. Written as the reader leaves,
+     by a link within the page too, never while they scroll. */
+  function keepPlace() {
+    var el = document.getElementById(named(window.location.hash) || ' ');
+    if (!el) return;
+    try { history.replaceState({ okuTop: el.getBoundingClientRect().top }, ''); } catch (e) { /* no history here */ }
+  }
+  window.addEventListener('pagehide', keepPlace);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') keepPlace(); });
+
+  /* A place the reader has been at carries its line; one they are on
+     their way to does not. Chromium forgets where an entry was scrolled
+     once `replaceState` has touched it, which the scroll-spy does, and
+     glides to the section's head; this event comes after that has begun
+     and before it has moved. */
+  window.addEventListener('hashchange', function () {
+    var line = history.state && history.state.okuTop;
+    arrive(window.location.hash, typeof line === 'number' ? { top: line } : { smooth: true });
+  });
+  var arrivedAt = null;
+  window.addEventListener('oku:rendered', function () {
+    if (window.location.pathname === arrivedAt) return;
+    arrivedAt = window.location.pathname;
+    arrive(window.location.hash, { top: history.state && history.state.okuTop });
+  });
+  return { arrive: arrive, target: target, place: place, keepPlace: keepPlace, active: function () { return !!id; } };
+})();
+
 /* ---- Figures drawn when they are near, and kept from moving the reader ----
    A chart draws synchronously the moment it is connected and a diagram
    asks Mermaid at once, so a page of many figures draws every one of
@@ -10425,26 +10568,16 @@ var LEADER_MIN = 6;
      drawn: those within the margin of the top of the screen, or of the
      deep-link target when the address names one. One read of every
      figure's box, then the draws, so the reads force no layout each.
-   - While the reader is still landing on a deep link (no scroll, tap or
-     key since the page or the hash arrived), any resize of the body or
-     a figure puts the target back where the fragment scroll puts it.
-     The page's `scroll-behavior: smooth` fixes that scroll's
-     destination before the figures above it draw: measured on a page of
-     58 figures, the target ended 1,900 px below the screen, and on
-     docs/charts.md code blocks gaining their line numbers left it
-     150 px off with no figure involved. The target is the one the
-     reader ASKED for, captured on arrival, because the scroll-spy
-     rewrites the hash with replaceState while sections pass.
+   - While the reader is landing on a deep link, __okuLanding.
    - After that, where the browser has no scroll anchoring (iPhone
      Safari), a figure that grows above the top of the screen scrolls the
      page by what it grew, in the ResizeObserver callback, before the
      paint. Where it does anchor, the figure hosts are not anchor
      candidates (chrome.css), so its anchor is the text below a growing
      figure rather than the figure itself.
-   Every adjustment is instant (see `instantly`). Eager pages get all of
-   it too: their Mermaid diagrams draw after a fetch, like a late figure.
-   `renderAll()` draws every waiting figure at once: `beforeprint` calls
-   it, and so does `oku verify`. */
+   Eager pages get all of it too: their Mermaid diagrams draw after a
+   fetch, like a late figure. `renderAll()` draws every waiting figure at
+   once: `beforeprint` calls it, and so does `oku verify`. */
 var OKU_LAZY_FIGURES_DEFAULT = false;
 var __okuFigures = (function () {
   var queue = [];
@@ -10453,15 +10586,9 @@ var __okuFigures = (function () {
   var batch = null;
   var heights = new WeakMap();
   var owed = 0;
-  var ro = null;
-  var landing = true;
-  // The address the reader arrived with, read now and on `hashchange`:
-  // the scroll-spy rewrites the hash with replaceState as sections pass
-  // during a long smooth scroll, so the live hash stops naming the
-  // target while the reader is still on the way to it.
-  var askedFor = window.location.hash || '';
   var manual = !(window.CSS && typeof CSS.supports === 'function' && CSS.supports('overflow-anchor', 'auto')) ||
     window.__okuManualAnchor === true;
+  var ro = typeof ResizeObserver === 'function' ? new ResizeObserver(keep) : null;
   function lazy() {
     var v = window.__okuLazyFigures;
     if (v === true || v === false) return v;
@@ -10469,23 +10596,13 @@ var __okuFigures = (function () {
     if (a === null) return OKU_LAZY_FIGURES_DEFAULT;
     return a !== 'false';
   }
-  /* The element the reader's address named, legacy `#page.html:anchor`
-     included. */
-  function deepTarget() {
-    var h = askedFor;
-    if (h.length < 2) return null;
-    var id = h.slice(1);
-    try { id = decodeURIComponent(id); } catch (e) { /* keep it raw */ }
-    var c = id.indexOf(':');
-    if (/\.html$/.test(c >= 0 ? id.slice(0, c) : id)) id = c >= 0 ? id.slice(c + 1) : '';
-    return id ? document.getElementById(id) : null;
-  }
-  function height(el) { return el.getBoundingClientRect().height; }
   function run(item) {
     var i = queue.indexOf(item);
     if (i < 0) return;
     queue.splice(i, 1);
     if (io) io.unobserve(item.el);
+    // Its page was left by an in-place move: nobody will see it.
+    if (!item.el.isConnected) return;
     try { item.fn(); } catch (e) { console.error('[oku] a figure failed to draw', e); }
   }
   function idle(cb) {
@@ -10501,75 +10618,35 @@ var __okuFigures = (function () {
       drainSoon();
     });
   }
-  /* Put the deep-link target where the browser's fragment scroll puts
-     it, at once: absolute, so it cannot add to an adjustment native
-     anchoring already made, and instant, so it replaces a smooth scroll
-     whose destination was fixed before the figures above it drew. */
-  function land(target) { instantly(function () { target.scrollIntoView(true); }); }
-  /* The page sets `scroll-behavior: smooth`, which every scroll call
-     follows unless told otherwise, and a smooth adjustment is no
-     adjustment: the next one cancels it mid-way (measured: 17 figures
-     drawn above the reader moved the page 439 px of the 3,531 they
-     added). An inline `auto` on the root wins over the stylesheet in
-     every browser, where `behavior: 'instant'` is a newer value. */
-  function instantly(fn) {
-    var root = document.documentElement;
-    var was = root.style.scrollBehavior;
-    root.style.scrollBehavior = 'auto';
-    try { fn(); } finally { root.style.scrollBehavior = was; }
-  }
   function keep(entries) {
-    var target = landing ? deepTarget() : null;
     var add = 0;
     for (var i = 0; i < entries.length; i++) {
       var el = entries[i].target;
       if (el === document.body) continue;
-      if (!el.isConnected || el.closest('.okt-lightbox')) { heights.delete(el); continue; }
-      var h = height(el);
+      if (!el.isConnected) { ro.unobserve(el); continue; }
+      if (el.closest('.okt-lightbox')) { heights.delete(el); continue; }
+      var r = el.getBoundingClientRect();
       var was = heights.get(el);
-      heights.set(el, h);
-      if (was === undefined) continue;
-      var d = h - was;
-      if (Math.abs(d) < 0.5) continue;
-      if (target) continue;
+      heights.set(el, r.height);
       // Its top as it will be once the figures before it are answered.
-      if (manual && window.scrollY > 0 && el.getBoundingClientRect().top - add < 0) add += d;
+      if (was !== undefined && Math.abs(r.height - was) >= 0.5 && r.top - add < 0) add += r.height - was;
     }
+    if (__okuLanding.active()) { __okuLanding.place(); return; }
     // One adjustment per frame, and the fraction a scroll offset could
     // not take (offsets snap to device pixels) is owed to the next: 17
     // separate adjustments drifted 3.6 px.
-    if (add) {
+    if (manual && add && window.scrollY > 0) {
       var want = window.scrollY + add + owed;
-      instantly(function () { window.scrollBy(0, add + owed); });
+      window.scrollBy({ top: add + owed, behavior: 'instant' });
       owed = want - window.scrollY;
       if (Math.abs(owed) >= 1) owed = 0;
-    }
-    // Still landing: wherever the growth was (a figure, a code block
-    // whose line numbers arrived), the target is put back where the
-    // fragment scroll puts it. Absolute, so a repeat is a no-op.
-    if (target) {
-      var want = parseFloat(getComputedStyle(target).scrollMarginTop) || 0;
-      var miss = target.getBoundingClientRect().top - want;
-      var moved = window.scrollY - landedAt;
-      // The reader left: the page scrolled more than a screen from where
-      // it was put AND the target moved the opposite way, as a scroll moves
-      // it. Growth alone moves the target and not the offset. Growth the
-      // browser answered moves the offset and keeps the target, and where
-      // its anchor sat above part of the growth it leaves the target low
-      // as it scrolls down: the same sign, never the opposite one.
-      if (seen && Math.abs(moved) > window.innerHeight && miss * moved < 0) {
-        landing = false;
-        return;
-      }
-      if (Math.abs(miss) >= 1) land(target);
-      if (seen) landedAt = window.scrollY;
     }
   }
   /* Runs once per task in which figures were connected, before paint. */
   function settle() {
     var items = batch;
     batch = null;
-    var target = deepTarget();
+    var target = __okuLanding.target();
     var vh = window.innerHeight || 800;
     var base = target ? target.getBoundingClientRect().top : 0;
     var lo = base - 1.5 * vh, hi = base + 2.5 * vh;
@@ -10582,49 +10659,14 @@ var __okuFigures = (function () {
     }
     for (var j = 0; j < near.length; j++) run(near[j]);
   }
-  ['wheel', 'touchstart', 'keydown', 'pointerdown'].forEach(function (type) {
-    window.addEventListener(type, function () { landing = false; }, { passive: true, capture: true });
-  });
-  // Dragging the scrollbar sends none of those, so leaving is also judged
-  // in `keep`, once the target has been on screen. Never in a scroll
-  // handler: what it reads forces a layout that is only half of the
-  // frame. Measured under load: ten diagrams finished in one gap between
-  // two frames, the handler read the target three screens down and ended
-  // landing, the browser's own adjustment put the target back in the
-  // same layout, and manual anchoring then added the same 3,072 px again,
-  // leaving the target 3,000 px above the screen. In Chromium even
-  // reading `scrollY` there runs the anchoring adjustment, which then
-  // reads as the reader scrolling. The handler only notes that the
-  // target has been seen.
-  var seen = false;
-  var landedAt = 0;
-  window.addEventListener('scroll', function () {
-    if (!landing || seen) return;
-    var t = deepTarget();
-    if (!t) return;
-    var top = t.getBoundingClientRect().top;
-    if (top >= 0 && top < window.innerHeight) { seen = true; landedAt = window.scrollY; }
-  }, { passive: true });
-  window.addEventListener('hashchange', function () { landing = true; seen = false; askedFor = window.location.hash || ''; });
-  // A page reached in place (pushState, no hashchange) is a new arrival.
-  var renderedAt = window.location.pathname;
-  window.addEventListener('oku:rendered', function () {
-    if (window.location.pathname === renderedAt) return;
-    renderedAt = window.location.pathname;
-    landing = true;
-    seen = false;
-    askedFor = window.location.hash || '';
-  });
+  // Every page, figures or not: a font or a code block moves a target too.
+  if (ro) {
+    window.addEventListener('oku:rendered', function () { ro.observe(document.body); });
+  }
   return {
     defer: function (el, fn) {
       var item = { el: el, fn: fn, waiting: false };
-      if (typeof ResizeObserver === 'function') {
-        if (!ro) {
-          ro = new ResizeObserver(keep);
-          ro.observe(document.body);
-        }
-        ro.observe(el);
-      }
+      if (ro) ro.observe(el);
       if (!batch) {
         batch = [];
         Promise.resolve().then(settle);
