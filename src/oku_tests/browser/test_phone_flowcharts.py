@@ -117,6 +117,12 @@ def _open(page, built: Path, name: str, size: dict[str, int]) -> None:
     page_quiet(page, timeout=60000)
 
 
+def _press(page, title: str) -> None:
+    """The first diagram's own button. Pressed in the page: a runner with a
+    mouse hides the row until the figure is hovered."""
+    page.evaluate('(t) => document.querySelector(`oku-diagram button[title="${t}"]`).click()', title)
+
+
 def _resize(page, size: dict[str, int], down: bool) -> dict:
     page.set_viewport_size(size)
     until(
@@ -158,10 +164,10 @@ def test_the_source_and_the_copy_keep_the_authors_direction(built, page):
     _open(page, built, "one", PHONE)
     assert page.evaluate(READ, "wide")["turned"]
     host = page.locator("oku-diagram").first
-    host.locator('[aria-label="Copy diagram source"], [title="Copy diagram source"]').first.click()
+    _press(page, "Copy diagram source")
     until(page, "() => !!window.__copied", what="the source was copied")
     assert page.evaluate("() => window.__copied") == CHARTS["wide"]
-    host.locator('[aria-label="Toggle source / render"], [title="Toggle source / render"]').first.click()
+    _press(page, "Toggle source / render")
     shown = host.locator(".okd-source").inner_text()
     assert "flowchart LR" in shown and "TB" not in shown
 
@@ -194,7 +200,7 @@ def test_a_theme_switch_keeps_the_direction(built, page):
     page.add_init_script(COUNT_RENDERS)
     _open(page, built, "one", PHONE)
     before = page.evaluate("() => window.__renders")
-    after_rerender(page, lambda: page.evaluate("() => applyTheme('dark', true)"))
+    after_rerender(page, lambda: page.evaluate("() => { applyTheme('dark', true); announceTheme(); }"))
     page_quiet(page)
     assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
     got = page.evaluate(READ, "wide")
@@ -250,9 +256,7 @@ def test_the_fullscreen_view_shows_the_same_drawing_and_gives_it_back(built, pag
     _open(page, built, "one", PHONE)
     before = page.evaluate(READ, "wide")
     drawn = page.evaluate("() => window.__renders")
-    page.locator("oku-diagram").first.locator(
-        '[aria-label="Expand to fullscreen"], [title="Expand to fullscreen"]'
-    ).first.click()
+    _press(page, "Expand to fullscreen")
     page.wait_for_selector(".okt-lightbox oku-diagram[data-okd-turned] svg")
     box_stable(page, ".okt-lightbox oku-diagram .okd-render svg")
     fits = page.evaluate(
