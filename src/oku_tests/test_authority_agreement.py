@@ -414,3 +414,12 @@ def test_the_tone_table_is_written_once() -> None:
     lost `muted`. A copy is how a tone goes missing in one chart type."""
     copies = re.findall(r"success:\s*'var\(--success\)'", CHROME)
     assert len(copies) == 1, f"{len(copies)} copies of the tone table in chrome.js"
+
+
+def test_the_kit_and_verify_call_the_same_text_too_small() -> None:
+    """The kit turns a phone's flowchart at the size `oku verify` reports a
+    diagram's text at. Verify keeps its own copy because it judges pages
+    older kits built, so the two numbers are held here."""
+    kit = re.search(r"var OKU_LEGIBLE_PX = ([\d.]+);", (KIT / "chrome.js").read_text(encoding="utf-8"))
+    verify = re.search(r"const LEGIBLE_PX = ([\d.]+);", cli._VERIFY_PROBE)
+    assert kit and verify and float(kit[1]) == float(verify[1])

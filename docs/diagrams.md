@@ -16,6 +16,15 @@ Mermaid-rendered. Lazy-loads Mermaid 12.4.1 on the first `<diagram>` encountered
 {"code":{"k":"code","src":"{\n  \"kind\": \"diagram\",\n  \"caption\": \"Optional caption below the diagram.\",\n  \"source\": \"flowchart LR\\n  A[JSON page] --> B(renderer)\\n  B --> C[DOM]\"\n}","lang":"json"},"output":{"k":"diagram","src":"flowchart LR\n    JSON[*.json pages] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + glossary] --> CJ[chrome.js]\n    CJ --> DOM","caption":"Build pipeline at a glance."}}
 ```
 
+### Wide flowcharts on a phone {#phone-flowcharts}
+
+On a screen up to 768 px wide, a flowchart whose direction is `LR` or `RL` is drawn top-down when its words would be too small to read. The kit measures the chart as you wrote it. If the median text size is under 7 px, it draws the chart top-down, and keeps that drawing only when the words come out at least 1 px larger. A `direction LR` inside a subgraph turns with the chart.
+
+- A chart that already reads well keeps its direction, and so does every other diagram type.
+- A turned chart is taller. It is not held to the height limit other diagrams have.
+- The source view and the copy button show the source as you wrote it.
+- Turning the phone sideways, or making the window wider, draws the chart as written again.
+
 ### Supported Mermaid types {#mermaid-supported}
 
 The diagram primitive forwards source to Mermaid 12 with theme:'base'; no diagram type is gated. Tested in this kit: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Each one inherits the page's accent / surface / text tokens via the kit's themeVariables map, so light/dark mode tracks automatically.

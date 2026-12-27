@@ -16,6 +16,15 @@ Mermaid ile çizilir. Sayfada karşılaşılan ilk `<diagram>` öğesinde Mermai
 {"code":{"k":"code","src":"{\n  \"kind\": \"diagram\",\n  \"caption\": \"Optional caption below the diagram.\",\n  \"source\": \"flowchart LR\\n  A[JSON page] --> B(renderer)\\n  B --> C[DOM]\"\n}","lang":"json"},"output":{"k":"diagram","src":"flowchart LR\n    JSON[*.json sayfaları] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + sözlük] --> CJ[chrome.js]\n    CJ --> DOM","caption":"Derleme hattı tek bakışta."}}
 ```
 
+### Telefonda geniş akış şemaları {#phone-flowcharts}
+
+Genişliği 768 px'e kadar olan ekranlarda, yönü `LR` ya da `RL` olan bir akış şeması, yazıları okunamayacak kadar küçülüyorsa yukarıdan aşağıya çizilir. Kit önce şemayı yazdığınız gibi ölçer. Ortanca yazı boyu 7 px'in altındaysa şemayı yukarıdan aşağıya çizer; yazılar en az 1 px büyümüyorsa özgün yönünde bırakır. Bir alt grubun içindeki `direction LR` de şemayla birlikte döner.
+
+- Zaten rahat okunan şema yönünü korur; öteki şema türlerinin hiçbiri dönmez.
+- Dönen şema daha uzundur; öteki şemalara uygulanan yükseklik sınırı ona uygulanmaz.
+- Kaynak görünümü ve kopyalama düğmesi, kaynağı yazdığınız biçimiyle verir.
+- Telefonu yan çevirince ya da pencereyi genişletince şema yeniden yazıldığı yönde çizilir.
+
 ### Desteklenen Mermaid türleri {#mermaid-supported}
 
 diagram bileşeni kaynağı Mermaid 12'ye theme:'base' ile iletir; hiçbir şema türü kapalı değildir. Bu kitte denenmiş olanlar: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Her biri sayfanın vurgu / yüzey / metin değişkenlerini kitin themeVariables eşlemesi üzerinden devralır, dolayısıyla açık/koyu tema kendiliğinden izlenir.

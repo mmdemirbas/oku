@@ -17667,6 +17667,61 @@ window.addEventListener('oku:rendered', function () {
   wireComparePreviews(document);
 });
 
+/* ---- A wide left-to-right flowchart on a phone is drawn top-down ----
+ * Fitted to a phone's column, an LR chart of six boxes sets its words at
+ * 3 px. On a narrow screen such a chart is measured as written, and where
+ * its words fall under the floor it is drawn top-down, if that really
+ * makes them larger. Turned at the hand-off to Mermaid: `_src`, the
+ * source view and the copy keep the author's direction. See
+ * PRESENTATION-RULES.md, "A wide flowchart turns on a phone". */
+// The floor `oku verify` holds a desk-width diagram to (LEGIBLE_PX in
+// cli.py; test_authority_agreement holds the two together).
+var OKU_LEGIBLE_PX = 7;
+var OKU_PHONE_MAX_PX = 768;
+
+/* The same chart drawn top-down, or null where the source is not a
+ * flowchart that runs LR or RL. A subgraph's own `direction LR` turns
+ * with it, or that row would keep the chart wide. `inheritDir` is for a
+ * subgraph that names no direction and has no edge across its border:
+ * Mermaid lays that one out ACROSS its parent, so the stack it was under
+ * LR would become a row under TB. */
+function __okuTurnDown(src) {
+  var lead = /^(?:\s*---[ \t]*\r?\n[\s\S]*?\n[ \t]*---[ \t]*(?=\r?\n))?(?:\s|%%\{[\s\S]*?\}%%|%%(?!\{)[^\n]*)*/.exec(src)[0];
+  var head = /^((?:graph|flowchart(?:-elk)?)[ \t]*)(?:[ \t](?:LR|RL)\b|[<>])/.exec(src.slice(lead.length));
+  if (!head) return null;
+  var body = src.slice(lead.length + head[0].length)
+    .replace(/((?:^|[\n;])[ \t]*direction[ \t]+)(?:LR|RL)\b/g, '$1TB');
+  return lead + '%%{init: {"flowchart": {"inheritDir": true}}}%%\n' + head[1].trim() + ' TB' + body;
+}
+
+/* What decides how large a drawing's words come out in a given room: its
+ * width, and the median size of its text, both in its own units. */
+function __okuDiagramText(svg) {
+  var vb = svg.viewBox && svg.viewBox.baseVal;
+  var width = vb ? vb.width : 0;
+  try { width = Math.max(width, svg.getBBox().width + 16); } catch (e) { /* not rendered: the viewBox answers */ }
+  var sizes = [];
+  svg.querySelectorAll('foreignObject *, text, tspan').forEach(function (el) {
+    var own = Array.prototype.some.call(el.childNodes, function (n) { return n.nodeType === 3 && n.textContent.trim(); });
+    if (own) sizes.push(parseFloat(getComputedStyle(el).fontSize));
+  });
+  sizes.sort(function (a, b) { return a - b; });
+  return { width: width, font: sizes.length ? sizes[sizes.length >> 1] : Infinity };
+}
+
+// The layout viewport's width: `innerWidth` shrinks under a pinch zoom.
+function __okuOnPhone() { return document.documentElement.clientWidth <= OKU_PHONE_MAX_PX; }
+
+/* A rotation, a drawer, the width control and an opened <details> all
+ * change a diagram's width; the check is arithmetic unless the direction
+ * changes. In the next frame, because a redraw resizes what is observed. */
+var __okuDiagramRO = window.ResizeObserver ? new ResizeObserver(function (entries) {
+  entries.forEach(function (e) {
+    var d = e.target.closest('oku-diagram');
+    if (d) d._checkDirectionSoon();
+  });
+}) : null;
+
 class OkuDiagram extends HTMLElement {
   /* The number renderer.js gave this diagram (numberFigure), drawn here
      because this element writes its own caption. The same markup the
@@ -17743,6 +17798,7 @@ class OkuDiagram extends HTMLElement {
       .then(function () {
         self._rendered = true;
         self._attachToolbar();
+        if (__okuDiagramRO && __okuTurnDown(self._src)) __okuDiagramRO.observe(renderHost);
       })
       .catch(function (err) {
         // Stable id so the warning panel can jump-link back here.
@@ -17793,21 +17849,125 @@ class OkuDiagram extends HTMLElement {
         .then(function (mermaid) { return __okuFaceIn(self._src).then(__okuLaidOut).then(function () { return mermaid; }); })
         .then(function (mermaid) {
           if (opts.reset) __mermaidLoader.reset();
-          var id = 'okd-' + Math.random().toString(36).slice(2, 9);
           var text = __okuResolveCssVars(self._src);
           var parsed = opts.parse && typeof mermaid.parse === 'function'
             ? mermaid.parse(text, { suppressErrors: false })
             : Promise.resolve();
           return parsed
-            .then(function () { return mermaid.render(id, text); })
-            .then(function (out) {
-              var svg = self._place(renderHost, __okuThinGanttDates(__okuTrimGanttToday(out.svg)), id);
+            .then(function () { return self._renderReadable(mermaid, text, renderHost); })
+            .then(function (drawn) {
+              var svg = self._placeKeepingPlace(renderHost, drawn);
               if (svg && n < 3 && __okuDrewBlind(svg)) return attempt(n + 1);
               return svg;
             });
         });
     }
-    return attempt(1);
+    self._drawing = (self._drawing || 0) + 1;
+    return attempt(1).finally(function () {
+      self._drawing--;
+      if (self._rendered) self._checkDirectionSoon();
+    });
+  }
+  /* One drawing in the direction its words can be read in. Both are
+     measured out of sight, so the one that loses is never seen. */
+  _renderReadable(mermaid, text, renderHost) {
+    var self = this;
+    var turnedText = __okuTurnDown(text);
+    function draw(down) {
+      var id = 'okd-' + Math.random().toString(36).slice(2, 9);
+      return mermaid.render(id, down ? turnedText : text).then(function (out) {
+        return { id: id, down: down, markup: __okuThinGanttDates(__okuTrimGanttToday(out.svg)) };
+      });
+    }
+    // In the lightbox the width is the stage's: keep what the page shows.
+    if (turnedText && self.classList.contains('okd-fullscreen')) return draw(!!self._turned);
+    if (!turnedText || !__okuOnPhone()) return draw(false);
+    var sizes = self._sizes();
+    function measured(drawn) {
+      var box = document.createElement('div');
+      box.className = 'okd-render';  // the stylesheet's text size is keyed to it
+      box.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;width:1000px';
+      box.innerHTML = drawn.markup;
+      self.appendChild(box);
+      var svg = box.querySelector('svg');
+      var size = svg && !__okuDrewBlind(svg) ? __okuDiagramText(svg) : null;
+      box.remove();
+      return size;
+    }
+    return (sizes.written ? Promise.resolve(null) : draw(false)).then(function (written) {
+      if (written) sizes.written = measured(written);
+      if (!sizes.written) return written;  // drawn blind: _draw tries again
+      var down = self._wantsDown(renderHost);
+      if (down !== null) return down ? draw(true) : written || draw(false);
+      return draw(true).then(function (turned) {
+        sizes.down = measured(turned) || { width: Infinity, font: 0 };
+        return self._wantsDown(renderHost) ? turned : written || draw(false);
+      }, function () {
+        sizes.down = { width: Infinity, font: 0 };
+        return written || draw(false);
+      });
+    });
+  }
+  /* The two drawings' sizes, kept while the face they are set in holds: a
+     style can bring another one, a theme does not. */
+  _sizes() {
+    var face = getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim();
+    if (!this._sizesKept || this._sizesKept.face !== face) this._sizesKept = { face: face, written: null, down: null };
+    return this._sizesKept;
+  }
+  /* Whether the words read better top-down in the room there is now: null
+     while a size this needs is not known. */
+  _wantsDown(renderHost) {
+    if (!__okuOnPhone()) return false;
+    // In a closed <details> or behind the source view there is no box to
+    // ask; the nearest one around it is close, and the observer corrects.
+    var room = 0;
+    for (var n = renderHost; n && !room; n = n.parentElement) room = n.getBoundingClientRect().width;
+    if (!room) return false;
+    var zoom = __okuZoomOf(renderHost);
+    var px = function (size) { return size.font * Math.min(zoom, room / size.width); };
+    var sizes = this._sizes();
+    if (!sizes.written) return null;
+    if (px(sizes.written) >= OKU_LEGIBLE_PX) return false;
+    return sizes.down ? px(sizes.down) >= px(sizes.written) + 1 : null;
+  }
+  _checkDirectionSoon() {
+    if (this._checkQueued) return;
+    this._checkQueued = true;
+    var self = this;
+    requestAnimationFrame(function () { self._checkQueued = false; self._checkDirection(); });
+  }
+  _checkDirection() {
+    var renderHost = this.querySelector(':scope > .okd-render');
+    // A draw in flight checks again when it ends; a hidden host when it shows.
+    if (!this._rendered || this._drawing || this._turnFailed || this.classList.contains('okd-fullscreen')) return;
+    if (!renderHost || !renderHost.getBoundingClientRect().width || !__okuTurnDown(this._src)) return;
+    var svg = renderHost.querySelector('svg');
+    if (!svg) return;
+    if (__okuOnPhone() && !this._turned && !this._sizes().written) {
+      if (__okuDrewBlind(svg)) return;
+      this._sizes().written = __okuDiagramText(svg);
+    }
+    if (this._wantsDown(renderHost) === !!this._turned) return;
+    var self = this;
+    __okuWork.track(this._draw(renderHost, {}).catch(function (e) {
+      self._turnFailed = true;  // once: the check runs again after every draw
+      if (window.console && console.warn) console.warn('[oku] a flowchart kept its direction: ' + ((e && e.message) || e));
+    }));
+  }
+  /* Place a drawing, and where the diagram is wholly above the window,
+     scroll by what its height changed: a turned chart is taller, and
+     iPhone Safari does not anchor the scroll itself. */
+  _placeKeepingPlace(renderHost, drawn) {
+    var before = this._rendered && !this.closest('.okt-lightbox') ? this.getBoundingClientRect() : null;
+    this._turned = drawn.down;
+    this.toggleAttribute('data-okd-turned', drawn.down);
+    var svg = this._place(renderHost, drawn.markup, drawn.id);
+    if (before && before.height && before.bottom <= 0) {
+      var grew = this.getBoundingClientRect().bottom - before.bottom;
+      if (Math.abs(grew) >= 0.5) window.scrollTo({ top: window.scrollY + grew, behavior: 'instant' });
+    }
+    return svg;
   }
   _place(renderHost, markup, id) {
     var self = this;
@@ -17982,6 +18142,7 @@ class OkuDiagram extends HTMLElement {
                 placeholder.parentNode.insertBefore(self, placeholder);
                 placeholder.parentNode.removeChild(placeholder);
               }
+              self._checkDirectionSoon();  // turned while it was open
             }
           });
         }
@@ -18265,6 +18426,15 @@ window.addEventListener('oku:theme-changed', function () {
     if (typeof d.rerender === 'function') d.rerender();
   });
 });
+// The phone limit can be crossed with the column's width unchanged.
+(function () {
+  var was = __okuOnPhone();
+  window.addEventListener('resize', function () {
+    if (__okuOnPhone() === was) return;
+    was = !was;
+    document.querySelectorAll('oku-diagram').forEach(function (d) { if (d._checkDirectionSoon) d._checkDirectionSoon(); });
+  });
+})();
 
 /* ============ <oku-annotated-code> — MkDocs-Material-style annotations ============ *
  * Code block with numbered `(1)`, `(2)` markers that map to a side panel
