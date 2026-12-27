@@ -18299,7 +18299,7 @@ var __mermaidLoader = (function () {
       class: { layout: 'dagre' },
       er: { layout: 'dagre' },
       requirement: { layout: 'dagre' },
-      fontFamily: "'Atkinson Hyperlegible Next', system-ui, -apple-system, sans-serif",
+      fontFamily: token('--font-ui', 'system-ui, sans-serif'),
       // Cap default font size so state / mindmap diagrams that have
       // few labels don't blow them up to 24-30px — Mermaid's default
       // scales the font with the diagram, which reads as cramped in
@@ -18308,8 +18308,13 @@ var __mermaidLoader = (function () {
       fontSize: 13,
       // Flowchart geometry: curved edges + generous spacing read far
       // less "boring boxes-and-lines" than the sharp default.
-      flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, padding: 14, nodeSpacing: 46, rankSpacing: 54, diagramPadding: 8 },
+      flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, wrappingWidth: 180, padding: 14, nodeSpacing: 46, rankSpacing: 54, diagramPadding: 8 },
       themeVariables: Object.assign({
+        /* The size a label is MEASURED at. `fontSize` above does not
+           reach it: labels were measured at Mermaid's 16px and drawn at
+           the stylesheet's 13, so a box was sized for a bigger label,
+           and one that wrapped at 16 stood half empty at 13. */
+        fontSize: '13px',
         /* Mermaid derives the colours it is not given by lightening or
            darkening the ones it is, and `darkMode` is the flag that
            decides which direction. Left at its default (false) on a
@@ -18732,6 +18737,22 @@ var __okuLaidOut = (function () {
     return waiting;
   };
 })();
+
+/* Resolves once the face a diagram is written in has arrived for the
+ * letters it uses, or after three seconds without it. Mermaid sizes each
+ * box from its label's measured width; measured in the fallback face, a
+ * label that needed two lines there got a box for two and then stood on
+ * one, above the middle of it. */
+function __okuFaceIn(text) {
+  if (!document.fonts || !document.fonts.load) return Promise.resolve();
+  var family = getComputedStyle(document.documentElement).getPropertyValue('--font-ui').trim();
+  if (!family) return Promise.resolve();
+  var faces = ['400', '700'].map(function (weight) { return document.fonts.load(weight + ' 15px ' + family, text); });
+  return Promise.race([
+    Promise.all(faces).then(function () {}, function () {}),
+    new Promise(function (resolve) { setTimeout(resolve, 3000); })
+  ]);
+}
 
 /* Mermaid measured this drawing without a layout: a label with text
  * in a 0 x 0 box, no sized label box at all, or (diagrams drawn in
@@ -19260,7 +19281,7 @@ class OkuDiagram extends HTMLElement {
     var self = this;
     function attempt(n) {
       return __mermaidLoader.load()
-        .then(function (mermaid) { return __okuLaidOut().then(function () { return mermaid; }); })
+        .then(function (mermaid) { return __okuFaceIn(self._src).then(__okuLaidOut).then(function () { return mermaid; }); })
         .then(function (mermaid) {
           if (opts.reset) __mermaidLoader.reset();
           var id = 'okd-' + Math.random().toString(36).slice(2, 9);
