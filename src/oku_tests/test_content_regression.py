@@ -686,9 +686,9 @@ class TestChromeKitMarkers:
         for cls in (
             ".okc-sankey",
             ".okc-network",
-            ".okc-scatter-matrix",
-            ".okc-parcoord",
-            ".okc-chord",
+            ".okc-sm-cell",
+            ".okc-parcoord-line",
+            ".okc-chord-arc",
             ".okc-geo",
         ):
             assert cls in css, f"chart css missing class {cls}"
@@ -2020,14 +2020,10 @@ class TestQuadrantLabelsOutsidePlot:
 
     def test_quadrant_bumps_pad_top_and_bottom(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "var isQuadrant = this._type === 'quadrant';" in js, (
-            "OkuChart must branch on `_type === 'quadrant'` to allocate "
-            "extra pad.top + pad.bottom for region labels"
-        )
-        # The +22 bump moves region labels out of the plot.
-        assert "isQuadrant ? 22 : 0" in js, (
-            "Quadrant pad.top and pad.bottom must add 22 viewBox units "
-            "of gutter to fit corner labels above/below the plot"
+        # The extra row above and below the plot is what moves the region
+        # labels out of it.
+        assert js.count("(isQuadrant ? 20 : 0)") == 2, (
+            "A quadrant must add a row to pad.top and to pad.bottom for its corner labels"
         )
 
     def test_quadrant_label_pill_rect_dropped(self, repo_root: Path) -> None:
@@ -2061,15 +2057,11 @@ class TestGaugeZoneLabelsAsLegendRow:
 
     def test_gauge_height_grows_with_legend(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        # When at least one zone has a label, H bumps to fit the row —
-        # and by a row's height per row, because a zone named with a
-        # phrase rather than a word wraps onto a second one. The height
-        # used to be the constant 230, which is what this expression
-        # still produces for a single row.
-        # 212 + one 18px row is the 230 this test was written for; the
-        # measurement that a second row makes the SVG taller lives in
-        # browser/test_chart_label_fit.py, where it can be measured.
-        assert "212 + lgRows.length * LG.rowH" in js, (
+        # By a row's height per row, because a zone named with a phrase
+        # wraps onto a second one. That a second row makes the SVG taller is
+        # measured in browser/test_chart_label_fit.py.
+        m = re.search(r"_renderGauge\(\) \{(.+?)\n  \}", js, re.DOTALL)
+        assert m and "lg.rows * lg.rowH" in m.group(1), (
             "Gauge SVG height must grow by one row height per legend row so every chip has room"
         )
 
@@ -2127,10 +2119,9 @@ class TestVerticalCursorPlotAreaConstraint:
     def test_cursor_visual_is_visible(self, repo_root: Path) -> None:
         css = (repo_root / "kit" / "chrome.css").read_text(encoding="utf-8")
         # SVG generic cursor — stroke-width must be ≥ 1.5 to read clearly.
-        m = re.search(r"\.okc-generic-cursor\s*\{([^}]*)\}", css)
+        m = re.search(r"\.okc-generic-cursor[^{}]*\{([^}]*)\}", css)
         assert m, ".okc-generic-cursor rule missing"
-        body = m.group(1)
-        sw = re.search(r"stroke-width\s*:\s*([\d.]+)", body)
+        sw = re.search(r"stroke-width\s*:\s*([\d.]+)", m.group(1))
         assert sw and float(sw.group(1)) >= 1.5, (
             f"vertical-cursor stroke-width must be ≥1.5 for legibility, got {sw.group(1) if sw else 'none'}"
         )
@@ -2185,22 +2176,17 @@ class TestSunburstPolarAreaInteractivity:
             "— the user reported 'no visible values' on the wheel"
         )
 
-    def test_sunburst_reserves_title_gutter(self, repo_root: Path) -> None:
+    def test_a_chart_title_is_not_part_of_the_drawing(self, repo_root: Path) -> None:
+        """No figure can run under its title: the title is a line of HTML
+        above the svg, for every type at once."""
         js = self._read_chrome(repo_root)
-        # The title-clearance block must reserve a top gutter so the
-        # outer ring doesn't run under the title.
-        assert "titleH = this._title ? 28 : 8" in js, (
-            "Sunburst must reserve 28 viewBox units of title gutter so "
-            "the title text and the outer ring don't overlap"
-        )
+        assert "head.className = 'okc-title'" in js
+        assert 'class="okc-title"' not in js, "a renderer draws its own title into the svg again"
 
     def test_polar_area_payload_includes_share(self, repo_root: Path) -> None:
         js = self._read_chrome(repo_root)
-        # Polar-area's payload-building section must produce a share kv.
-        # The total-sum computation must exist for the share %.
-        assert "totalValue = sectors.reduce" in js, (
-            "Polar-area must sum total sector value to compute share %"
-        )
+        m = re.search(r"_renderPolarArea\(\) \{(.+?)\n  \}", js, re.DOTALL)
+        assert m and "kit: 'share'" in m.group(1), "Polar-area must give each sector's share of the total"
 
 
 class TestSlopeParcoordInteractivity:
@@ -2220,13 +2206,11 @@ class TestSlopeParcoordInteractivity:
         )
 
     def test_slope_and_parcoord_have_hover_emphasis(self, repo_root: Path) -> None:
-        css = (repo_root / "kit" / "chrome.css").read_text(encoding="utf-8")
-        # Both selectors must appear with :has() + :hover for the
-        # dim-others-pop-target pattern.
-        assert ".okc-slope:has(.okc-slope-line:hover)" in css, "Slope must have :has()-based hover emphasis"
-        assert ".okc-parcoord:has(.okc-parcoord-line:hover)" in css, (
-            "Parallel-coordinates must have :has()-based hover emphasis"
-        )
+        """Both answer through the one highlight every type has: a line
+        carries a reading, so it is a mark `_wireMarkHighlight` lights."""
+        js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
+        for cls in ("okc-slope-line", "okc-parcoord-line"):
+            assert re.search(rf'class="{cls}"[^>]*data-hover-payload', js), f"{cls} is not a mark"
 
 
 class TestBulletVerticalCursor:
@@ -2484,32 +2468,17 @@ class TestGeoHonestNaming:
 
 
 class TestLegendHoverNoBleed:
-    """Legend hover emphasis for non-Cartesian shapes (donut / waffle)
-    must NOT use drop-shadow halos that bleed across the inter-slice
-    gap. Use filter:brightness + accent stroke instead."""
+    """Pointing at a legend entry lights its marks the way pointing at a
+    mark does: the others quieten. No halo, which bled across the gap into
+    the neighbour's colour."""
 
-    def test_slice_emphasis_does_not_drop_shadow(self, repo_root: Path) -> None:
+    def test_legend_hover_uses_the_mark_highlight(self, repo_root: Path) -> None:
+        js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
+        m = re.search(r"function setHoverHighlight\(.+?\n    \}", js, re.DOTALL)
+        assert m and "okc-hl-on" in m.group(0)
         css = (repo_root / "kit" / "chrome.css").read_text(encoding="utf-8")
-        # Find the block that styles the matching slice/waffle/radar
-        # under legend-hover.
-        m = re.search(
-            r"oku-chart\.okc-legend-hovering\[data-legend-hover=\"0\"\]\s+\.okc-slice\[data-slice-idx=\"0\"\],"
-            r".*?\}",
-            css,
-            re.DOTALL,
-        )
-        assert m, "non-Cartesian legend-hover rule missing"
-        body = m.group(0)
-        # Strip CSS comments so the comment discussing the old approach
-        # doesn't trigger the assertion. Only an actual `drop-shadow(...)`
-        # in a property declaration should fail.
-        body_no_comments = re.sub(r"/\*.*?\*/", "", body, flags=re.DOTALL)
-        assert "drop-shadow" not in body_no_comments, (
-            "Donut slice / waffle cell legend-hover emphasis must NOT "
-            "use drop-shadow (bleeds across the inter-slice gap). Use "
-            "filter:brightness + accent stroke instead."
-        )
-        assert "brightness" in body_no_comments, "Use filter:brightness for fill emphasis without bleeding"
+        charts = css[css.index("<oku-chart>: one figure system") : css.index("<oku-diagram>")]
+        assert "drop-shadow" not in re.sub(r"/\*.*?\*/", "", charts, flags=re.DOTALL)
 
 
 class TestSelfReviewMisses:
@@ -2521,9 +2490,8 @@ class TestSelfReviewMisses:
         radius — a flat 8 px puts labels INSIDE large bubbles. The
         user's "Auth"/"Logging" overlap was exactly this."""
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "var labelOffset = r + 8;" in js, (
-            "Cartesian point label must compute `r + 8` for its x-offset "
-            "so the label clears the bubble's edge regardless of size"
+        assert "var off = +(r + 7)" in js, (
+            "A point label's offset must grow with its dot's radius so it clears the bubble at any size"
         )
 
     def test_mermaid_shape_rule_targets_slice_for_pie(self, repo_root: Path) -> None:
@@ -2593,30 +2561,26 @@ class TestOrientationSwitches:
     vertical or horizontal orientation. Each renderer must dispatch
     to its alternate when the attribute is set."""
 
-    def test_histogram_dispatches_horizontal(self, repo_root: Path) -> None:
+    @staticmethod
+    def _reads_orientation(repo_root: Path, method: str, value: str) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "if (horizontal) return this._renderHistogramHorizontal" in js, (
-            "Histogram must dispatch to _renderHistogramHorizontal when orientation === 'horizontal'"
+        m = re.search(rf"  {method}\(\) \{{(.+?)\n  \}}", js, re.DOTALL)
+        assert m, f"{method} is gone"
+        assert f"getAttribute('orientation') === '{value}'" in m.group(1), (
+            f"{method} must draw the other way when orientation is {value!r}"
         )
-        assert "_renderHistogramHorizontal(bins)" in js, "Histogram horizontal renderer must be defined"
+
+    def test_histogram_dispatches_horizontal(self, repo_root: Path) -> None:
+        self._reads_orientation(repo_root, "_renderHistogram", "horizontal")
 
     def test_box_plot_dispatches_vertical(self, repo_root: Path) -> None:
-        js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "return this._renderBoxPlotVertical(boxes)" in js, (
-            "Box-plot must dispatch to _renderBoxPlotVertical when orientation === 'vertical'"
-        )
+        self._reads_orientation(repo_root, "_renderBoxPlot", "vertical")
 
     def test_violin_dispatches_vertical(self, repo_root: Path) -> None:
-        js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "return this._renderViolinVertical(distributions)" in js, (
-            "Violin must dispatch to _renderViolinVertical when orientation === 'vertical'"
-        )
+        self._reads_orientation(repo_root, "_renderViolin", "vertical")
 
     def test_candlestick_dispatches_horizontal(self, repo_root: Path) -> None:
-        js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "return this._renderCandlestickHorizontal(entries)" in js, (
-            "Candlestick must dispatch to _renderCandlestickHorizontal when orientation === 'horizontal'"
-        )
+        self._reads_orientation(repo_root, "_renderCandlestick", "horizontal")
 
 
 class TestArcFamilyPopoverComplete:
@@ -2672,7 +2636,7 @@ class TestNewVisualizations:
 
     def test_dispatch_connected_scatter(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "'connected-scatter':  '_renderConnectedScatter'" in js, (
+        assert "'connected-scatter': '_renderConnectedScatter'" in js, (
             "connected-scatter type must dispatch to _renderConnectedScatter"
         )
         assert "_renderConnectedScatter()" in js, "_renderConnectedScatter implementation must exist"
@@ -2773,7 +2737,7 @@ class TestHorizonChart:
 
     def test_dispatch_horizon(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "horizon:              '_renderHorizon'" in js, "horizon type must dispatch to _renderHorizon"
+        assert "horizon: '_renderHorizon'" in js, "horizon type must dispatch to _renderHorizon"
         assert "_renderHorizon()" in js, "_renderHorizon implementation must exist"
 
     def test_horizon_extras_map(self, repo_root: Path) -> None:
@@ -2791,7 +2755,7 @@ class TestHexbinChart:
 
     def test_dispatch_hexbin(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "hexbin:               '_renderHexbin'" in js, "hexbin type must dispatch to _renderHexbin"
+        assert "hexbin: '_renderHexbin'" in js, "hexbin type must dispatch to _renderHexbin"
         assert "_renderHexbin()" in js, "_renderHexbin implementation must exist"
 
     def test_hexbin_extras_map(self, repo_root: Path) -> None:
@@ -2842,12 +2806,9 @@ class TestSmallMultiples:
         columns: …"` inline when block.cols is provided."""
         css = (repo_root / "kit" / "chrome.css").read_text(encoding="utf-8")
         assert ".okt-chart-grid-cells" in css, ".okt-chart-grid-cells CSS rule missing"
-        # The cell-level border + surface should be present so each
-        # facet reads as a unit.
+        # A panel is the chart's own card, so the cell draws no second one.
         m = re.search(r"\.okt-chart-grid-cell\s*\{([^}]+)\}", css)
-        assert m and "border" in m.group(1), (
-            ".okt-chart-grid-cell must declare a border so the panel reads as a discrete unit"
-        )
+        assert m and "min-width: 0" in m.group(1) and "border" not in m.group(1)
 
 
 class TestArcDiagram:
@@ -2855,7 +2816,7 @@ class TestArcDiagram:
 
     def test_dispatch(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "'arc-diagram':        '_renderArcDiagram'" in js, (
+        assert "'arc-diagram': '_renderArcDiagram'" in js, (
             "arc-diagram type must dispatch to _renderArcDiagram"
         )
         assert "_renderArcDiagram()" in js, "_renderArcDiagram implementation must exist"
@@ -2905,9 +2866,7 @@ class TestRangeBar:
 
     def test_dispatch(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "'range-bar':          '_renderRangeBar'" in js, (
-            "range-bar type must dispatch to _renderRangeBar"
-        )
+        assert "'range-bar': '_renderRangeBar'" in js, "range-bar type must dispatch to _renderRangeBar"
         assert "_renderRangeBar()" in js, "_renderRangeBar implementation must exist"
 
     def test_extras_map_uses_ranges_not_rows(self, repo_root: Path) -> None:
@@ -2940,7 +2899,7 @@ class TestPareto:
 
     def test_dispatch(self, repo_root: Path) -> None:
         js = (repo_root / "kit" / "chrome.js").read_text(encoding="utf-8")
-        assert "pareto:               '_renderPareto'" in js, "pareto type must dispatch to _renderPareto"
+        assert "pareto: '_renderPareto'" in js, "pareto type must dispatch to _renderPareto"
         assert "_renderPareto()" in js, "_renderPareto implementation must exist"
 
     def test_renderer_sorts_descending(self, repo_root: Path) -> None:
@@ -2950,7 +2909,7 @@ class TestPareto:
         m = re.search(r"_renderPareto\(\) \{(.+?)\n  \}", js, re.DOTALL)
         assert m, "Could not isolate _renderPareto body"
         body = m.group(1)
-        assert "sort(function (a, b) { return (+b.value || 0) - (+a.value || 0); })" in body, (
+        assert "sort(function (a, b) { return +b.value - +a.value; })" in body, (
             "Pareto renderer must explicitly sort rows descending by value"
         )
 
@@ -2972,7 +2931,7 @@ class TestPareto:
         m = re.search(r"_renderPareto\(\) \{(.+?)\n  \}", js, re.DOTALL)
         assert m
         body = m.group(1)
-        assert "cumY(0.8)" in body and "80%" in body, "Pareto must emit the 80% guide line + label"
+        assert "f.sy(80)" in body and "80, 100]" in body, "Pareto must emit the 80% guide line + label"
 
 
 class TestEveryChartTypeIsDocumented:

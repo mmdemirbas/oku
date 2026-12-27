@@ -76,9 +76,9 @@ def _unresolved(js: str, coloured: dict[str, set[str]]) -> list[tuple[int, str, 
         for match in TAG_RE.finditer(line):
             tag, element = match.group(0), match.group(1)
             classes = CLASS_RE.search(tag)
-            # Names are stripped of a trailing quote: several are built
+            # Names are stripped of quotes and brackets: several are built
             # by concatenation (`class="okc-x' + (flag ? ' on' : '') + '"`).
-            names = [c.rstrip("'\"") for c in (classes.group(1).split() if classes else [])]
+            names = [c.strip("'\"()") for c in (classes.group(1).split() if classes else [])]
             # No class and no inline colour: an icon fragment, spliced
             # into a wrapper <svg> defined somewhere else. Its colour is
             # not decidable from this line, and no CSS class rule could

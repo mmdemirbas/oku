@@ -233,25 +233,23 @@
   --line-strong:    #c3cdda;
   --scrim:          rgba(15, 20, 26, 0.45);
   --code-bg:        #f6f8fb;
-  /* Extended chart palette — light theme. The 'series-N' tokens are
-     used when authors don't pin a colour on individual series; the
-     chart renderer rotates through them for series 6+ that the
-     5-name palette (accent/warn/danger/success/muted) can't cover. */
+  /* The categorical ramp, light theme: what a category is painted with
+     when the author names no colour. Ordered so that neighbours differ in
+     hue AND in lightness: any two adjacent ones stay apart for a reader
+     with either common colour blindness (OKLab distance 10 or more), and
+     each clears 3:1 on every surface and
+     carries a white label at 4.5:1. None is the green, amber or red of
+     a status, which say something about a value. */
   --series-1: #2457e6;
-  --series-2: #0b8a5f;
-  --series-3: #6a2bd9;
-  --series-4: #b86e00;
-  --series-5: #d6246e;
-  --series-6: #0a7fb5;
-  --series-7: #b5179e;
-  /* One step darker than the rest of the ramp was written at: every
-     other light-theme series is a 700, this one was a 600, and it was
-     the only colour in either theme under the 3:1 WCAG asks of a
-     graphical object — 2.82 against --surface-2. At 700 it clears on
-     every surface. See test_colour_contrast.py. */
-  --series-8: #0e7468;
-  --series-9: #4338ca;
-  --series-10: #5d6b80;
+  --series-2: #cc4b05;
+  --series-3: #0b8378;
+  --series-4: #a3148f;
+  --series-5: #9a6c00;
+  --series-6: #8250ff;
+  --series-7: #3f7d1e;
+  --series-8: #d92f68;
+  --series-9: #1077ae;
+  --series-10: #56616f;
   /* The fill that goes with each series colour. A figure that groups
      nodes by category needs a plate to write on, and the ramp above is
      for marks: `fill:var(--series-3)` under `color:var(--text)` is
@@ -262,15 +260,39 @@
      `classDef` has to use, since Mermaid's grammar takes CSS values and
      not CSS functions, so `color-mix()` is not available to it. */
   --series-1-soft: #dee6fb;
-  --series-2-soft: #daede7;
-  --series-3-soft: #e9dff9;
-  --series-4-soft: #f4e9d9;
-  --series-5-soft: #f9dee9;
-  --series-6-soft: #daecf4;
-  --series-7-soft: #f4dcf0;
-  --series-8-soft: #dbeae8;
-  --series-9-soft: #e3e1f7;
-  --series-10-soft: #e7e9ec;
+  --series-2-soft: #f7e4da;
+  --series-3-soft: #daeceb;
+  --series-4-soft: #f1dcee;
+  --series-5-soft: #f0e9d9;
+  --series-6-soft: #ece5ff;
+  --series-7-soft: #e2ecdd;
+  --series-8-soft: #f9e0e8;
+  --series-9-soft: #dbebf3;
+  --series-10-soft: #e6e7e9;
+  /* A chart's other colours. `--seq-*` is an amount, pale to deep in one
+     hue; `--div-*` a signed amount, orange below and blue above a neutral
+     middle; gains and losses are teal and orange, which both kinds of
+     colour blindness keep apart; `--chart-other` is what a compared value
+     is set against. */
+  --seq-1: #e3ebfd;  --seq-2: #bdd0fc;  --seq-3: #97b5f9;
+  --seq-4: #739af5;  --seq-5: #517fef;  --seq-6: #2f62e9;
+  --seq-7: #204cc9;  --seq-8: #1a3ca0;  --seq-9: #142c78;
+  --div-1: #a63a00;  --div-2: #ca622c;  --div-3: #ee8a4d;
+  --div-4: #f1bfa4;  --div-5: #edf0f4;  --div-6: #b5caf7;
+  --div-7: #7fa3f7;  --div-8: #4e78e1;  --div-9: #1f4bc9;
+  --chart-pos: var(--series-3);
+  --chart-neg: var(--series-2);
+  --chart-total: var(--series-10);
+  --chart-other: #8893a3;
+  --chart-grid: #e6eaf0;
+  --chart-axis: #a9b4c3;
+  --chart-track: #dfe5ed;
+  --chart-lift: brightness(0.92) saturate(1.1);
+  /* The three fonts a figure is set in. chrome.js measures with the same
+     tokens, so a layer that changes one changes the layout with it. */
+  --okc-font-label: 500 12.5px var(--font-ui);
+  --okc-font-tick: 400 12px var(--font-ui);
+  --okc-font-value: 650 12.5px var(--font-ui);
 }
 :root[data-theme="light"] { color-scheme: light; }
 /* Smaller screens take the same scale a step down, so a rule names its
@@ -319,32 +341,43 @@
   --line-strong:    #3a4866;
   --scrim:          rgba(0, 0, 0, 0.55);
   --code-bg:        #101828;  /* a step under the card it sits on, as the light one is */
-  /* Extended chart palette — dark theme. Lighter, more saturated
-     versions of the light-theme ramp so contrast against the dark
-     surface stays comfortable. */
-  --series-1: #7ea2ff;
-  --series-2: #3dd69b;
-  --series-3: #a985ff;
-  --series-4: #ffc252;
-  --series-5: #ff6fa6;
-  --series-6: #4cc3f0;
-  --series-7: #f06bd8;
-  --series-8: #3fd1bf;
-  --series-9: #8e8bff;
-  --series-10: #98a5ba;
+  /* The categorical ramp, dark theme: the same ten hues chosen again for a
+     dark surface, not the light ones lightened. */
+  --series-1: #6f97ff;
+  --series-2: #ff8a4c;
+  --series-3: #3fd6c2;
+  --series-4: #d85bc9;
+  --series-5: #e6b53c;
+  --series-6: #a58bff;
+  --series-7: #84d060;
+  --series-8: #ff8ab5;
+  --series-9: #4db8ea;
+  --series-10: #aab2bf;
   /* Soft plates, dark theme. Deep rather than pale, and lifted off
      --surface far enough to read as a plate: 1.52 to 1.99 against it,
      with --text at 7.1 to 9.3 on top. See test_colour_contrast.py. */
-  --series-1-soft: #364770;
-  --series-2-soft: #215850;
-  --series-3-soft: #443e70;
-  --series-4-soft: #5f5138;
-  --series-5-soft: #5f3753;
-  --series-6-soft: #26516b;
-  --series-7-soft: #5a3563;
-  --series-8-soft: #22565b;
-  --series-9-soft: #3b4070;
-  --series-10-soft: #3e4859;
+  --series-1-soft: #314370;
+  --series-2-soft: #5f3f36;
+  --series-3-soft: #22585c;
+  --series-4-soft: #53305e;
+  --series-5-soft: #574d31;
+  --series-6-soft: #424070;
+  --series-7-soft: #38563d;
+  --series-8-soft: #5f3f58;
+  --series-9-soft: #264e69;
+  --series-10-soft: #444c5b;
+  /* The amounts, for a dark surface: more is brighter. */
+  --seq-1: #22304f;  --seq-2: #293d6c;  --seq-3: #2f4b8a;
+  --seq-4: #3b5cab;  --seq-5: #5175ce;  --seq-6: #678ef3;
+  --seq-7: #89acff;  --seq-8: #b1c9ff;  --seq-9: #dbe6ff;
+  --div-1: #ffa36b;  --div-2: #d37e4f;  --div-3: #a85a34;
+  --div-4: #694a45;  --div-5: #2b364a;  --div-6: #384e7f;
+  --div-7: #4567b8;  --div-8: #698bdb;  --div-9: #8fb0ff;
+  --chart-other: #7e8aa0;
+  --chart-grid: #243049;
+  --chart-axis: #50607f;
+  --chart-track: #2b3852;
+  --chart-lift: brightness(1.12);
   color-scheme: dark;
 }
 }
@@ -2252,36 +2285,44 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   .okt-mdview-actions :is(.okt-mdview-copy, .okt-mdview-open, .okt-mdview-editor-go) { padding: 0 8px; }
 }
 
-/* Diagram + chart toolbar: the host's first row (over its corner it
-   covered titles, values, nodes), there at rest so hover moves nothing.
-   Buttons as .copy-btn; 44px for a finger. */
+/* Diagram + chart toolbar: a small bar astride the card's top edge, over
+   the margin and the padding, so it covers nothing drawn and takes no
+   room from the figure. Where there is no pointer to bring it, it is a
+   row under the figure, drawn at all times, a finger's size. */
+.okt-host { position: relative; }
 .okt-bar {
-  display: flex; gap: 4px;
-  flex-wrap: wrap; justify-content: flex-end;
-  margin-bottom: 4px;
-  grid-column: 1 / -1;
+  position: absolute; z-index: 3; top: -17px; right: 14px;
+  display: flex; gap: 1px; align-items: center;
+  padding: 2px;
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-sm);
+  box-shadow: 0 2px 8px var(--shadow-soft);
   opacity: 0; transition: opacity var(--dur-2) var(--ease);
   pointer-events: none;
 }
-.okt-host:hover .okt-bar,
-.okt-host:focus-within .okt-bar { opacity: 1; pointer-events: auto; }
-@media (hover: none) { .okt-bar { opacity: 1; pointer-events: auto; } }
+.okt-host:hover > .okt-bar,
+.okt-host:focus-within > .okt-bar { opacity: 1; pointer-events: auto; }
+@media (hover: none), (pointer: coarse) {
+  .okt-bar {
+    position: static; justify-content: flex-end; flex-wrap: wrap;
+    margin: 8px -10px -12px; padding: 0;
+    background: none; border: 0; box-shadow: none;
+    opacity: 1; pointer-events: auto;
+  }
+}
 .okt-bar button {
-  width: 30px; height: 30px;
-  border-radius: var(--r-sm);
-  background: var(--surface);
-  border: 1px solid var(--border);
+  width: 28px; height: 28px;
+  border-radius: var(--r-xs);
+  background: transparent;
+  border: 0;
   color: var(--text-soft);
   cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
   padding: 0;
   transition: background var(--dur-1) var(--ease), color var(--dur-1) var(--ease), border-color var(--dur-1) var(--ease);
 }
-.okt-bar button:hover {
-  background: var(--accent-soft);
-  color: var(--accent-strong);
-  border-color: var(--accent);
-}
+.okt-bar button:hover { background: var(--fill-hover); color: var(--text); }
 .okt-bar button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
@@ -2660,9 +2701,7 @@ h4 {
  * They still have to LOOK like what they replaced, which is what this
  * rule restores: the weight came from the h4 element rule above. */
 main .callout .callout-title,
-main .okt-card-title,
-main .bar-chart-title,
-main .okt-chart-grid-title {
+main .okt-card-title {
   font-weight: 700;
 }
 p { margin: 0 0 18px 0; }
@@ -4328,247 +4367,197 @@ figure.okt-figure figcaption {
 .okt-diag-fill-9  { fill: var(--series-9); }
 .okt-diag-fill-10 { fill: var(--series-10); }
 
-/* Bar-chart — row-per-item horizontal bars. Layout-safe by structure. */
-.bar-chart { display: grid; gap: 6px; margin: 24px 0; }
+/* Bar charts are HTML rows, so a label is text and wraps like text. They
+   share the charts' card, title, legend and colours. */
+.bar-chart {
+  display: grid; gap: 8px; margin: 32px 0;
+  padding: 18px 20px;
+  background: var(--surface);
+  border: 1px solid var(--sheet-edge);
+  border-radius: var(--r-sheet);
+}
 .bar-row {
   display: grid;
-  /* Adaptive columns: label shrinks with available width, track
-     consumes the remainder (minmax(0,...) lets it actually shrink
-     to zero in tight containers like compare-card previews), value
-     auto-fits. Previously the label was a fixed 160px which made
-     the track collapse to 0 inside ~145px compare-card mini-renders
-     — bars were invisible. */
   /* `fit-content(42%)`, not `minmax(40px, min(max-content, 42%))`:
      `min()` takes lengths and percentages, never an intrinsic keyword,
-     so that spelling is invalid — and an invalid track list drops the
+     so that spelling is invalid, and an invalid track list drops the
      whole declaration, leaving a one-column grid where every element
      is full width. `fit-content(<pct>)` is the primitive for exactly
-     this: max-content, capped. */
-  grid-template-columns: fit-content(42%) minmax(0, 1fr) auto;
+     this: max-content, capped. The cap matters: when the row runs out of
+     room it is the `1fr` track that pays, and a bar squeezed to single
+     digits is no longer a length to compare. */
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
   align-items: center;
   gap: 12px;
-  font-size: var(--fs-sm);
+  font: var(--okc-font-label);
+  line-height: 1.3;
 }
-/* Shared origin (comparison correctness): each row is its own grid, so
-   by default the label column is sized to THAT row's label — and bars
-   start at different x, making lengths impossible to compare. Pull the
-   columns up to the chart and have every row inherit them via subgrid:
-   the label column becomes the widest label across all rows and every
-   bar starts at the same x. Scoped to horizontal charts; vertical bars
-   keep their own layout. */
-.bar-chart:not(.bar-chart-vertical),
-.bar-chart-multi:not(.bar-chart-vertical) {
-  /* The label column is capped, and the cap is the load-bearing part.
-     `max-content` alone does not shrink: when the row runs out of room
-     it is the `1fr` track that pays, because 1fr floors at 0 while a
-     max-content column holds its ground. Measured at a 360px viewport
-     before this cap — label 143px, value 49px, gaps 24px, track 106px
-     of a 316px chart; with labels a little longer the same arithmetic
-     put every bar between 1px and 4px. A track is a length the reader
-     compares against other lengths, so a track that has been squeezed
-     to single digits is not a small chart, it is no chart. */
-  /* `fit-content(42%)`, not `minmax(40px, min(max-content, 42%))`:
-     `min()` takes lengths and percentages, never an intrinsic keyword,
-     so that spelling is invalid — and an invalid track list drops the
-     whole declaration, leaving a one-column grid where every element
-     is full width. `fit-content(<pct>)` is the primitive for exactly
-     this: max-content, capped. */
-  grid-template-columns: fit-content(42%) minmax(0, 1fr) auto;
+/* Shared origin: each row is its own grid, so its label column would be
+   sized to that row's label and bars would start at different x. The
+   columns live on the chart and every row inherits them by subgrid. */
+.bar-chart:not(.bar-chart-vertical) {
+  grid-template-columns: fit-content(42%) minmax(0, 1fr);
   column-gap: 12px;
-  /* Named so the row layout can key off the CHART's width rather than
-     the viewport's. A viewport query answers the wrong question: the
-     same chart collapses in a narrow grid cell on a 1440px desktop, and
-     stays fine on a phone if its labels are short. The name also keeps
-     the compare-card mini-renders out of it — they clear the container
-     below, and a query with no matching container simply never fires. */
+  /* The row layout keys off the CHART's width, not the viewport's: the
+     same chart is narrow in a grid cell on a desktop. A mini-render in a
+     compare card clears the name, so the query never fires there. */
   container-type: inline-size;
   container-name: okbar;
 }
-.bar-chart:not(.bar-chart-vertical) > .bar-row,
-.bar-chart-multi:not(.bar-chart-vertical) > .bar-row {
-  grid-template-columns: subgrid;
-  grid-column: 1 / -1;
-}
-/* Below the width where three columns can still give the track
-   something to say, the row becomes two lines: the label with its value
-   at the end, and the track full-width beneath. 340px is where the
-   guarantee stops being satisfiable — at the 42% label cap and a ~50px
-   value, 0.58 x 340 - 73 is about 120, and 120px is roughly the floor
-   at which a length still reads as a length. The row stops being a
-   subgrid here on purpose: it has its own two columns now, and every
-   track is full-width, so bars still share an origin. */
-@container okbar (max-width: 340px) {
-  /* The two gaps have to disagree. A row is now two lines, so the space
-     inside a row and the space between rows are both vertical, and at
-     the base 6px they were the same measurement — six labels and six
-     tracks evenly spaced, with nothing saying which track belonged to
-     which label. Inside tightens to 4px, between widens to 6+10.
-
-     The 10px is a margin on the ROW and not `row-gap` on the chart,
-     which is the one thing a container query cannot do: the chart is
-     the container, and an element may not be styled by a query against
-     its own size. The rows are descendants, so they can be. */
-  .bar-chart:not(.bar-chart-vertical) > .bar-row,
-  .bar-chart-multi:not(.bar-chart-vertical) > .bar-row {
-    grid-template-columns: minmax(0, 1fr) auto;
-    row-gap: 4px;
-  }
-  .bar-chart:not(.bar-chart-vertical) > .bar-row:not(:last-child),
-  .bar-chart-multi:not(.bar-chart-vertical) > .bar-row:not(:last-child) {
-    margin-bottom: 10px;
-  }
-  .bar-row > .bar-label { grid-column: 1; grid-row: 1; }
-  .bar-row > .bar-value { grid-column: 2; grid-row: 1; }
-  .bar-row > .bar-track { grid-column: 1 / -1; grid-row: 2; }
-}
-.bar-chart:not(.bar-chart-vertical) > .bar-chart-title,
-.bar-chart:not(.bar-chart-vertical) > .bar-chart-legend,
-.bar-chart-multi:not(.bar-chart-vertical) > .bar-chart-title,
-.bar-chart-multi:not(.bar-chart-vertical) > .bar-chart-legend {
-  grid-column: 1 / -1;
-}
-.bar-row .bar-label { font-weight: 500; color: var(--text); }
-.bar-row .bar-track {
-  height: 20px;
-  background: var(--surface-2);
-  border-radius: var(--r-xs);
-  overflow: hidden;
-}
+.bar-chart:not(.bar-chart-vertical) > .bar-row { grid-template-columns: subgrid; grid-column: 1 / -1; }
+.bar-chart > :is(.bar-chart-title, .bar-chart-legend, .okt-bar) { grid-column: 1 / -1; }
+.bar-row .bar-label { color: var(--text); text-align: end; overflow-wrap: anywhere; }
+.bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-label { grid-column: 1; grid-row: 1; }
+.bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-track { grid-column: 2; grid-row: 1; }
+.bar-row .bar-track { height: 22px; margin-right: var(--val-room, 0px); }
 .bar-row .bar-fill {
   height: 100%;
-  background: var(--accent);
-  border-radius: var(--r-xs);
-  transition: width var(--dur-3) var(--ease);
+  box-sizing: border-box;
+  background: var(--series-1);
+  border-radius: 0 4px 4px 0;
+  transition: width var(--dur-3) var(--ease), opacity var(--dur-1) var(--ease);
 }
+.bar-row .bar-fill:hover { filter: var(--chart-lift); }
+.bar-row .bar-fill.accent  { background: var(--accent); }
 .bar-row .bar-fill.warn    { background: var(--warning); }
 .bar-row .bar-fill.danger  { background: var(--danger); }
 .bar-row .bar-fill.success { background: var(--success); }
 .bar-row .bar-fill.muted   { background: var(--text-soft); }
+/* The value stands at the end of its bar. `--bar-pct` is the bar's length
+   and `--val-room` what the widest value needs, both set by the renderer. */
 .bar-row .bar-value {
-  font-family: 'JetBrains Mono', ui-monospace, monospace;
-  font-size: var(--fs-xs);
-  font-weight: 600;
-  text-align: right;
-  color: var(--text-soft);
-}
-
-/* The unit line under a bar chart, from `x_label`. Column 2, not the
-   full width: it names the unit the BARS are drawn in, so it starts
-   where the bars start. Spanning from column 1 put it under the labels,
-   at the far left of a chart whose numbers are at the far right, and it
-   read as a stray word rather than as an axis unit — visible the first
-   time it shipped on a real page. */
-.bar-chart:not(.bar-chart-vertical) > .bar-chart-unit {
-  grid-column: 2 / -1;
-}
-.bar-chart > .bar-chart-unit {
-  margin-top: 6px;
-  font: 500 11.5px var(--font-ui);
-  color: var(--text-faint);
-}
-
-/* Multi-series bars — stacked or grouped variants of the horizontal
-   bar chart. The track is a flex container so each series's bar can
-   sit either next to (stacked) or above/below (grouped) its siblings. */
-.bar-chart-multi .bar-chart-title {
-  margin: 0 0 6px 0;
-  font: 600 14px var(--font-ui);
+  font: var(--okc-font-value);
   color: var(--text);
 }
-.bar-chart-legend {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px 16px;
-  margin: 0 0 12px 0;
-  font: 500 12px var(--font-ui);
-  color: var(--text-soft);
+.bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-value {
+  grid-column: 2; grid-row: 1;
+  justify-self: start;
+  margin-left: calc((100% - var(--val-room, 0px)) * var(--bar-pct, 100) / 100 + 8px);
+  white-space: nowrap;
+  pointer-events: none;
 }
-/* Legend chip is now a real <button> so it announces as clickable
-   to screen readers + picks up focus styling. */
+/* Too narrow for a label beside its bar: the label takes a line of its
+   own with the value at its end, and the bar the full width under them.
+   The two gaps have to disagree, or nothing says which bar belongs to
+   which label: 4px inside a row, 14px between rows. The margin is on the
+   ROW because the chart is the container and a container query cannot
+   style its own container. */
+@container okbar (max-width: 340px) {
+  .bar-chart:not(.bar-chart-vertical) > .bar-row { grid-template-columns: minmax(0, 1fr) auto; row-gap: 4px; }
+  .bar-chart:not(.bar-chart-vertical) > .bar-row:not(:last-child) { margin-bottom: 6px; }
+  .bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-label { grid-column: 1; grid-row: 1; text-align: start; }
+  .bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-value { grid-column: 2; grid-row: 1; margin-left: 0; }
+  .bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-track { grid-column: 1 / -1; grid-row: 2; }
+  .bar-chart:not(.bar-chart-vertical, .bar-values-each) > .bar-row > .bar-track { margin-right: 0; }
+}
+
+/* The unit line, from `x_label`: it names the unit the BARS are drawn in,
+   so it starts where the bars start. */
+.bar-chart > .bar-chart-unit { margin-top: 2px; font: var(--okc-font-tick); color: var(--text-soft); }
+.bar-chart:not(.bar-chart-vertical) > .bar-chart-unit { grid-column: 2 / -1; }
+
+.bar-chart-legend { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: -2px 0 6px -6px; font: var(--okc-font-label); color: var(--text); }
+/* A real <button>, so it announces as one and takes focus. */
 .bar-chart-legend-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 2px 6px;
-  border: none;
-  background: transparent;
-  border-radius: var(--r-xs);
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 6px;
+  border: none; background: transparent; border-radius: var(--r-xs);
+  font: inherit; color: inherit; cursor: pointer;
   transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
-.bar-chart-legend-chip:hover { background: var(--surface-2); }
-.bar-chart-legend-chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-.bar-chart-legend-chip.off { opacity: 0.42; text-decoration: line-through; }
-.bar-chart-legend-chip.off .bar-chart-legend-swatch { opacity: 0.4; }
-.bar-chart-legend-swatch {
-  display: inline-block;
-  width: 12px;
-  height: 12px;
-  border-radius: var(--r-xs);
-  background: var(--accent);
-}
+@media (pointer: coarse) { .bar-chart-legend-chip { min-height: 44px; } }
+.bar-chart-legend-chip:hover { background: var(--fill-hover); }
+.bar-chart-legend-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.bar-chart-legend-chip.off { color: var(--text-faint); text-decoration: line-through; }
+.bar-chart-legend-chip.off .bar-chart-legend-swatch { opacity: 0.3; }
+.bar-chart-legend-swatch { width: 10px; height: 10px; border-radius: 3px; background: var(--series-1); }
+.bar-chart-legend-chip.accent .bar-chart-legend-swatch  { background: var(--accent); }
 .bar-chart-legend-chip.warn .bar-chart-legend-swatch    { background: var(--warning); }
 .bar-chart-legend-chip.danger .bar-chart-legend-swatch  { background: var(--danger); }
 .bar-chart-legend-chip.success .bar-chart-legend-swatch { background: var(--success); }
 .bar-chart-legend-chip.muted .bar-chart-legend-swatch   { background: var(--text-soft); }
-/* Bar-fills toggled off via legend chip dim to faint outlines so
-   the layout doesn't reflow when a series is hidden. */
-.bar-fill.dim {
-  opacity: 0.16;
+.bar-fill.dim { opacity: 0.14; pointer-events: none; }
+
+/* Stacked: one bar per row, its parts parted by the card's colour. The
+   gap is taken out of the part, so the row's length stays its total. */
+.bar-chart-stacked-bar .bar-row .bar-track { display: flex; align-items: stretch; }
+.bar-chart-stacked-bar .bar-row .bar-fill { border-radius: 0; border: 0 solid var(--surface); min-width: 0; }
+.bar-chart-stacked-bar:not(.bar-chart-vertical) .bar-row .bar-fill:not(:last-child) { border-right-width: 2px; }
+.bar-chart-stacked-bar:not(.bar-chart-vertical) .bar-row .bar-fill:last-child { border-radius: 0 4px 4px 0; }
+
+/* Grouped: a bar per series, each with its own value at its end. */
+.bar-chart-grouped-bar:not(.bar-chart-vertical) { row-gap: 14px; }
+.bar-chart-grouped-bar .bar-row .bar-track { display: flex; flex-direction: column; gap: 2px; height: auto; }
+.bar-chart-grouped-bar .bar-row .bar-fill { height: 15px; min-width: 2px; }
+/* The row's joined list stays for a screen reader; the eye reads each
+   number at its own bar. */
+.bar-chart-grouped-bar .bar-row > .bar-value {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0 !important;
+}
+.bar-values-each .bar-fill { position: relative; }
+.bar-values-each .bar-fill::after {
+  content: attr(data-value);
+  position: absolute; left: 100%; top: 0; bottom: 0;
+  margin-left: 7px;
+  display: flex; align-items: center;
+  font: var(--okc-font-value); font-size: 12px;
+  color: var(--text);
+  white-space: nowrap;
   pointer-events: none;
 }
 
-/* Stacked: each series fills its share next to the previous one on
-   the same row. No gap between segments so the totals read as a
-   single bar. */
-.bar-chart-stacked-bar .bar-row .bar-track {
-  display: flex;
-  align-items: stretch;
+/* Columns: the same rows turned up. The renderer sets how many there are
+   (`--bars`), so the title and the legend can span them all; every row is
+   two grid lines, the plot and the name, shared by subgrid, so the bars
+   stand on one baseline whatever the names wrap to. */
+.bar-chart-vertical { grid-template-columns: repeat(var(--bars, 1), minmax(0, 1fr)); gap: 0; }
+.bar-chart-vertical > .bar-chart-legend { margin-bottom: 12px; }
+.bar-chart-vertical > .bar-row { display: grid; grid-row: span 2; grid-template-rows: subgrid; grid-template-columns: minmax(0, 1fr); gap: 0; }
+.bar-chart-vertical > .bar-row > .bar-track {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  height: 230px; margin: 0; padding-top: 24px;
+  border-bottom: 1px solid var(--chart-axis);
+  background-origin: content-box;
 }
-.bar-chart-stacked-bar .bar-row .bar-fill {
-  border-radius: 0;
-  transition: width var(--dur-3) var(--ease);
+.bar-chart-vertical .bar-row .bar-fill {
+  width: min(48px, 68%) !important;
+  height: calc(var(--bar-pct, 0) * 1%);
+  border-radius: 4px 4px 0 0;
+  transition: height var(--dur-3) var(--ease), opacity var(--dur-1) var(--ease);
 }
-.bar-chart-stacked-bar .bar-row .bar-fill:first-child {
-  border-radius: var(--r-xs) 0 0 var(--r-xs);
+.bar-chart-vertical > .bar-row > .bar-value {
+  grid-area: 1 / 1; align-self: end; justify-self: center;
+  position: relative;
+  bottom: calc((100% - 24px) * var(--bar-pct, 0) / 100 + 5px);
+  line-height: 1.2;
+  pointer-events: none;
 }
-.bar-chart-stacked-bar .bar-row .bar-fill:last-child {
-  border-radius: 0 var(--r-xs) var(--r-xs) 0;
+.bar-chart-vertical > .bar-row > .bar-label { grid-area: 2 / 1; padding: 7px 3px 0; text-align: center; font: var(--okc-font-tick); color: var(--text-soft); }
+.bar-chart-vertical > .bar-chart-unit { grid-column: 1 / -1; text-align: end; }
+.bar-chart-vertical.bar-chart-stacked-bar > .bar-row > .bar-track { flex-direction: column-reverse; justify-content: flex-start; }
+.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill { border-radius: 0; flex: none; }
+.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill:not(:last-child) { border-top-width: 2px; }
+.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill:last-child { border-radius: 4px 4px 0 0; }
+.bar-chart-vertical.bar-chart-grouped-bar > .bar-row > .bar-track { flex-direction: row; align-items: flex-end; justify-content: center; gap: 2px; padding-inline: 8%; height: 230px; }
+.bar-chart-vertical.bar-chart-grouped-bar .bar-row .bar-fill { flex: 1 1 0; width: auto !important; max-width: 34px; height: calc(var(--bar-pct, 0) * 1%); }
+.bar-chart-vertical.bar-values-each .bar-fill::after { left: 50%; top: auto; bottom: 100%; margin: 0 0 4px; transform: translateX(-50%); }
+/* Too many columns for a number on each: gridlines and a scale instead. */
+.bar-chart-vertical.bar-has-scale { padding-left: calc(20px + var(--val-room, 0px)); }
+.bar-has-scale > .bar-row > .bar-track {
+  position: relative;
+  background-image: linear-gradient(to top, transparent calc(100% - 1px), var(--chart-grid) calc(100% - 1px));
+  background-size: 100% calc(var(--bar-step, 100) * 1%);
+  background-position: 0 100%;
+  background-repeat: repeat-y;
 }
-.bar-chart-stacked-bar .bar-row .bar-fill:only-child {
-  border-radius: var(--r-xs);
-}
-
-/* Grouped: each series gets its own mini-bar above / below the
-   others in the same row. The track stays the same height per
-   row but inner bars stack vertically with a thin gap. */
-.bar-chart-grouped-bar .bar-row .bar-track {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  background: transparent;
-  height: auto;
-  min-height: 20px;
-  padding: 2px 0;
-}
-.bar-chart-grouped-bar .bar-row .bar-fill {
-  height: 6px;
-  border-radius: var(--r-xs);
-  /* Don't set background here. The parent `.bar-row .bar-fill`
-     rule (`background: var(--accent)`) is the default; token
-     variants (`.warn`, `.danger`, `.success`) apply through the
-     same-specificity `.bar-row .bar-fill.<token>` rule. Earlier
-     this rule set `background: var(--accent)` unconditionally,
-     which has the same specificity as the token rules but ships
-     LATER in the cascade — so every grouped-bar fill rendered
-     in accent regardless of its series's color. Inline
-     `style.background = 'var(--series-N)'` for unnamed series
-     still wins because inline > class. */
+.bar-scale { position: absolute; left: 0; right: 0; top: 24px; bottom: 0; pointer-events: none; }
+.bar-scale span {
+  position: absolute; right: 100%; bottom: calc(var(--at) * 1%);
+  transform: translateY(50%);
+  padding-right: 8px;
+  font: var(--okc-font-tick); color: var(--text-soft);
 }
 
 /* Step-flow — numbered horizontal flow that wraps to a stack. */
@@ -5264,31 +5253,14 @@ a.compare-card-link:hover {
 .okt-chart-grid {
   margin: 18px 0;
 }
-.okt-chart-grid-title {
-  margin: 0 0 12px 0;
-  font: 600 var(--fs-ui) var(--font-ui);
-  color: var(--text);
-}
 .okt-chart-grid-cells {
   display: grid;
   gap: 16px;
 }
-.okt-chart-grid-cell {
-  background: var(--surface);
-  border: 1px solid var(--border-soft);
-  border-radius: var(--r-sm);
-  padding: 8px;
-  min-width: 0; /* allow flex/grid children to shrink */
-}
-.okt-chart-grid-cell oku-chart,
-.okt-chart-grid-cell .bar-chart,
-.okt-chart-grid-cell .bar-chart-multi {
-  display: block;
-}
-.okt-chart-grid-cell svg.okc-svg {
-  max-height: 180px;
-  width: 100%;
-}
+.okt-chart-grid-cell { min-width: 0; display: grid; }
+/* The panel is the chart's own card, a step quieter than one alone. */
+.okt-chart-grid-cell > :is(oku-chart, .bar-chart) { margin: 0; padding: 14px 16px; align-content: start; }
+.okt-chart-grid-cell :is(.okc-title, .bar-chart-title) { font-size: 14px; margin-bottom: 8px; }
 .compare-card.bad,
 .compare-card.danger  { border-top: 4px solid var(--danger); }
 .compare-card.bad:hover,
@@ -6402,6 +6374,10 @@ page-nav .page-nav-none {
   font-size: 13px;
   color: var(--text-soft);
   line-height: 1.5;
+  /* Mermaid's message quotes the source, which is one unbroken run as
+     often as not, and a phone is narrower than it. */
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 /* Same card, used by the renderer when a typed block draws nothing.
    It needs its own frame because it is not sitting inside an
@@ -6428,7 +6404,8 @@ page-nav .page-nav-none {
 .okd-error-card .okd-error-msg {
   font-family: 'JetBrains Mono', monospace;
   font-size: 12px;
-  color: var(--text-faint);
+  color: var(--text-soft);
+  min-width: 0;
 }
 .okd-error-card .okd-error-source {
   margin: 0 0 8px 0;
@@ -6461,397 +6438,274 @@ page-nav .page-nav-none {
   font-size: 11.5px;
   color: var(--text-soft);
   white-space: pre-wrap;
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+  overflow-x: auto;
 }
 
 /* ============================================================
-   <oku-chart> — scatter / line SVG charts
-   ============================================================ */
-/* Fullscreen lift — the host carries its scoped rules with it into
-   the lightbox stage. Sizing overrides relax inline width/height so
-   the chart fills the stage instead of the original column. */
+   <oku-chart>: one figure system for every type
+   ============================================================
+   Every drawing is laid out at the width it is shown at, so one unit is
+   one CSS px and these sizes are the sizes on screen. The JS measures
+   text in the same three fonts (`--okc-font-*`), so a rule here never
+   sets a font of its own: a label measured in one face and drawn in
+   another runs into its neighbour. An SVG <text> with no `fill` paints
+   black, and a <line> with no `stroke` paints nothing, so every class
+   the renderers emit is coloured here. Held by
+   test_svg_colour_agreement.py. */
+oku-chart {
+  display: block;
+  position: relative;
+  padding: 18px 20px; margin: 32px 0;
+}
+oku-chart .okc-svg { display: block; width: 100%; height: auto; overflow: visible; }
+/* The title is a line of the card, not of the drawing: at the left edge,
+   where the eye starts, and it wraps. The bar family's and the small
+   multiples' are the same line. */
+oku-chart .okc-title,
+main .bar-chart-title, .bar-chart-title,
+main .okt-chart-grid-title, .okt-chart-grid-title {
+  margin: 0 0 12px;
+  font: 650 16px/1.3 var(--font-display);
+  letter-spacing: -0.01em;
+  color: var(--text);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+/* Fullscreen: the host carries its scoped rules into the lightbox stage,
+   and the drawing is scaled there rather than laid out again. */
 oku-chart.okc-fullscreen,
 oku-chart.okc-fullscreen .okc-svg {
   width: 100%;
   height: auto;
-  max-width: none;
+  max-width: none !important;
   max-height: none;
 }
-oku-chart.okc-fullscreen .okc-svg { display: block; }
-/* Sparkline normally renders inline at 120x28; relax that in fullscreen
-   so the chart actually fills the lightbox instead of looking like a
-   thumbnail floating in dead space. The row wrapper switches from
-   inline-flex to a block flow with the SVG stretching to viewport. */
 oku-chart.okc-fullscreen .okc-sparkline-row { display: block; }
-oku-chart.okc-fullscreen .okc-sparkline-row svg.okc-sparkline {
-  width: 100%;
-  height: auto;
-  min-height: 320px;
-  max-width: none;
-  max-height: none;
-  flex: none;
-}
-oku-chart {
-  display: block;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
-  position: relative;
-  margin: 32px 0; padding: 18px 20px;
-}
-oku-chart .okc-svg { display: block; width: 100%; height: auto; }
-oku-chart .okc-title {
+oku-chart.okc-fullscreen .okc-sparkline-row svg.okc-sparkline { width: 100% !important; min-height: 320px; flex: none; }
+
+/* ---- Text: three voices. A name, a number on a scale, a value. ---- */
+oku-chart :is(.okc-row-label, .okc-legend, .okc-boxplot-label, .okc-bullet-label, .okc-funnel-label,
+  .okc-sankey-label, .okc-network-label, .okc-chord-label, .okc-radar-label, .okc-radar-legend-label,
+  .okc-donut-legend-label, .okc-waffle-legend-label, .okc-gauge-label, .okc-donut-caption, .okc-slope-name,
+  .okc-heatmap-label, .okc-ridgeline-label, .okc-pop-cat) {
   fill: var(--text);
-  font: 600 14px var(--font-ui);
+  font: var(--okc-font-label);
 }
-oku-chart .okc-axis {
-  stroke: var(--line-strong);
-  stroke-width: 1;
-  fill: none;
-}
-oku-chart .okc-axis-label {
+oku-chart :is(.okc-tick, .okc-axis-label, .okc-point-label, .okc-calendar-label, .okc-calendar-month,
+  .okc-sm-corr, .okc-funnel-pct, .okc-sankey-num, .okc-gauge-zone-chip text) {
   fill: var(--text-soft);
-  font: 500 11px var(--font-ui);
-  letter-spacing: 0.02em;
+  font: var(--okc-font-tick);
 }
-/* Gantt row labels sit in a gutter whose width okuFitLabelGutter()
-   estimates from this font size. Leaving the font unset let it
-   inherit the SVG default (16px), so the gutter and the glyphs
-   disagreed and long labels ran off the left edge. */
-oku-chart .okc-gantt-label {
-  fill: var(--text-soft);
-  font: 500 11px var(--font-ui);
-}
-oku-chart .okc-tick {
-  fill: var(--text-soft);
-  font: 400 10.5px 'JetBrains Mono', monospace;
-}
-/* Category labels drawn in a chart's own gutter, and the point labels a
-   connected scatter hangs off its dots. One rule because they are one
-   thing — the name of the row, written beside it — and because the way
-   they broke was one thing too: an SVG <text> with no `fill` paints
-   BLACK. Not "a bit dark". Black, on a #0e0c1c page. Eight renderers
-   emitted a labelled <text> and none of them ever had a CSS rule, so
-   every one of these charts lost its row names in dark mode while
-   looking correct in light. Measured on docs/charts.html before the
-   fix: fill rgb(0,0,0) on rgb(26,23,48) — contrast 1.21:1.
-
-   The font is not cosmetic either. Unset, an SVG <text> inherits the
-   16px default, and these renderers size their left gutter for 11px
-   (`pad.left = 140` and friends) — so the labels also ran off the left
-   edge of the viewBox and were clipped mid-word. Same trap the gantt
-   label hit; see the note above it. */
-oku-chart .okc-dot-plot-label,
-oku-chart .okc-violin-label,
-oku-chart .okc-lollipop-label,
-oku-chart .okc-dumbbell-label,
-oku-chart .okc-polar-area-label,
-oku-chart .okc-pop-cat,
-oku-chart .okc-conn-label,
-oku-chart .okc-horizon-label {
-  fill: var(--text-soft);
-  font: 500 11px var(--font-ui);
-}
-/* The bump chart's series names are the same thing — a row name written
-   beside the row — and were the one member of the family that never got
-   a rule. They rendered at the inherited 16px against a gutter sized for
-   11, and ran off BOTH edges of the viewBox, because a bump chart writes
-   each name at both ends of its line.
-
-   Font only, no fill: the renderer paints each name in its own series
-   colour with a `fill` PRESENTATION ATTRIBUTE, and any CSS `fill` here —
-   even `var(--text-soft)` — outranks it and would collapse every name to
-   one colour. That colour is the only thing tying a name to its line. */
-oku-chart .okc-bump-end-label {
-  font: 500 11px var(--font-ui);
-}
-/* The same absence on two guide lines. Both carry a width (and the
-   waterfall bridge a dash pattern) in the markup, which is how you can
-   tell they were meant to be seen — an SVG <line> with no `stroke`
-   defaults to none and simply never paints. The dot-plot's connector is
-   the one its own source comment describes as running "from axis-left to
-   dot (light) so the row reads as a single beat". */
-oku-chart .okc-dot-plot-track {
-  /* 1px, not 2. This line runs from the left edge of the plot to the
-     dot, and the left edge of a dot plot is the data's minimum, not
-     zero — drawn with any weight it reads as a bar measured from a
-     baseline that does not exist. At a hairline it reads as what it is,
-     a leader from the label to its mark. */
-  stroke: var(--line-strong);
-  stroke-width: 1;
-}
-oku-chart .okc-waterfall-bridge {
-  stroke: var(--text-faint);
-  stroke-width: 1;
-}
-oku-chart .okc-line { stroke-linejoin: round; stroke-linecap: round; }
-oku-chart .okc-area { stroke: none; }
-/* Quadrant chart — two reference lines dividing the plot into four
-   regions, plus optional corner labels. The reference lines are
-   dashed and faint so they read as guides, not as data. */
-oku-chart .okc-quadrant {
-  stroke: var(--text-faint);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-  opacity: 0.6;
-  fill: none;
-}
-/* Quadrant region labels (QUICK WINS / RE-EVALUATE / etc.). Rendered
-   OUTSIDE the plot bounds — top labels above the top axis, bottom
-   labels below the x-tick row — so a data point can never overlap
-   them at rest. No more backing pill or .okc-label-overlay fade —
-   labels live in their own gutter. */
-oku-chart .okc-quadrant-label {
-  fill: var(--text-soft);
-  font: 600 10.5px var(--font-ui);
-}
-oku-chart .okc-legend {
-  /* Same halo trick for legend chip text — keeps the label readable
-     when a data point happens to scatter under the chip. */
-  stroke: var(--bg);
-  stroke-width: 3;
-  stroke-linejoin: round;
-  paint-order: stroke fill;
-}
-/* Donut chart — slices, centre readout, side legend. */
-/* Global: never show the browser default focus outline on chart
-   interactive shapes. Each shape has its own per-state visual
-   below (scale, stroke, opacity). */
-oku-chart [tabindex]:focus,
-oku-chart [tabindex]:focus-visible {
-  outline: none;
-}
-oku-chart .okc-donut .okc-slice {
-  stroke: var(--bg);
-  stroke-width: 2;
-  cursor: pointer;
-  transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease);
-  transform-origin: 140px 160px;
-}
-/* Light, never position: a scale about the ring's centre moves the
-   inner edge out from under a pointer resting near it, and the hover
-   then ends and restarts for as long as the reader holds still. */
-oku-chart .okc-donut .okc-slice:hover,
-oku-chart .okc-donut .okc-slice:focus-visible {
-  stroke-width: 3;
-  outline: none;
-  filter: brightness(1.12);
-}
-/* Pinned slice — stronger raise + accent ring so the click-pin
-   state reads at a glance after the cursor moves away. */
-oku-chart .okc-donut .okc-slice.okc-pinned {
-  transform: scale(1.06);
-  stroke: var(--accent);
-  stroke-width: 3;
-}
-
-/* Sunburst rings — same outward-grow hover as donut. transform-
-   origin centers on the wheel's own centre (cx, cy in renderer). */
-oku-chart .okc-sunburst .okc-sunburst-arc {
-  stroke: var(--bg);
-  stroke-width: 1;
-  cursor: pointer;
-  transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease);
-  transform-box: fill-box;
-  transform-origin: center;
-}
-oku-chart .okc-sunburst .okc-sunburst-arc:hover,
-oku-chart .okc-sunburst .okc-sunburst-arc:focus-visible {
-  stroke-width: 2.5;
-  outline: none;
-  filter: brightness(1.12);
-}
-oku-chart .okc-sunburst .okc-sunburst-arc.okc-pinned {
-  stroke: var(--accent);
-  stroke-width: 2.5;
-}
-
-/* Polar-area sectors — match donut/sunburst hover semantics. */
-oku-chart .okc-polar-area .okc-polar-area-sector {
-  stroke: var(--bg);
-  stroke-width: 1;
-  cursor: pointer;
-  transition: opacity var(--dur-1) var(--ease), transform var(--dur-2) var(--ease), stroke-width var(--dur-1) var(--ease), fill-opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-polar-area .okc-polar-area-sector:hover,
-oku-chart .okc-polar-area .okc-polar-area-sector:focus-visible {
-  fill-opacity: 0.95;
-  stroke-width: 2.5;
-  outline: none;
-}
-oku-chart .okc-polar-area .okc-polar-area-sector.okc-pinned {
-  stroke: var(--accent);
-  stroke-width: 2.5;
-}
-oku-chart .okc-donut-total {
+oku-chart :is(.okc-value, .okc-quadrant-label, .okc-slope-col, .okc-slope-readout, .okc-bullet-readout,
+  .okc-funnel-value, .okc-treemap-label, .okc-sm-label, .okc-parcoord-label, .okc-end-label,
+  .okc-ridge-cursor-label) {
   fill: var(--text);
-  font: 800 22px var(--font-ui);
+  font: var(--okc-font-value);
+}
+oku-chart .okc-quadrant-label, oku-chart .okc-slope-col { fill: var(--text-soft); }
+oku-chart :is(.okc-donut-total, .okc-gauge-value-text) {
+  fill: var(--text);
+  font: 700 30px var(--font-display);
   letter-spacing: -0.02em;
 }
-oku-chart .okc-donut-caption {
-  fill: var(--text-soft);
-  font: 500 10.5px var(--font-ui);
+oku-chart .okc-gauge-value-text { font-size: 34px; }
+/* A name written over the plot keeps a rim of the card's colour, so a
+   line passing under it does not run through its letters. */
+oku-chart :is(.okc-point-label, .okc-network-label, .okc-end-label, .okc-sankey-label, .okc-row-value, .okc-sankey-num) {
+  paint-order: stroke fill;
+  stroke: var(--surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
 }
-/* Interactive non-Cartesian legends — clicking a legend item toggles
-   the matching slice / cell / area's visibility. Hidden shapes fade
-   out; the legend item shows the off state via line-through label. */
-oku-chart .okc-donut-legend,
-oku-chart .okc-waffle-legend,
-oku-chart .okc-radar-legend {
-  cursor: pointer;
-  transition: opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-donut-legend:hover,
-oku-chart .okc-waffle-legend:hover,
-oku-chart .okc-radar-legend:hover {
-  opacity: 0.85;
-}
-oku-chart .okc-donut-legend.okc-legend-off text,
-oku-chart .okc-waffle-legend.okc-legend-off text,
-oku-chart .okc-radar-legend.okc-legend-off text {
-  text-decoration: line-through;
-  opacity: 0.55;
-}
-oku-chart .okc-donut-legend.okc-legend-off rect,
-oku-chart .okc-waffle-legend.okc-legend-off rect,
-oku-chart .okc-radar-legend.okc-legend-off rect {
-  opacity: 0.35;
-}
-oku-chart .okc-hidden,
-oku-chart .okc-donut .okc-slice.okc-hidden,
-oku-chart .okc-waffle .okc-waffle-cell.okc-hidden,
-oku-chart .okc-radar .okc-radar-series.okc-hidden {
-  opacity: 0.08;
+
+/* ---- Scale: hairlines, and one line with weight. ---- */
+oku-chart .okc-grid { stroke: var(--chart-grid); stroke-width: 1; }
+oku-chart .okc-axis { stroke: var(--chart-axis); stroke-width: 1; fill: none; }
+oku-chart .okc-quadrant, oku-chart .okc-pareto-80 { stroke: var(--chart-axis); stroke-width: 1.25; stroke-dasharray: 5 4; fill: none; }
+oku-chart .okc-scale-step { stroke: none; }
+oku-chart :is(.okc-generic-cursor, .okc-cartesian-cursor, .okc-ridge-cursor, .okc-gauge-cursor-line) {
+  stroke: var(--text-soft);
+  stroke-width: 1.5;
   pointer-events: none;
-  transition: opacity var(--dur-2) var(--ease);
 }
+oku-chart .okc-gauge-cursor { fill: var(--text); stroke: var(--surface); stroke-width: 2; pointer-events: none; }
 
-/* Radar polygon hover — pop the hovered series to the front + dim
-   the rest, so a multi-series radar reads as one shape at a time
-   when comparing. Same emphasis pattern as slope/parcoord. */
-oku-chart .okc-radar:has(.okc-radar-series:hover) .okc-radar-series {
-  opacity: 0.25;
-}
-oku-chart .okc-radar:has(.okc-radar-series:hover) .okc-radar-series:hover,
-oku-chart .okc-radar:has(.okc-radar-series:focus-visible) .okc-radar-series:focus-visible {
-  opacity: 1;
-  fill-opacity: 0.45;
-  stroke-width: 2.6;
-  outline: none;
-  filter: drop-shadow(0 0 4px var(--accent));
-}
-
-/* Legend hover highlight — **emphasize** the hovered series rather
-   than dim the others. Earlier behaviour faded the non-matching
-   series to opacity 0.18; the reader's attention then tracked the
-   change-points (the dimming shapes) instead of the target (which
-   stayed stationary). Inverted to keep the other series stable so
-   only the target shifts: the hovered series gets a thicker stroke
-   + larger dot + accent drop-shadow, everything else stays as-is.
-
-   Wiring: the chart's `<oku-chart>` host gets `.okc-legend-hovering`
-   + `data-legend-hover="<idx>"` while a legend chip is hovered or
-   focused. Cartesian shapes carry `data-series-idx` on the parent
-   `.okc-series`; non-Cartesian shapes use their own index attr. */
-
-/* Cartesian — emphasize the matching series. */
-oku-chart.okc-legend-hovering .okc-series {
-  transition: filter var(--dur-2) var(--ease);
-}
-oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-series[data-series-idx="0"],
-oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-series[data-series-idx="1"],
-oku-chart.okc-legend-hovering[data-legend-hover="2"] .okc-series[data-series-idx="2"],
-oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-series[data-series-idx="3"],
-oku-chart.okc-legend-hovering[data-legend-hover="4"] .okc-series[data-series-idx="4"],
-oku-chart.okc-legend-hovering[data-legend-hover="5"] .okc-series[data-series-idx="5"],
-oku-chart.okc-legend-hovering[data-legend-hover="6"] .okc-series[data-series-idx="6"],
-oku-chart.okc-legend-hovering[data-legend-hover="7"] .okc-series[data-series-idx="7"] {
-  filter: drop-shadow(0 0 5px var(--accent)) drop-shadow(0 0 2px var(--accent));
-}
-oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-series[data-series-idx="0"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-series[data-series-idx="1"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="2"] .okc-series[data-series-idx="2"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-series[data-series-idx="3"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="4"] .okc-series[data-series-idx="4"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="5"] .okc-series[data-series-idx="5"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="6"] .okc-series[data-series-idx="6"] path,
-oku-chart.okc-legend-hovering[data-legend-hover="7"] .okc-series[data-series-idx="7"] path {
-  stroke-width: 3.5;
-}
-oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-series[data-series-idx="0"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-series[data-series-idx="1"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="2"] .okc-series[data-series-idx="2"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-series[data-series-idx="3"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="4"] .okc-series[data-series-idx="4"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="5"] .okc-series[data-series-idx="5"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="6"] .okc-series[data-series-idx="6"] circle,
-oku-chart.okc-legend-hovering[data-legend-hover="7"] .okc-series[data-series-idx="7"] circle {
-  r: 6;
-}
-
-/* Non-Cartesian: emphasize the matching shape with a brighter
-   ring + accent halo. Other slices/cells/areas stay as-is. */
-oku-chart.okc-legend-hovering .okc-slice,
-oku-chart.okc-legend-hovering .okc-waffle-cell,
-oku-chart.okc-legend-hovering .okc-radar-series {
-  transition: filter var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
-}
-oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-slice[data-slice-idx="0"],
-oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-slice[data-slice-idx="1"],
-oku-chart.okc-legend-hovering[data-legend-hover="2"] .okc-slice[data-slice-idx="2"],
-oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-slice[data-slice-idx="3"],
-oku-chart.okc-legend-hovering[data-legend-hover="4"] .okc-slice[data-slice-idx="4"],
-oku-chart.okc-legend-hovering[data-legend-hover="5"] .okc-slice[data-slice-idx="5"],
-oku-chart.okc-legend-hovering[data-legend-hover="6"] .okc-slice[data-slice-idx="6"],
-oku-chart.okc-legend-hovering[data-legend-hover="7"] .okc-slice[data-slice-idx="7"],
-oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-waffle-cell[data-segment-idx="0"],
-oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-waffle-cell[data-segment-idx="1"],
-oku-chart.okc-legend-hovering[data-legend-hover="2"] .okc-waffle-cell[data-segment-idx="2"],
-oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-waffle-cell[data-segment-idx="3"],
-oku-chart.okc-legend-hovering[data-legend-hover="0"] .okc-radar-series[data-series-idx="0"],
-oku-chart.okc-legend-hovering[data-legend-hover="1"] .okc-radar-series[data-series-idx="1"],
-oku-chart.okc-legend-hovering[data-legend-hover="2"] .okc-radar-series[data-series-idx="2"],
-oku-chart.okc-legend-hovering[data-legend-hover="3"] .okc-radar-series[data-series-idx="3"] {
-  /* Earlier this rule used `drop-shadow(0 0 6px var(--accent))` —
-     the halo bled across the inter-slice gap into the neighbour's
-     color and made the unit boundary harder to see, not easier.
-     Replaced with a non-bleeding emphasis:
-       - accent stroke (paints the slice's own edge — doesn't extend
-         past it)
-       - brightness(1.12) on the fill (pops the colour without
-         leaking sideways)
-       - stroke-width matched to the default bg-stroke so the slice
-         keeps its visual proportions
-     Adjacent slices stay put; the inter-slice gap reads at full
-     contrast. */
-  stroke: var(--accent);
+/* ---- Marks. ---- */
+oku-chart :is(.okc-line, .okc-density-line, .okc-ridge-line, .okc-conn-line, .okc-bump-line, .okc-pareto-line,
+  .okc-parcoord-line, .okc-slope-line, .okc-sparkline-line) {
+  fill: none;
   stroke-width: 2.5;
-  filter: brightness(1.12);
+  stroke-linejoin: round;
+  stroke-linecap: round;
 }
+oku-chart .okc-conn-line { stroke-opacity: 0.6; }
+oku-chart .okc-bump-line { stroke-width: 4; stroke-opacity: 0.55; }
+oku-chart .okc-parcoord-line { stroke-width: 2.25; stroke-opacity: 0.75; cursor: pointer; }
+oku-chart .okc-slope-line { stroke-width: 3; cursor: pointer; }
+oku-chart .okc-arc-link { fill: none; stroke-opacity: 0.62; cursor: pointer; }
+oku-chart .okc-area { stroke: none; }
+oku-chart .okc-area-hi { stop-opacity: 0.34; }
+oku-chart .okc-area-lo { stop-opacity: 0.04; }
+oku-chart .okc-density-area { fill-opacity: 0.2; stroke: none; }
+oku-chart .okc-rug { stroke-width: 1.25; stroke-opacity: 0.6; }
 
-/* General label-overlay collision avoidance — any chart label that
-   could obscure a data point (quadrant corner labels, future axis
-   titles in tight charts) tags itself with .okc-label-overlay.
-   The label stays click-transparent (pointer-events:none) and
-   fades when the chart :has() a hovered data point OR an active
-   tooltip — the reader's interaction with data wins over a
-   stationary label. */
-oku-chart .okc-label-overlay {
-  pointer-events: none;
-  transition: opacity var(--dur-2) var(--ease);
+/* A dot wears a ring of the card's colour, so two that touch stay two. */
+oku-chart :is(.okc-dot:not(.okc-bubble), .okc-beeswarm-dot, .okc-bump-dot, .okc-conn-dot:not(.okc-conn-start), .okc-dumbbell-dot,
+  .okc-dot-plot-dot, .okc-lollipop-dot, .okc-arc-node, .okc-slope-dot, .okc-boxplot-outlier, .okc-radar-vertex) {
+  stroke: var(--surface);
+  stroke-width: 1.75;
 }
+oku-chart :is(.okc-dot, .okc-beeswarm-dot, .okc-bump-dot, .okc-conn-dot, .okc-dumbbell-dot, .okc-dot-plot-dot,
+  .okc-lollipop-dot, .okc-arc-node) { cursor: pointer; }
+oku-chart .okc-beeswarm-dot { stroke-width: 1; }
+oku-chart .okc-sm-dot { fill-opacity: 0.75; }
+oku-chart .okc-dot { transition: r var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease); }
+oku-chart .okc-bubble { fill-opacity: 0.5; stroke-width: 1.75; }
+/* On a dense line the dots would hide the line. They show where the
+   pointer, the cursor or Tab is. */
+oku-chart .okc-dot-quiet { opacity: 0; }
+oku-chart .okc-dot-quiet:is(:hover, :focus-visible, .hovered, .okc-dot-near) { opacity: 1; }
+oku-chart .okc-dot:not(.okc-bubble):is(:hover, :focus-visible, .hovered, .okc-dot-near) { r: 6.5; }
+oku-chart .okc-conn-start { fill: var(--surface); stroke-width: 2.5; }
+oku-chart .okc-pareto-line { stroke: var(--series-2); pointer-events: none; }
+oku-chart .okc-pareto-line-dot { fill: var(--surface); stroke: var(--series-2); stroke-width: 2.5; cursor: pointer; }
+oku-chart .okc-dot-plot-track { stroke: var(--chart-axis); stroke-width: 1; stroke-dasharray: 1.5 4; stroke-linecap: round; }
+oku-chart .okc-lollipop-stem { stroke-width: 3; stroke-linecap: round; }
+oku-chart .okc-dumbbell-connector { stroke: var(--chart-track); stroke-width: 5; stroke-linecap: round; }
+oku-chart .okc-waterfall-bridge { stroke: var(--chart-axis); stroke-width: 1; }
+oku-chart .okc-candle-wick { stroke-width: 1.5; }
 
-/* Generic vertical cursor (box-plot, histogram, candlestick,
-   density, beeswarm, dot-plot, …). Sibling concept to the
-   Cartesian charts' .okc-cartesian-cursor. Dashed accent line
-   that follows the pointer's x-position within the plot region. */
-oku-chart .okc-generic-cursor {
-  stroke: var(--accent);
+/* Filled shapes. Two that touch are parted by a gap of the card's colour. */
+oku-chart :is(.okc-slice, .okc-sunburst-arc, .okc-polar-area-sector, .okc-chord-arc, .okc-stream-band) {
+  stroke: var(--surface);
   stroke-width: 2;
-  stroke-opacity: 0.85;
-  stroke-dasharray: 4 3;
-  pointer-events: none;
+  stroke-linejoin: round;
+  cursor: pointer;
 }
+oku-chart .okc-stream-band { stroke-width: 1.5; }
+oku-chart .okc-sunburst-arc { stroke-width: 1.5; }
+oku-chart .okc-depth-2 { fill-opacity: 0.72; }
+oku-chart .okc-depth-3 { fill-opacity: 0.5; }
+oku-chart .okc-depth-4 { fill-opacity: 0.34; }
+oku-chart :is(.okc-histogram-bar, .okc-waterfall-bar, .okc-pareto-bar, .okc-pop-bar, .okc-gantt-bar,
+  .okc-range-band, .okc-candle-body, .okc-funnel-band, .okc-marimekko-cell, .okc-hex-cell, .okc-heatmap-cell,
+  .okc-calendar-cell, .okc-waffle-cell, .okc-treemap-cell rect, .okc-geo-cell-on, .okc-sankey-node) { cursor: pointer; }
+oku-chart .okc-range-mid { fill: var(--surface); stroke-width: 3; }
+oku-chart .okc-funnel-slope { fill-opacity: 0.18; }
+oku-chart .okc-sankey-link { fill-opacity: 0.3; cursor: pointer; }
+oku-chart .okc-chord-ribbon { fill-opacity: 0.32; cursor: pointer; }
+oku-chart .okc-geo-cell-off { fill: var(--surface-2); }
+oku-chart .okc-geo-code-off { fill: var(--text-faint); }
+oku-chart .okc-horizon-lane { fill: var(--surface-2); }
+
+/* Box plots and violins: the mark's own colour, `currentColor`, at two
+   strengths, with the middle value the one solid thing. */
+oku-chart .okc-boxplot-whisker { stroke: currentColor; stroke-width: 1.75; }
+oku-chart .okc-boxplot-iqr { fill: currentColor; fill-opacity: 0.24; stroke: currentColor; stroke-width: 1.75; cursor: pointer; }
+oku-chart .okc-boxplot-median { stroke: currentColor; stroke-width: 3.5; }
+oku-chart .okc-boxplot-outlier { fill: currentColor; }
+oku-chart .okc-violin-body { fill: currentColor; fill-opacity: 0.24; stroke: currentColor; stroke-width: 1.75; stroke-linejoin: round; cursor: pointer; }
+oku-chart .okc-violin-iqr { fill: currentColor; }
+oku-chart .okc-violin-median { fill: var(--surface); stroke: currentColor; stroke-width: 2.5; }
+oku-chart .okc-ridge-back { fill: var(--surface); }
+oku-chart .okc-ridgeline-curve { fill-opacity: 0.24; cursor: pointer; }
+
+/* Measures against a target: the track says how far it could go. */
+oku-chart :is(.okc-gauge-bg, .okc-bullet-bg) { fill: var(--chart-track); }
+oku-chart .okc-bullet-zone { fill-opacity: 0.24; }
+oku-chart :is(.okc-gauge-target, .okc-bullet-target) { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
+
+oku-chart .okc-radar-ring { fill: none; stroke: var(--chart-grid); stroke-width: 1; }
+oku-chart .okc-radar-rim { stroke: var(--chart-axis); }
+oku-chart .okc-radar-axis { stroke: var(--chart-grid); stroke-width: 1; }
+oku-chart .okc-radar-series { fill-opacity: 0.14; stroke-width: 2.5; stroke-linejoin: round; cursor: pointer; }
+oku-chart .okc-parcoord-axis { stroke: var(--chart-axis); stroke-width: 1.5; }
+
+oku-chart .okc-network-edge { stroke: var(--chart-axis); }
+oku-chart .okc-network-node { cursor: grab; touch-action: none; }
+oku-chart .okc-network-node.okc-dragging { cursor: grabbing; }
+oku-chart .okc-network-node circle { stroke: var(--surface); stroke-width: 2.5; }
+
+oku-chart .okc-sm-cell { fill: var(--surface-2); cursor: pointer; }
+oku-chart .okc-sm-cell-diag { fill: none; cursor: default; }
+oku-chart .okc-sm-corr { pointer-events: none; }
+oku-chart .okc-sm-corr.strong { fill: var(--text); font: var(--okc-font-value); }
+
+/* A sparkline: a line of text's companion, the last value beside it. */
+.okc-sparkline-row {
+  display: inline-flex; align-items: center; gap: 10px;
+  line-height: 1;
+  /* An inline-flex sizes to max-content and refuses to go below it, so
+     without the cap (and a track that gives) the page scrolls sideways. */
+  max-width: 100%;
+}
+.okc-sparkline-row svg.okc-sparkline { flex: 0 1 auto; min-width: 0; color: var(--series-1); overflow: visible; }
+.okc-sparkline-row .okc-sparkline-end-label {
+  font: var(--okc-font-value);
+  font-size: 15px;
+  color: var(--text);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+oku-chart .okc-sparkline-line { stroke: currentColor; stroke-width: 2.25; }
+oku-chart .okc-sparkline-area { fill: currentColor; fill-opacity: 0.16; }
+oku-chart .okc-sparkline-bar { fill: currentColor; }
+oku-chart :is(.okc-sparkline-endpoint, .okc-sparkline-cursor-dot) { fill: currentColor; stroke: var(--surface); stroke-width: 2; }
+oku-chart .okc-sparkline-cursor { stroke: var(--text-soft); stroke-width: 1; }
+
+/* ---- Point labels (see _deconflictLabels). ---- */
+oku-chart .okc-point-label { cursor: pointer; }
+oku-chart .okc-point-label:is(:hover, :focus-visible, .hovered) { fill: var(--text); font: var(--okc-font-value); }
+oku-chart .okc-label-leader { stroke: var(--text-faint); stroke-width: 0.75; pointer-events: none; }
+/* No room for it anywhere: hidden until its dot is pointed at. */
+oku-chart .okc-label-hidden { opacity: 0; pointer-events: none; }
+oku-chart .okc-label-hidden.hovered { opacity: 1; pointer-events: auto; }
+
+/* ---- Legends: buttons that mute and solo. ---- */
+oku-chart :is(.okc-legend-chip, .okc-donut-legend, .okc-waffle-legend, .okc-radar-legend) { cursor: pointer; }
+oku-chart .okc-chip-hit { fill: transparent; }
+oku-chart :is(.okc-legend-chip, .okc-donut-legend, .okc-waffle-legend, .okc-radar-legend):hover .okc-chip-hit { fill: var(--fill-hover); }
+oku-chart :is(.okc-legend-chip.off, .okc-legend-off) .okc-legend-swatch { opacity: 0.3; }
+oku-chart :is(.okc-legend-chip.off, .okc-legend-off) text { fill: var(--text-faint); text-decoration: line-through; }
+oku-chart .okc-series.dim { opacity: 0.12; }
+oku-chart .okc-hidden { opacity: 0.08; pointer-events: none; }
+
+/* ---- The pointer and the keyboard. ----
+   Light, never position: a mark that grew or moved would take its edge
+   out from under a pointer resting on it. */
+oku-chart [tabindex] { outline: none; }
+oku-chart :is(.okc-series, .okc-hl-group, [data-hover-payload], .okc-slice, .okc-funnel-band, .okc-treemap-cell rect) {
+  transition: opacity var(--dur-1) var(--ease);
+}
+oku-chart :is([data-hover-payload], .okc-slice, .okc-funnel-band, .okc-treemap-cell rect, .okc-geo-cell-on rect):is(:hover, :focus-visible, .okc-pinned):not(.okc-horizon-hit, svg, g, .okc-line) { filter: var(--chart-lift); }
+oku-chart :is([data-hover-payload], .okc-slice, .okc-funnel-band, .okc-treemap-cell rect, .okc-dot):is(:focus-visible, .okc-pinned):not(svg, g, [stroke]) {
+  stroke: var(--text);
+  stroke-width: 2;
+}
+oku-chart .okc-geo-cell-on:focus-visible rect,
+oku-chart .okc-network-node:focus-visible circle { stroke: var(--text); stroke-width: 2; }
+oku-chart [stroke][data-hover-payload]:is(:focus-visible, .okc-pinned) { stroke-opacity: 1; stroke-width: 5; }
+oku-chart :is(.okc-legend-chip, .okc-donut-legend, .okc-waffle-legend, .okc-radar-legend):focus-visible .okc-chip-hit { stroke: var(--accent); stroke-width: 2; }
+oku-chart .okc-sparkline:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: var(--r-xs); }
+
+/* Hover highlight (`_wireMarkHighlight` in chrome.js): the mark pointed
+   at or focused, and its series, keep their ink; every other mark
+   quietens. Opacity only, so no box moves. What fades is a unit: a
+   series group, a mark's own group, or a mark in neither (the inner
+   :is() is OKU_HL_MARKS). A series the legend muted keeps its own
+   opacity. */
+oku-chart.okc-hl-on :is(
+  .okc-series[data-series-idx]:not(.dim),
+  .okc-hl-group,
+  :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot:not(.okc-dot-quiet)):not(.okc-series *, .okc-hl-group *)
+):not(.okc-hl),
+/* One series is one unit, so there the marks quieten each other. */
+oku-chart.okc-hl-one :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot:not(.okc-dot-quiet)):not(.okc-hl) {
+  opacity: 0.4;
+}
+
 /* Bar chart vertical cursor (DIV-based variant of .okc-generic-
    cursor). Same visual semantic — dashed accent line following
    the pointer's x. The chart wrap is position:relative so an
@@ -6861,513 +6715,12 @@ oku-chart .okc-generic-cursor {
   /* top/bottom are set in JS to match the plot area so the cursor
      doesn't bleed over the title row or the legend rack. */
   width: 0;
-  border-left: 2px dashed var(--accent);
+  border-left: 1px solid var(--text-soft);
   opacity: 0;
   pointer-events: none;
   transition: opacity var(--dur-1) var(--ease);
   z-index: 1;
 }
-
-/* Vertical (column) bar layout — same DOM, flipped axis. The
-   renderer adds .bar-chart-vertical when block.orientation is
-   'vertical'. CSS overrides the grid to lay rows out in columns
-   and makes the track + fill grow upward via height instead of
-   width. The `--bar-pct` CSS var (set by the renderer alongside
-   inline width) drives the vertical height. */
-.bar-chart-vertical {
-  display: grid;
-  grid-auto-flow: column;
-  grid-auto-columns: minmax(min(28px, 100%), 1fr);
-  gap: 12px;
-  align-items: end;
-  min-height: 220px;
-}
-.bar-chart-vertical .bar-row {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  height: 100%;
-  gap: 4px;
-  grid-template-columns: none;
-}
-.bar-chart-vertical .bar-row .bar-value {
-  text-align: center;
-  order: 0;
-}
-.bar-chart-vertical .bar-row .bar-track {
-  order: 1;
-  height: 100%;
-  width: 24px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-}
-.bar-chart-vertical .bar-row .bar-label {
-  order: 2;
-  text-align: center;
-  font-size: 12px;
-}
-.bar-chart-vertical .bar-row .bar-fill {
-  width: 100% !important;
-  height: calc(var(--bar-pct, 0) * 1%);
-  align-self: stretch;
-}
-/* Stacked vertical: bars accumulate from the bottom up. */
-.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-track {
-  flex-direction: column-reverse;
-}
-.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill {
-  height: calc(var(--bar-pct, 0) * 1%);
-  border-radius: 0;
-}
-.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill:first-child {
-  border-radius: 0 0 var(--r-xs) var(--r-xs);
-}
-.bar-chart-vertical.bar-chart-stacked-bar .bar-row .bar-fill:last-child {
-  border-radius: var(--r-xs) var(--r-xs) 0 0;
-}
-/* Grouped vertical: bars sit side-by-side in the row. */
-.bar-chart-vertical.bar-chart-grouped-bar .bar-row .bar-track {
-  flex-direction: row;
-  align-items: flex-end;
-  gap: 2px;
-  width: auto;
-  min-width: 60px;
-}
-.bar-chart-vertical.bar-chart-grouped-bar .bar-row .bar-fill {
-  width: 8px !important;
-  height: calc(var(--bar-pct, 0) * 1%);
-}
-oku-chart:has(.okc-dot:hover) .okc-label-overlay,
-oku-chart:has(.okc-bubble:hover) .okc-label-overlay,
-oku-chart:has(.okc-slice:hover) .okc-label-overlay,
-oku-chart:has(.okc-waffle-cell:hover) .okc-label-overlay,
-oku-chart:has(.okc-treemap-cell:hover) .okc-label-overlay,
-oku-chart:has(.okc-funnel-band:hover) .okc-label-overlay,
-oku-chart:has(.okc-network-node:hover) .okc-label-overlay,
-oku-chart:has(.okc-pinned) .okc-label-overlay,
-oku-chart:has(.okc-tooltip.visible) .okc-label-overlay {
-  opacity: 0.15;
-}
-oku-chart .okc-donut-legend-label {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-/* ============ Tier-1 / Tier-3 chart variants ============ *
- * heatmap · sparkline · waffle · gauge · radar · box-plot · bullet · slope.
- * Visual tokens come from the same accent / warn / danger / success /
- * muted vocabulary as donut. Each rule scopes inside .okc-<type> to
- * isolate the SVG-class space from the Cartesian renderer. */
-
-oku-chart .okc-heatmap .okc-heatmap-cell {
-  stroke: var(--surface);
-  stroke-width: 0.5;
-  transition: fill-opacity var(--dur-1) var(--ease);
-}
-oku-chart .okc-heatmap .okc-heatmap-cell:hover { stroke: var(--accent-strong); stroke-width: 1.5; }
-oku-chart .okc-heatmap .okc-heatmap-label {
-  fill: var(--text-soft);
-  font: 500 11px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-.okc-sparkline-row {
-  display: inline-flex; align-items: center; gap: 6px;
-  line-height: 1;
-  /* An inline-flex sizes to max-content, so a 120px sparkline plus its
-     end label is a width this box REFUSES to go below and the whole page
-     scrolls sideways behind it. Two declarations, and they go together:
-     the cap here, and a track below that is allowed to give. Found at
-     360px with the reader's text scale at 2x — 407px of content in a
-     360px viewport — but the same box overflows at 1x the moment the end
-     label is long enough, which is why the fix is the cap and not a
-     media query. */
-  max-width: 100%;
-}
-.okc-sparkline-row svg.okc-sparkline {
-  width: 120px; height: 28px;
-  /* Shrinkable, not fixed: `0 0 auto` is what made the row's minimum the
-     full 120px. A sparkline is a shape, and a narrower one is still the
-     shape — an absent one is not. */
-  flex: 0 1 120px;
-  min-width: 0;
-  /* sparkline inherits theme color; .okc-sparkline-* classes pick from it. */
-  color: var(--accent);
-}
-.okc-sparkline-row .okc-sparkline-end-label {
-  font: 500 12px var(--font-ui);
-  color: var(--text-soft);
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-oku-chart .okc-sparkline .okc-sparkline-line {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.6;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.okc-sparkline .okc-sparkline-cursor {
-  stroke: var(--accent-strong);
-  stroke-width: 0.5;
-  stroke-dasharray: 2 2;
-  opacity: 0.7;
-}
-.okc-sparkline .okc-sparkline-cursor-dot {
-  fill: var(--accent-strong);
-}
-oku-chart .okc-sparkline .okc-sparkline-area {
-  fill: currentColor;
-  fill-opacity: 0.16;
-  stroke: none;
-}
-oku-chart .okc-sparkline .okc-sparkline-bar { fill: currentColor; }
-oku-chart .okc-sparkline .okc-sparkline-endpoint {
-  fill: currentColor;
-  stroke: var(--surface);
-  stroke-width: 1;
-}
-
-oku-chart .okc-waffle .okc-waffle-cell {
-  stroke: var(--surface);
-  stroke-width: 0.6;
-  transition: fill-opacity var(--dur-1) var(--ease);
-}
-oku-chart .okc-waffle .okc-waffle-cell:hover { stroke: var(--accent-strong); stroke-width: 1.4; }
-oku-chart .okc-waffle .okc-waffle-legend-label {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-oku-chart .okc-gauge .okc-gauge-target {
-  stroke: var(--text);
-  stroke-width: 2;
-}
-oku-chart .okc-gauge .okc-gauge-value-text {
-  fill: var(--text);
-  font: 700 30px var(--font-ui);
-}
-oku-chart .okc-gauge .okc-gauge-label {
-  fill: var(--text-soft);
-  font: 500 11.5px var(--font-ui);
-}
-
-oku-chart .okc-radar .okc-radar-ring {
-  fill: none;
-  stroke: var(--border-soft);
-  stroke-width: 0.6;
-}
-oku-chart .okc-radar .okc-radar-axis {
-  stroke: var(--border);
-  stroke-width: 0.6;
-}
-oku-chart .okc-radar .okc-radar-label {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-oku-chart .okc-radar .okc-radar-series { cursor: default; transition: fill-opacity var(--dur-2) var(--ease); }
-oku-chart .okc-radar .okc-radar-series:hover { fill-opacity: 0.4; }
-oku-chart .okc-radar .okc-radar-legend-label {
-  fill: var(--text-soft);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-oku-chart .okc-boxplot .okc-boxplot-label {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-}
-oku-chart .okc-boxplot .okc-boxplot-whisker {
-  stroke: var(--text-soft);
-  stroke-width: 1.2;
-}
-oku-chart .okc-boxplot .okc-boxplot-iqr { stroke-width: 1; }
-oku-chart .okc-boxplot .okc-boxplot-outlier {
-  stroke: var(--surface);
-  stroke-width: 1;
-}
-
-oku-chart .okc-bullet .okc-bullet-label {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-}
-oku-chart .okc-bullet .okc-bullet-bg {
-  fill: var(--code-bg, rgba(127,127,127,0.12));
-}
-oku-chart .okc-bullet .okc-bullet-target {
-  stroke: var(--text);
-  stroke-width: 2.4;
-}
-oku-chart .okc-bullet .okc-bullet-readout {
-  fill: var(--text);
-  font: 600 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-oku-chart .okc-slope .okc-slope-col {
-  fill: var(--text-soft);
-  font: 600 12px var(--font-ui);
-}
-oku-chart .okc-slope .okc-slope-readout {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-/* Slope-line hover — same emphasis pattern as Cartesian series.
-   The line thickens + brightens; un-hovered siblings dim so the
-   target reads as the selected line. tabindex on the renderer makes
-   it keyboard-focusable too. */
-oku-chart .okc-slope .okc-slope-line {
-  cursor: pointer;
-  transition: stroke-width var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
-}
-oku-chart .okc-slope:has(.okc-slope-line:hover) .okc-slope-line {
-  opacity: 0.35;
-}
-oku-chart .okc-slope:has(.okc-slope-line:hover) .okc-slope-line:hover,
-oku-chart .okc-slope:has(.okc-slope-line:focus-visible) .okc-slope-line:focus-visible {
-  stroke-width: 4;
-  opacity: 1;
-  outline: none;
-  filter: drop-shadow(0 0 4px var(--accent));
-}
-
-/* Parallel-coordinates polylines — same hover pattern as slope.
-   The record being read pops; the rest fade so the trail through
-   each axis reads cleanly. */
-oku-chart .okc-parcoord:has(.okc-parcoord-line:hover) .okc-parcoord-line {
-  opacity: 0.18;
-}
-oku-chart .okc-parcoord:has(.okc-parcoord-line:hover) .okc-parcoord-line:hover,
-oku-chart .okc-parcoord:has(.okc-parcoord-line:focus-visible) .okc-parcoord-line:focus-visible {
-  stroke-width: 3;
-  opacity: 1;
-  outline: none;
-  filter: drop-shadow(0 0 3px var(--accent));
-}
-
-oku-chart .okc-histogram .okc-histogram-bar {
-  transition: fill-opacity var(--dur-1) var(--ease);
-}
-oku-chart .okc-histogram .okc-histogram-bar:hover { fill-opacity: 1; }
-
-oku-chart .okc-calendar .okc-calendar-cell {
-  stroke: var(--surface);
-  stroke-width: 0.5;
-  transition: fill-opacity var(--dur-1) var(--ease);
-}
-oku-chart .okc-calendar .okc-calendar-cell:hover { stroke: var(--accent-strong); stroke-width: 1.4; }
-oku-chart .okc-calendar .okc-calendar-label {
-  fill: var(--text-soft);
-  font: 500 10.5px var(--font-ui);
-  dominant-baseline: middle;
-}
-oku-chart .okc-calendar .okc-calendar-month {
-  fill: var(--text-soft);
-  font: 500 10.5px var(--font-ui);
-  letter-spacing: 0.06em;
-}
-
-oku-chart .okc-treemap .okc-treemap-cell rect {
-  stroke: var(--surface);
-  stroke-width: 1;
-}
-/* The fill is opaque (its label needs it), so the pointer answers with
-   an outline rather than with opacity. */
-oku-chart .okc-treemap .okc-treemap-cell:hover rect,
-oku-chart .okc-treemap .okc-treemap-cell rect:focus-visible { stroke: var(--text); stroke-width: 2; }
-oku-chart .okc-treemap .okc-treemap-label {
-  fill: var(--surface);
-  font: 700 13px var(--font-ui);
-  paint-order: stroke fill;
-  stroke: rgba(0,0,0,0.32);
-  stroke-width: 0.6;
-}
-oku-chart .okc-treemap .okc-treemap-value {
-  fill: var(--surface);
-  font: 500 11.5px var(--font-ui);
-}
-
-oku-chart .okc-ridgeline .okc-ridgeline-curve {
-  transition: fill-opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-ridgeline .okc-ridgeline-curve:hover { fill-opacity: 0.55; }
-oku-chart .okc-ridgeline .okc-ridgeline-label {
-  fill: var(--text);
-  font: 600 12px var(--font-ui);
-}
-/* Parallel cursor — vertical line + numeric readout that follows the
-   pointer across every ridge so the reader can compare a given X
-   value across distributions in one glance. */
-oku-chart .okc-ridgeline .okc-ridge-cursor {
-  stroke: var(--accent-strong);
-  stroke-dasharray: 3 3;
-  opacity: 0.75;
-}
-/* Same idea for Cartesian charts (scatter / line / area / bubble).
-   The synced cursor spans the plot region; tooltip shows every
-   series' value at the cursor's nearest x. */
-oku-chart .okc-cartesian-cursor {
-  stroke: var(--accent-strong);
-  stroke-width: 1;
-  stroke-dasharray: 3 3;
-  opacity: 0.6;
-  pointer-events: none;
-}
-/* Gauge zone-chip row (bottom of the gauge, never on the arc). */
-oku-chart .okc-gauge-zone-chip text {
-  fill: var(--text-soft);
-}
-oku-chart .okc-gauge-cursor {
-  fill: var(--accent-strong);
-  pointer-events: none;
-}
-oku-chart .okc-gauge-cursor-line {
-  stroke: var(--accent-strong);
-  stroke-width: 1.5;
-  stroke-dasharray: 2 2;
-  pointer-events: none;
-}
-oku-chart .okc-ridgeline .okc-ridge-cursor-label {
-  fill: var(--accent-strong);
-  font: 600 11px 'JetBrains Mono', monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-oku-chart .okc-funnel .okc-funnel-band {
-  transition: fill-opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-funnel .okc-funnel-band:hover { fill-opacity: 1; }
-oku-chart .okc-funnel .okc-funnel-label {
-  fill: var(--text);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-/* Value + percentage now sit in their own right-anchored columns so
-   digits stack visually. Tabular-nums keeps proportional fonts from
-   wobbling between rows. Same family as labels for visual unity. */
-oku-chart .okc-funnel .okc-funnel-value,
-oku-chart .okc-funnel .okc-funnel-pct {
-  fill: var(--text-soft);
-  font: 500 12px 'JetBrains Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-  dominant-baseline: middle;
-}
-oku-chart .okc-funnel .okc-funnel-pct { fill: var(--text); }
-/* Legacy readout class — earlier rendering combined value+pct into
-   one cell. Kept so older standalone exports still style cleanly. */
-oku-chart .okc-funnel .okc-funnel-readout {
-  fill: var(--text-soft);
-  font: 500 12px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-oku-chart .okc-dot {
-  stroke: var(--surface);
-  stroke-width: 1.5;
-  cursor: pointer;
-  transition: r var(--dur-1) var(--ease), stroke-width var(--dur-1) var(--ease), opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-dot:hover,
-oku-chart .okc-dot:focus,
-oku-chart .okc-dot.hovered {
-  r: 6;
-  stroke-width: 2;
-  outline: none;
-}
-oku-chart .okc-dot:focus-visible {
-  stroke: var(--accent-strong);
-}
-oku-chart .okc-point-label {
-  fill: var(--text-soft);
-  font: 400 10.5px var(--font-ui);
-  cursor: pointer;
-  /* Paint a halo behind the text so labels stay readable when they brush
-     against dots or grid lines — paint-order draws stroke first, fill on
-     top, giving a clean outline. The halo color is the surface color so
-     it blends with the chart frame. */
-  paint-order: stroke fill;
-  stroke: var(--surface);
-  stroke-width: 3px;
-  stroke-linejoin: round;
-  transition: fill var(--dur-2) var(--ease), font-weight var(--dur-2) var(--ease);
-}
-oku-chart .okc-point-label:hover,
-oku-chart .okc-point-label:focus,
-oku-chart .okc-point-label.hovered {
-  fill: var(--accent-strong);
-  font-weight: 600;
-  outline: none;
-}
-/* Collision fallback: labels that survived the stagger pass keep their
-   y-shift; labels that couldn't fit anywhere are hidden until their
-   dot is hovered/focused. The existing setHover(key,on) toggles the
-   .hovered class on the matching label, which reveals it. */
-/* A moved label says so with its leader line, so it keeps the label's
-   own ink: --text-faint measured 3.85:1 on the plot. */
-oku-chart .okc-label-leader {
-  stroke: var(--text-faint);
-  stroke-width: 0.75;
-  pointer-events: none;
-}
-oku-chart .okc-point-label.okc-label-shifted.hovered {
-  fill: var(--accent-strong);
-}
-oku-chart .okc-point-label.okc-label-hidden {
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-point-label.okc-label-hidden.hovered {
-  opacity: 1;
-  pointer-events: auto;
-  font-weight: 600;
-}
-
-/* Series dimming via legend toggle */
-oku-chart .okc-series { transition: opacity var(--dur-2) var(--ease); }
-oku-chart .okc-series.dim { opacity: 0.15; }
-/* Hover highlight (`_wireMarkHighlight` in chrome.js): the mark pointed
-   at or focused, and its series, keep their ink; every other mark
-   quietens. Opacity only, so no box moves, and no transition, so there
-   is no motion to reduce. What fades is a unit: a series group, a
-   mark's own group, or a mark in neither (the inner :is() is
-   OKU_HL_MARKS). A series the legend muted keeps its own opacity. */
-oku-chart.okc-hl-on :is(
-  .okc-series[data-series-idx]:not(.dim),
-  .okc-hl-group,
-  :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot):not(.okc-series *, .okc-hl-group *)
-):not(.okc-hl),
-/* One series is one unit, so there the marks quieten each other. */
-oku-chart.okc-hl-one :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot):not(.okc-hl) {
-  opacity: 0.4;
-}
-
-/* Legend chips — clickable, focusable */
-oku-chart .okc-legend-chip { cursor: pointer; }
-/* Legend backdrop. Opaque surface so a data point that lands
-   underneath gets visually masked instead of bleeding through the
-   chip text — fixes the user-reported "legends overlap data". */
-oku-chart .okc-legend-bg {
-  fill: var(--surface);
-  fill-opacity: 0.94;
-  transition: fill var(--dur-1) var(--ease);
-}
-oku-chart .okc-legend-chip:hover .okc-legend-bg,
-oku-chart .okc-legend-chip:focus-visible .okc-legend-bg {
-  fill: var(--accent-soft);
-}
-oku-chart .okc-legend-chip:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-  border-radius: var(--r-xs);
-}
-oku-chart .okc-legend-chip.off .okc-legend-swatch { opacity: 0.25; }
-oku-chart .okc-legend-chip.off .okc-legend { fill: var(--text-faint); text-decoration: line-through; }
 
 /* Hover tooltip — chart-local; styling shares the kit's surface tokens
    but doesn't reuse the glossary tooltip controller (no "pin" affordance,
@@ -7492,19 +6845,12 @@ oku-chart .okc-legend-chip.off .okc-legend { fill: var(--text-faint); text-decor
    the absolute tooltip to anchor correctly. */
 .bar-chart,
 .bar-chart-multi { position: relative; }
-oku-chart .okc-legend {
-  fill: var(--text);
-  font: 500 11.5px var(--font-ui);
-}
-
 /* ============================================================
    <oku-diagram> — Mermaid renders
    ============================================================ */
 oku-diagram {
   display: block;
   background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--r-md);
   position: relative;
   padding: 20px; margin: 32px 0;
 }
@@ -7679,10 +7025,10 @@ oku-diagram .okd-fallback {
 }
 oku-diagram .okd-caption {
   display: block;
-  margin-top: 10px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border-soft);
-  font-size: 12.5px;
+  margin-top: 14px;
+  font: var(--okc-font-tick);
+  font-size: 13px;
+  line-height: 1.45;
   color: var(--text-soft);
   text-align: center;
   font-style: italic;
@@ -8173,124 +7519,6 @@ oku-snippet .okt-snippet-preview {
   margin-top: 0;
 }
 
-/* ============ Tier 3 charts (sankey / network / scatter-matrix / parallel-coordinates) ============ */
-
-/* Sankey — left→right flow ribbons + column-stacked node rectangles. */
-oku-chart .okc-sankey .okc-sankey-link {
-  transition: fill-opacity var(--dur-2) var(--ease);
-  cursor: pointer;
-}
-oku-chart .okc-sankey .okc-sankey-link:hover { fill-opacity: 0.62; }
-oku-chart .okc-sankey .okc-sankey-node { cursor: pointer; }
-oku-chart .okc-sankey .okc-sankey-label {
-  fill: var(--text);
-  font: 500 11px var(--font-ui);
-  dominant-baseline: middle;
-}
-
-/* Network — node-link diagram with force-relaxed layout. */
-oku-chart .okc-network .okc-network-edge {
-  stroke: var(--text-faint);
-  stroke-width: 1;
-  opacity: 0.55;
-}
-oku-chart .okc-network .okc-network-node {
-  cursor: grab;
-  transition: filter var(--dur-2) var(--ease);
-  touch-action: none;
-}
-oku-chart .okc-network .okc-network-node:hover circle {
-  filter: brightness(1.1);
-  stroke: var(--accent-strong);
-  stroke-width: 2;
-}
-oku-chart .okc-network .okc-network-node.okc-dragging {
-  cursor: grabbing;
-}
-oku-chart .okc-network .okc-network-node.okc-dragging circle {
-  filter: brightness(1.15);
-  stroke: var(--accent-strong);
-  stroke-width: 2;
-}
-oku-chart .okc-network .okc-network-label {
-  fill: var(--text);
-  font: 500 10.5px var(--font-ui);
-  stroke: var(--bg);
-  stroke-width: 3;
-  stroke-linejoin: round;
-  paint-order: stroke fill;
-}
-
-/* Scatter-matrix — N×N grid of mini scatters. */
-oku-chart .okc-scatter-matrix .okc-sm-cell {
-  fill: var(--surface);
-  stroke: var(--border);
-  stroke-width: 0.5;
-  cursor: pointer;
-  transition: fill var(--dur-1) var(--ease), stroke var(--dur-1) var(--ease);
-}
-oku-chart .okc-scatter-matrix .okc-sm-cell:hover,
-oku-chart .okc-scatter-matrix .okc-sm-cell:focus-visible {
-  fill: var(--surface-2);
-  stroke: var(--accent);
-  outline: none;
-}
-/* Diagonal cells label the axis — quieter background since no
-   data plot. */
-oku-chart .okc-scatter-matrix .okc-sm-cell-diag {
-  fill: var(--surface-2);
-  cursor: default;
-}
-oku-chart .okc-scatter-matrix .okc-sm-cell-diag:hover {
-  fill: var(--surface-2);
-  stroke: var(--border);
-}
-oku-chart .okc-scatter-matrix .okc-sm-label {
-  fill: var(--text);
-  font: 600 12px var(--font-ui);
-}
-/* Correlation coefficient chip in each off-diagonal cell. Faint
-   when weak (|r| < 0.7), accent-strong when the relationship
-   reaches the conventional "strong" threshold so the matrix
-   reads as a heatmap of strength at a glance. */
-oku-chart .okc-scatter-matrix .okc-sm-corr {
-  fill: var(--text-faint);
-  font: 500 9.5px 'JetBrains Mono', ui-monospace, monospace;
-  pointer-events: none;
-}
-oku-chart .okc-scatter-matrix .okc-sm-corr.strong {
-  fill: var(--accent-strong);
-  font-weight: 700;
-}
-
-/* Parallel-coordinates — multi-axis polylines. */
-oku-chart .okc-parcoord .okc-parcoord-axis {
-  stroke: var(--text-faint);
-  stroke-width: 1;
-}
-oku-chart .okc-parcoord .okc-parcoord-label {
-  fill: var(--text-soft);
-  font: 600 10.5px var(--font-ui);
-}
-oku-chart .okc-parcoord .okc-parcoord-line {
-  fill: none;
-  stroke-width: 3.6;
-  stroke-opacity: 0.7;
-  transition: stroke-opacity var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
-  cursor: pointer;
-}
-/* When ANY line is being hovered, fade the rest so the highlighted
-   record stands out instead of being one of N at the same opacity. */
-oku-chart .okc-parcoord:has(.okc-parcoord-line:hover) .okc-parcoord-line {
-  stroke-opacity: 0.15;
-}
-oku-chart .okc-parcoord .okc-parcoord-line:hover,
-oku-chart .okc-parcoord .okc-parcoord-line.hovered {
-  stroke-opacity: 1 !important;
-  stroke-width: 5;
-}
-
-
 /* ============ Content width ============
  * Visual components fill the reader's selected content width, set
  * per the body[data-content-width] value near the top of this file.
@@ -8347,138 +7575,7 @@ main blockquote {
 }
 
 
-/* ============ Tier 3 — chord + geo ============ */
-oku-chart .okc-chord .okc-chord-arc {
-  stroke: var(--bg);
-  stroke-width: 1.5;
-  transition: filter var(--dur-2) var(--ease);
-}
-oku-chart .okc-chord .okc-chord-arc:hover { filter: brightness(1.05); }
-oku-chart .okc-chord .okc-chord-ribbon {
-  transition: fill-opacity var(--dur-2) var(--ease);
-  cursor: pointer;
-}
-oku-chart .okc-chord .okc-chord-ribbon:hover { fill-opacity: 0.55; }
-oku-chart .okc-chord .okc-chord-label {
-  fill: var(--text);
-  font: 600 11px var(--font-ui);
-}
 
-oku-chart .okc-geo .okc-geo-cell-on rect {
-  stroke: var(--border);
-  stroke-width: 0.5;
-  cursor: pointer;
-  transition: filter var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
-}
-oku-chart .okc-geo .okc-geo-cell-on:hover rect,
-oku-chart .okc-geo .okc-geo-cell-on:focus-visible rect {
-  filter: brightness(1.1);
-  stroke: var(--accent-strong);
-  stroke-width: 1.5;
-}
-oku-chart .okc-geo .okc-geo-cell-off {
-  fill: var(--surface-2);
-  stroke: var(--border-soft);
-  stroke-width: 0.5;
-}
-oku-chart .okc-geo .okc-geo-code {
-  fill: var(--text);
-  font: 700 11.5px 'JetBrains Mono', ui-monospace, monospace;
-  letter-spacing: 0.04em;
-}
-oku-chart .okc-geo .okc-geo-value {
-  fill: var(--text);
-  font: 500 10px 'JetBrains Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
-oku-chart .okc-geo .okc-geo-code-off {
-  fill: var(--text-faint);
-  font: 500 10px 'JetBrains Mono', ui-monospace, monospace;
-}
-oku-chart .okc-geo .okc-geo-legend-tick {
-  fill: var(--text-soft);
-  font: 500 10.5px 'JetBrains Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ============ Arc diagram — nodes on baseline, arcs above ============ */
-oku-chart .okc-arc-diagram .okc-arc-link {
-  cursor: pointer;
-  transition: stroke-opacity var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
-}
-oku-chart .okc-arc-diagram .okc-arc-link:hover,
-oku-chart .okc-arc-diagram .okc-arc-link:focus-visible {
-  stroke-opacity: 0.95;
-  outline: none;
-}
-oku-chart .okc-arc-diagram .okc-arc-node {
-  cursor: pointer;
-  transition: r var(--dur-2) var(--ease), stroke-width var(--dur-2) var(--ease);
-}
-oku-chart .okc-arc-diagram .okc-arc-node:hover,
-oku-chart .okc-arc-diagram .okc-arc-node:focus-visible {
-  stroke-width: 2.5;
-  outline: none;
-}
-oku-chart .okc-arc-diagram .okc-arc-label {
-  fill: var(--text);
-  font: 500 10.5px var(--font-ui);
-  stroke: var(--bg);
-  stroke-width: 3;
-  stroke-linejoin: round;
-  paint-order: stroke fill;
-}
-
-/* ============ Range bar — [low, high] interval per row ============ */
-oku-chart .okc-range-bar .okc-range-band {
-  cursor: pointer;
-  transition: fill-opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-range-bar .okc-range-band:hover,
-oku-chart .okc-range-bar .okc-range-band:focus-visible {
-  fill-opacity: 0.70;
-  outline: none;
-}
-oku-chart .okc-range-bar .okc-range-row-label {
-  fill: var(--text);
-  font: 500 11.5px var(--font-ui);
-}
-oku-chart .okc-range-bar .okc-range-readout {
-  fill: var(--text-soft);
-  font: 500 10.5px 'JetBrains Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-}
-
-/* ============ Pareto — bars + cumulative-% line ============ */
-oku-chart .okc-pareto .okc-pareto-bar {
-  cursor: pointer;
-  transition: fill-opacity var(--dur-2) var(--ease);
-}
-oku-chart .okc-pareto .okc-pareto-bar:hover,
-oku-chart .okc-pareto .okc-pareto-bar:focus-visible {
-  fill-opacity: 0.95;
-  outline: none;
-}
-oku-chart .okc-pareto .okc-pareto-line {
-  stroke-linejoin: round;
-  stroke-linecap: round;
-  pointer-events: none;
-}
-oku-chart .okc-pareto .okc-pareto-line-dot {
-  cursor: pointer;
-}
-oku-chart .okc-pareto .okc-pareto-cat-label {
-  fill: var(--text-soft);
-  font: 500 10.5px var(--font-ui);
-}
-oku-chart .okc-pareto .okc-pareto-80-label {
-  font: 500 10px 'JetBrains Mono', ui-monospace, monospace;
-  font-variant-numeric: tabular-nums;
-  pointer-events: none;
-}
-
-
-/* ============ Chart tooltip pin-hint + pinned state ============ */
 .okc-tooltip .okc-tt-pin-hint {
   display: block;
   margin-top: 4px;

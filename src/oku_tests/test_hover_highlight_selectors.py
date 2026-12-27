@@ -38,11 +38,16 @@ def test_the_marks_are_what_the_reading_is_wired_to() -> None:
 
 
 def test_the_stylesheet_fades_the_same_marks() -> None:
-    rule = re.search(r"oku-chart\.okc-hl-on :is\((.*?)\):not\(\.okc-hl\)\s*\{", CSS, re.S)
-    assert rule, "the .okc-hl-on rule is missing from chrome.css"
-    inner = re.search(r":is\(([^()]*)\):not\(\.okc-series \*", rule.group(1))
-    assert inner, rule.group(1)
-    assert _split(inner.group(1)) == _js_marks()
+    # Two selectors carry the list: marks that quieten as units, and, in a
+    # chart of one series (`.okc-hl-one`), the marks among themselves. A
+    # line's quiet dots are the line's own and are not faded one by one.
+    css = CSS.replace(".okc-dot:not(.okc-dot-quiet)", ".okc-dot")
+    many = re.search(
+        r"oku-chart\.okc-hl-on :is\(.*?:is\(([^()]*)\):not\(\.okc-series \*.*?\):not\(\.okc-hl\)", css, re.S
+    )
+    one = re.search(r"oku-chart\.okc-hl-one :is\(([^()]*)\):not\(\.okc-hl\)\s*\{", css)
+    assert many and one, "the highlight rule is missing from chrome.css"
+    assert _split(many.group(1)) == _split(one.group(1)) == _js_marks()
 
 
 def test_the_highlight_is_wired_where_the_reading_is() -> None:

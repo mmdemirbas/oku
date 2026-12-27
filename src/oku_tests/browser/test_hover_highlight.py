@@ -75,13 +75,18 @@ def page(built, browser):
     pg.close()
 
 
+# The quietening is a fade (`--dur-1`), so its opacity is read once it is over.
+FADE_MS = 220
+
 # A point on a mark of chart `id` that the pointer really reaches there
 # (elementFromPoint names the mark or something inside it), after the
 # section is scrolled into view. `marks` counts every mark the chart drew.
 FIND = """([id, sel]) => {
   const sec = document.getElementById(id);
-  sec.scrollIntoView({ block: 'center' });
+  // `instant`: the page scrolls smoothly by default, and a point read
+  // while it is still moving names whatever is passing.
   const host = sec.querySelector('oku-chart');
+  (host || sec).scrollIntoView({ block: 'center', behavior: 'instant' });
   const els = host ? [...host.querySelectorAll(sel)] : [];
   for (const [i, e] of els.slice(0, 16).entries()) {
     const r = e.getBoundingClientRect();
@@ -158,6 +163,7 @@ def test_hovering_a_mark_brings_it_forward_and_quietens_the_rest(page, reachable
     assert not before["on"], "a highlight was left on before the pointer arrived"
     page.mouse.move(pt["x"] - 12, pt["y"] - 12)
     page.mouse.move(pt["x"], pt["y"], steps=4)
+    page.wait_for_timeout(FADE_MS)
     after = page.evaluate(STATE, [chart, MARKS, pt["i"]])
     assert after["targetOpacity"] > 0.9, after
     if after["units"]:
@@ -182,6 +188,7 @@ def test_a_chart_of_one_series_quietens_its_other_marks(page, reachable):
     assert page.evaluate("() => document.getElementById('plot').querySelectorAll('.okc-series').length") == 1
     page.mouse.move(2, 2)
     page.mouse.move(pt["x"], pt["y"], steps=4)
+    page.wait_for_timeout(FADE_MS)
     after = page.evaluate(STATE, ["plot", MARKS, pt["i"]])
     assert after["units"] > 0 and after["faded"] < 0.6, after
     page.mouse.move(2, 2)
@@ -189,6 +196,7 @@ def test_a_chart_of_one_series_quietens_its_other_marks(page, reachable):
 
 FOCUSABLE = """([id, sel]) => {
   const host = document.getElementById(id).querySelector('oku-chart');
+  if (!host) return -1;
   const m = [...host.querySelectorAll(sel)].find((e) => e.tabIndex >= 0);
   return m ? [...host.querySelectorAll(sel)].indexOf(m) : -1;
 }"""

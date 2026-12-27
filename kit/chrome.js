@@ -10040,46 +10040,338 @@ function __okuContrastOf(a, b) {
   var x = lum(a), y = lum(b);
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
-function __okuGeoInk(host) {
-  var svg = host && host.querySelector('svg.okc-geo');
-  if (!svg || !svg.isConnected) return;
+/* The words on a coloured shape, in the ink its fill can carry. A
+   heatmap cell, a map tile, a treemap block and a numbered dot are each
+   filled by value or by category, so which ink reads on them differs per
+   shape and flips with the theme: one label colour for all of them
+   measured 1.62:1 on a dark page's strongest cell. Each `.okc-ink` text
+   takes --text or --surface, whichever clears 4.5:1 on the shape drawn
+   before it in its group, and black or white where neither does. Run
+   after the chart draws and again on every theme flip, because the fills
+   follow the theme through CSS variables and a chart is not drawn again. */
+function __okuInk(host) {
+  var texts = host && host.isConnected ? host.querySelectorAll('.okc-ink') : [];
+  if (!texts.length) return;
   var probe = document.createElement('span');
   probe.style.display = 'none';
   host.appendChild(probe);
-  function resolve(v) { probe.style.color = ''; probe.style.color = v; return __okuRgb(getComputedStyle(probe).color); }
+  function resolve(v) { probe.style.color = v; return __okuRgb(getComputedStyle(probe).color); }
   var inks = ['var(--text)', 'var(--surface)', '#000', '#fff'].map(function (v) { return { css: v, rgb: resolve(v) }; });
   probe.remove();
   var page = null;
-  for (var n = svg; n && n.nodeType === 1 && !page; n = n.parentElement) {
+  for (var n = host; n && n.nodeType === 1 && !page; n = n.parentElement) {
     var bgc = __okuRgb(getComputedStyle(n).backgroundColor);
     if (bgc && bgc[3] > 0.99) page = bgc;
   }
-  page = page || inks[1].rgb || [255, 255, 255, 1];
-  svg.querySelectorAll('.okc-geo-cell-on').forEach(function (g) {
-    var rect = g.querySelector('rect');
-    var cs = rect && getComputedStyle(rect);
-    var f = cs && __okuRgb(cs.fill);
-    if (!f) return;
-    var a = f[3] * (parseFloat(cs.fillOpacity) || 1);
-    var fill = [0, 1, 2].map(function (i) { return f[i] * a + page[i] * (1 - a); });
-    var pick = null;
-    for (var i = 0; i < 2 && !pick; i++) if (inks[i].rgb && __okuContrastOf(inks[i].rgb, fill) >= 4.5) pick = inks[i];
-    if (!pick) pick = __okuContrastOf(inks[2].rgb, fill) >= __okuContrastOf(inks[3].rgb, fill) ? inks[2] : inks[3];
-    g.querySelectorAll('text').forEach(function (t) { t.style.fill = pick.css; });
+  page = page || [255, 255, 255, 1];
+  // Every fill is read before any ink is written: a read after a write
+  // restyles the document once per cell.
+  var picks = Array.prototype.map.call(texts, function (t) {
+    var shape = t.parentNode.querySelector('rect, path, circle'), cs = shape && getComputedStyle(shape), f = cs && __okuRgb(cs.fill);
+    if (!f) return inks[0];
+    var a = f[3] * (parseFloat(cs.fillOpacity) || 1), fill = [0, 1, 2].map(function (i) { return f[i] * a + page[i] * (1 - a); });
+    for (var i = 0; i < 2; i++) if (inks[i].rgb && __okuContrastOf(inks[i].rgb, fill) >= 4.5) return inks[i];
+    return __okuContrastOf(inks[2].rgb, fill) >= __okuContrastOf(inks[3].rgb, fill) ? inks[2] : inks[3];
   });
+  picks.forEach(function (p, i) { texts[i].style.fill = p.css; });
 }
+/* The content width of a chart's card: what the drawing is laid out at. */
+function __okuHostWidth(host) {
+  if (!host.isConnected || !host.clientWidth) return 0;
+  var cs = getComputedStyle(host);
+  return host.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+}
+/* The method that draws each type; what is not here is Cartesian and goes
+   through `_paintCartesian`. */
+var OKU_RENDERERS = {
+  donut: '_renderDonut', pie: '_renderDonut', heatmap: '_renderHeatmap', sparkline: '_renderSparkline',
+  waffle: '_renderWaffle', gauge: '_renderGauge', radar: '_renderRadar', 'box-plot': '_renderBoxPlot',
+  bullet: '_renderBullet', slope: '_renderSlope', histogram: '_renderHistogram',
+  'calendar-heatmap': '_renderCalendarHeatmap', treemap: '_renderTreemap', ridgeline: '_renderRidgeline',
+  funnel: '_renderFunnel', sankey: '_renderSankey', network: '_renderNetwork',
+  'scatter-matrix': '_renderScatterMatrix', 'parallel-coordinates': '_renderParallelCoordinates',
+  chord: '_renderChord',
+  // `tile-map` is the honest name for a tile cartogram; `geo` stays for
+  // the pages that already use it.
+  geo: '_renderGeo', 'tile-map': '_renderGeo',
+  'dot-plot': '_renderDotPlot', density: '_renderDensity', candlestick: '_renderCandlestick',
+  sunburst: '_renderSunburst', marimekko: '_renderMarimekko', stream: '_renderStream', violin: '_renderViolin',
+  beeswarm: '_renderBeeswarm', waterfall: '_renderWaterfall', lollipop: '_renderLollipop',
+  dumbbell: '_renderDumbbell', 'polar-area': '_renderPolarArea', gantt: '_renderGantt', bump: '_renderBump',
+  'population-pyramid': '_renderPopulationPyramid', 'connected-scatter': '_renderConnectedScatter',
+  horizon: '_renderHorizon', hexbin: '_renderHexbin', 'arc-diagram': '_renderArcDiagram',
+  'range-bar': '_renderRangeBar', pareto: '_renderPareto'
+};
 window.addEventListener('oku:theme-changed', function () {
   requestAnimationFrame(function () {
-    document.querySelectorAll('svg.okc-geo').forEach(function (svg) { __okuGeoInk(svg.closest('oku-chart')); });
+    document.querySelectorAll('oku-chart').forEach(__okuInk);
   });
 });
 
+/* What a mark is painted with. A named tone is the author's and wins;
+   the kit itself never picks one, because success, warning and danger say
+   something about a value and an ordinary category has nothing to say.
+   Without a name the colour is the ramp's: `idx` is the category's place,
+   and a chart whose colour separates nothing passes 0 for every mark. */
 function __okuPickColor(name, idx) {
-  if (name && __okuChartPalette[name]) return __okuChartPalette[name];
+  if (name && Object.prototype.hasOwnProperty.call(__okuChartPalette, name)) return __okuChartPalette[name];
   // Rotate through the 10-series ramp; CSS variables resolve to
   // the current theme's values at paint time.
   var i = ((idx || 0) % 10) + 1;
   return 'var(--series-' + i + ')';
+}
+/* ---- The figure system ----
+   One set of decisions every chart is drawn from, so 53 types read as one
+   family. The values live in chrome.css as tokens; this is how they are
+   used.
+
+   Width. A chart is laid out at the width it is shown at, so its text is
+   the size the stylesheet says in a gallery card, on a phone and across a
+   full column. Drawn at a fixed 640 units and scaled, the same 11px label
+   was 5px on a phone and 23px in a gauge.
+   Title. HTML above the drawing, at the card's left edge, where it wraps.
+   Colour. The categorical ramp for categories, the sequential steps for
+   amounts, the diverging steps for signed amounts, `--chart-pos` and
+   `--chart-neg` for gains and losses. Status colours only by name.
+   Weight. Hairline gridlines along the value axis, one baseline, no box.
+   Marks carry the ink: bars rounded at the data end and square at the
+   baseline, a 2px gap between neighbours, a ring in the card's colour
+   around dots. */
+
+/* The sequential and diverging steps, as tokens. `t` runs 0 to 1, or -1
+   to 1 for a signed amount. Nine steps: enough that neighbours in the
+   data differ, few enough that the legend can show every one. */
+var OKU_STEPS = 9;
+function okuSeq(t) {
+  return 'var(--seq-' + (1 + Math.round(Math.max(0, Math.min(1, t || 0)) * (OKU_STEPS - 1))) + ')';
+}
+function okuDiv(t) {
+  return 'var(--div-' + (5 + Math.round(Math.max(-1, Math.min(1, t || 0)) * 4)) + ')';
+}
+
+/* The value scale of a heatmap or a map: every step, with its ends. */
+function okuScaleLegend(x, y, w, lo, hi, diverging) {
+  var n = OKU_STEPS, cw = w / n, out = '', ends = fmtTicks([lo, hi]);
+  var loW = okuTextW(ends[0], 'tick') + 8;
+  for (var i = 0; i < n; i++) {
+    out += '<rect x="' + (x + loW + i * cw).toFixed(1) + '" y="' + y + '" width="' + (cw + 0.3).toFixed(1) + '" height="10" fill="' +
+      (diverging ? okuDiv(i / 4 - 1) : okuSeq(i / (n - 1))) + '" class="okc-scale-step"/>';
+  }
+  return '<g class="okc-scale">' +
+    '<text x="' + x + '" y="' + (y + 9) + '" class="okc-tick">' + escapeXml(ends[0]) + '</text>' + out +
+    '<text x="' + (x + loW + w + 8) + '" y="' + (y + 9) + '" class="okc-tick">' + escapeXml(ends[1]) + '</text></g>';
+}
+
+/* The fonts a figure is set in, read from the tokens the stylesheet sets
+   them with, so what is measured here is what is drawn. */
+var OKU_FONTS = {
+  label: ['--okc-font-label', '500 12.5px sans-serif'],
+  tick:  ['--okc-font-tick',  '400 12px sans-serif'],
+  value: ['--okc-font-value', '600 12.5px sans-serif']
+};
+var __okuFontCache = null;
+function __okuFont(kind) {
+  if (!__okuFontCache) {
+    __okuFontCache = {};
+    var cs = getComputedStyle(document.documentElement);
+    Object.keys(OKU_FONTS).forEach(function (k) {
+      __okuFontCache[k] = cs.getPropertyValue(OKU_FONTS[k][0]).trim() || OKU_FONTS[k][1];
+    });
+    // One task's worth: a style layer or a theme can change the tokens.
+    setTimeout(function () { __okuFontCache = null; }, 0);
+  }
+  return __okuFontCache[kind] || __okuFontCache.label;
+}
+var __okuMeasureCtx = null;
+/* How wide a string is drawn, in the figure's own units, which are CSS
+   px. Two per cent over, because glyph advances round to device pixels. */
+function okuTextW(text, kind) {
+  var s = String(text == null ? '' : text);
+  if (!s) return 0;
+  var font = __okuFont(kind || 'label');
+  if (__okuMeasureCtx === null) {
+    try { __okuMeasureCtx = document.createElement('canvas').getContext('2d') || false; } catch (e) { __okuMeasureCtx = false; }
+  }
+  if (!__okuMeasureCtx) return s.length * (parseFloat(font.replace(/^.*?(\d[\d.]*)px.*$/, '$1')) || 12) * 0.6;
+  __okuMeasureCtx.font = font;
+  return __okuMeasureCtx.measureText(s).width * 1.02 + 0.5;
+}
+/* Whether the text faces have arrived. A figure measured in a fallback
+   face is laid out again once they have (see OkuChart._watch). */
+function __okuFacesReady() {
+  if (!document.fonts || !document.fonts.check) return true;
+  try { return document.fonts.check(__okuFont('label')) && document.fonts.check(__okuFont('value')); } catch (e) { return true; }
+}
+/* The string cut to `px`, keeping OKU_MIN_LABEL_CHARS and an ellipsis. */
+function okuCut(text, px, kind) {
+  var s = String(text == null ? '' : text);
+  if (okuTextW(s, kind) <= px) return s;
+  var lo = OKU_MIN_LABEL_CHARS, hi = s.length - 1;
+  while (lo < hi) {
+    var mid = (lo + hi + 1) >> 1;
+    if (okuTextW(s.slice(0, mid).trimEnd() + '…', kind) <= px) lo = mid; else hi = mid - 1;
+  }
+  return s.slice(0, lo).trimEnd() + '…';
+}
+
+/* A bar: rounded at its data end, square where it stands on the baseline.
+   `end` is the side the value is read at. */
+function okuBar(x, y, w, h, end) {
+  var r = Math.max(0, Math.min(4, w / 2, h / 2));
+  if (end === 'right' || end === 'left') r = Math.min(4, h / 2, w); else if (end) r = Math.min(4, w / 2, h);
+  var tl = 0, tr = 0, br = 0, bl = 0;
+  if (!end || end === 'top' || end === 'left') tl = r;
+  if (!end || end === 'top' || end === 'right') tr = r;
+  if (!end || end === 'bottom' || end === 'right') br = r;
+  if (!end || end === 'bottom' || end === 'left') bl = r;
+  function n(v) { return +v.toFixed(2); }
+  function corner(q, dx, dy) { return q ? 'a' + n(q) + ' ' + n(q) + ' 0 0 1 ' + n(dx) + ' ' + n(dy) : ''; }
+  return 'M' + n(x + tl) + ' ' + n(y) + 'h' + n(w - tl - tr) + corner(tr, tr, tr) +
+    'v' + n(h - tr - br) + corner(br, -br, br) + 'h' + n(-(w - br - bl)) + corner(bl, -bl, -bl) +
+    'v' + n(-(h - bl - tl)) + corner(tl, tl, -tl) + 'Z';
+}
+
+/* Gridline values that are round numbers inside [lo, hi]. */
+function okuTicks(lo, hi, n) {
+  if (!(hi > lo)) return [lo];
+  var step = okuStep(lo, hi, n), out = [];
+  for (var k = Math.ceil(lo / step - 1e-9); k * step <= hi + step * 1e-9; k++) out.push(Number((k * step).toPrecision(12)));
+  // Two at least, or an axis over one round number says no scale.
+  return out.length > 1 ? out : [lo, hi];
+}
+function okuStep(lo, hi, n) {
+  var raw = (hi - lo) / Math.max(1, n || 5), mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+  return (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+}
+/* The domain widened to its own gridlines, so the top one is the frame.
+   A set that starts near zero starts AT zero. */
+function okuNice(lo, hi, n) {
+  if (lo > 0 && lo < hi * 0.3) lo = 0;
+  if (!(hi > lo)) return [lo - 1, hi + 1];
+  var step = okuStep(lo, hi, n);
+  return [Number((Math.floor(lo / step + 1e-9) * step).toPrecision(12)), Number((Math.ceil(hi / step - 1e-9) * step).toPrecision(12))];
+}
+
+/* The two value axes. Gridlines carry the scale; the line at zero, or at
+   the foot when zero is off the axis, is the only one with weight. */
+function okuAxisY(vals, y, x0, x1, text) {
+  text = text || fmtTicks(vals);
+  return vals.map(function (v, i) {
+    var py = y(v).toFixed(1);
+    return '<line x1="' + x0 + '" y1="' + py + '" x2="' + x1 + '" y2="' + py + '" class="' + (v === 0 ? 'okc-axis' : 'okc-grid') + '"/>' +
+      '<text x="' + (x0 - 8) + '" y="' + (+py + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(text[i]) + '</text>';
+  }).join('');
+}
+function okuAxisX(vals, x, y0, y1, text) {
+  text = text || fmtTicks(vals);
+  return vals.map(function (v, i) {
+    var px = x(v).toFixed(1);
+    return '<line x1="' + px + '" y1="' + y0 + '" x2="' + px + '" y2="' + y1 + '" class="' + (v === 0 ? 'okc-axis' : 'okc-grid') + '"/>' +
+      '<text x="' + px + '" y="' + (y1 + 17) + '" text-anchor="middle" class="okc-tick">' + escapeXml(text[i]) + '</text>';
+  }).join('');
+}
+/* How many gridlines a length has room for. */
+function okuTickCount(px, each) { return Math.max(2, Math.min(7, Math.round(px / (each || 80)))); }
+function okuBaseline(x0, x1, y) {
+  return '<line x1="' + x0 + '" y1="' + y + '" x2="' + x1 + '" y2="' + y + '" class="okc-axis"/>';
+}
+/* Names under columns, where each one is a thing of its own and none may
+   be left out: on one line if they fit, on up to three if their words do,
+   and turned otherwise. Dates and steps are a range and are thinned
+   instead (okuFitAxisTicks). */
+function okuNames(labels, slot, x, y, kind) {
+  var fit = okuFitLabelGutter(labels, { width: slot - 6, maxFrac: 1, minW: slot - 6, pad: 0, maxLines: 3, kind: kind || 'tick' });
+  var rows = labels.map(function (l) { return fit.lines(l); });
+  var whole = rows.every(function (r, i) { return r.join(' ').replace(/\s+/g, ' ') === String(labels[i]).trim().replace(/\s+/g, ' '); });
+  function tag(i, at, extra, body, cut) {
+    return '<text x="' + at.toFixed(1) + '" y="' + (y + 11) + '" text-anchor="' + (extra ? 'end' : 'middle') + '"' + extra + ' class="' + (kind ? 'okc-row-label' : 'okc-tick') + '">' + body + (cut ? '<title>' + escapeXml(labels[i]) + '</title>' : '') + '</text>';
+  }
+  if (whole) return { h: 6 + 15 * Math.max.apply(null, rows.map(function (r) { return r.length; }).concat([1])), svg: rows.map(function (r, i) {
+    var at = x(i);
+    return tag(i, at, '', r.length === 1 ? escapeXml(r[0]) : r.map(function (line, k) { return '<tspan x="' + at.toFixed(1) + '"' + (k ? ' dy="15"' : '') + '>' + escapeXml(line) + '</tspan>'; }).join(''), false);
+  }).join('') };
+  // Turned names sit slot × sin 40° apart: under a line of text they would
+  // be drawn through each other, so then every other one is named. A name
+  // runs down and to the left, and stops at the figure's edge.
+  var A = 40 * Math.PI / 180, every = Math.max(1, Math.ceil(15 / (slot * Math.sin(A)))), low = 0, svg = '';
+  labels.forEach(function (l, i) {
+    if (i % every) return;
+    var at = x(i) + 4, short = okuCut(l, Math.min(130, (at - 2) / Math.cos(A)), kind || 'tick');
+    low = Math.max(low, okuTextW(short, kind || 'tick') * Math.sin(A));
+    svg += tag(i, at, ' transform="rotate(-40 ' + at.toFixed(1) + ' ' + (y + 7) + ')"', escapeXml(short), short !== String(l));
+  });
+  return { h: Math.ceil(low) + 18, svg: svg };
+}
+/* Calendar gridlines: whole days, weeks, months or years. */
+var OKU_DATE_STEPS = [[1, 0], [2, 0], [7, 0], [14, 0], [0, 1], [0, 2], [0, 3], [0, 6], [0, 12], [0, 24], [0, 60], [0, 120]];
+function okuDateTicks(lo, hi, n) {
+  var day = 864e5, step = OKU_DATE_STEPS.filter(function (s) { return (hi - lo) / ((s[0] + s[1] * 30.44) * day) <= n + 0.5; })[0] || [0, 240], out = [], t;
+  if (step[0]) for (t = Math.ceil(lo / day) * day; t <= hi; t += step[0] * day) out.push(t);
+  else {
+    var d = new Date(lo), m = d.getUTCFullYear() * 12 + d.getUTCMonth();
+    for (m = Math.ceil(m / step[1]) * step[1]; (t = Date.UTC(Math.floor(m / 12), m % 12, 1)) <= hi; m += step[1]) if (t >= lo) out.push(t);
+  }
+  return out.length ? out : [lo, hi];
+}
+function okuDateText(v, i, all) {
+  var whole = all.every(function (t) { return new Date(t).getUTCDate() === 1; }), jan = whole && new Date(v).getUTCMonth() === 0;
+  var o = !whole ? { day: 'numeric', month: 'short' } : jan ? { year: 'numeric' } : { month: 'short' };
+  // The first gridline says the year whatever its month.
+  if (!i && !jan) o.year = 'numeric';
+  o.timeZone = 'UTC';
+  try { return new Date(v).toLocaleDateString(document.documentElement.lang || 'en', o); } catch (e) { return new Date(v).toISOString().slice(0, 10); }
+}
+
+/* A word the kit writes ON a figure where the author gave none ("series
+   2"). It is drawn before a served page has its string table, so it
+   carries its key for the pass that runs once the table lands. */
+function okuKitWord(spec) {
+  var args = Array.isArray(spec) ? spec : [spec];
+  var attrs = ' data-oku-t="reading:' + escapeXml(args[0]) + '"';
+  for (var i = 1; i < args.length; i++) attrs += ' data-oku-t' + (i - 1) + '="' + escapeXml(args[i]) + '"';
+  return { text: readingWord(spec), attrs: attrs };
+}
+
+/* Labels one line apart down a column: each is as near its own height as
+   its neighbours allow, inside [lo, hi]. Direct labels at the ends of
+   lines need it wherever two lines finish close together. */
+function okuSpread(ys, lineH, lo, hi) {
+  var order = ys.map(function (y, i) { return i; }).sort(function (a, b) { return ys[a] - ys[b]; });
+  var out = ys.slice();
+  order.forEach(function (idx, k) { out[idx] = Math.max(ys[idx], k ? out[order[k - 1]] + lineH : lo); });
+  for (var k = order.length - 1; k >= 0; k--) {
+    out[order[k]] = Math.min(out[order[k]], k === order.length - 1 ? hi : out[order[k + 1]] - lineH);
+  }
+  return out;
+}
+/* A smoothed distribution over [lo, hi], its peak scaled to 1. The
+   bandwidth is Silverman's rule unless the author gives one. */
+function okuDensity(values, lo, hi, n, bandwidth) {
+  var m = values.length, mean = values.reduce(function (s, v) { return s + v; }, 0) / m;
+  var sd = Math.sqrt(values.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / m) || (hi - lo) / 20 || 1;
+  var bw = +bandwidth || 1.06 * sd * Math.pow(m, -1 / 5), out = [], peak = 0;
+  for (var i = 0; i < n; i++) {
+    var x = lo + i / (n - 1) * (hi - lo), d = 0;
+    for (var k = 0; k < m; k++) { var u = (x - values[k]) / bw; d += Math.exp(-0.5 * u * u); }
+    out.push({ x: x, d: d });
+    if (d > peak) peak = d;
+  }
+  out.forEach(function (p) { p.d /= peak || 1; });
+  return out;
+}
+function okuQuantile(sorted, p) {
+  var pos = (sorted.length - 1) * p, i = Math.floor(pos);
+  return sorted[i] + (pos - i) * ((sorted[i + 1] === undefined ? sorted[i] : sorted[i + 1]) - sorted[i]);
+}
+/* Each variable with the ends of its own axis: the author's, or the data's. */
+function okuDomains(vars, records) {
+  return vars.map(function (v) {
+    var vs = records.map(function (r) { return +r[v.key]; }).filter(function (n) { return !isNaN(n); });
+    var lo = vs.length ? Math.min.apply(null, vs) : 0, hi = vs.length ? Math.max.apply(null, vs) : 1;
+    if (Array.isArray(v.domain) && v.domain.length === 2) { lo = v.domain[0]; hi = v.domain[1]; }
+    if (lo === hi) { lo -= 1; hi += 1; }
+    return Object.assign({}, v, { _lo: lo, _hi: hi });
+  });
 }
 
 /* A point label is never drawn under 8 screen px, and one moved further
@@ -10277,167 +10569,77 @@ class OkuChart extends HTMLElement {
     this.innerHTML = '';
     if (dataNode) this.appendChild(dataNode);
     Array.prototype.forEach.call(extrasNodes, function (n) { this.appendChild(n); }, this);
-
-    // Non-Cartesian types branch off here — no axis derivation, no
-    // pan/zoom. Each owns its own SVG layout; the shared toolbar
-    // (copy / screenshot / lightbox) attaches the same way.
-    var nonCartesian = {
-      donut: '_renderDonut',
-      pie:   '_renderDonut',
-      heatmap: '_renderHeatmap',
-      sparkline: '_renderSparkline',
-      waffle: '_renderWaffle',
-      gauge: '_renderGauge',
-      radar: '_renderRadar',
-      'box-plot': '_renderBoxPlot',
-      bullet: '_renderBullet',
-      slope: '_renderSlope',
-      histogram: '_renderHistogram',
-      'calendar-heatmap': '_renderCalendarHeatmap',
-      treemap: '_renderTreemap',
-      ridgeline: '_renderRidgeline',
-      funnel: '_renderFunnel',
-      sankey: '_renderSankey',
-      network: '_renderNetwork',
-      'scatter-matrix': '_renderScatterMatrix',
-      'parallel-coordinates': '_renderParallelCoordinates',
-      chord: '_renderChord',
-      geo: '_renderGeo',
-      // `tile-map` is the honest name for what this renderer actually
-      // builds: a tile cartogram (one cell per region in a coarse 11×7
-      // grid). `geo` stays an alias because every existing doc page
-      // emits that type — no breakage. New pages should use tile-map.
-      'tile-map': '_renderGeo',
-      'dot-plot':   '_renderDotPlot',
-      density:      '_renderDensity',
-      candlestick:  '_renderCandlestick',
-      sunburst:     '_renderSunburst',
-      marimekko:    '_renderMarimekko',
-      stream:       '_renderStream',
-      violin:       '_renderViolin',
-      beeswarm:     '_renderBeeswarm',
-      waterfall:    '_renderWaterfall',
-      lollipop:     '_renderLollipop',
-      dumbbell:     '_renderDumbbell',
-      'polar-area': '_renderPolarArea',
-      gantt:        '_renderGantt',
-      bump:         '_renderBump',
-      'population-pyramid': '_renderPopulationPyramid',
-      'connected-scatter':  '_renderConnectedScatter',
-      horizon:              '_renderHorizon',
-      hexbin:               '_renderHexbin',
-      'arc-diagram':        '_renderArcDiagram',
-      'range-bar':          '_renderRangeBar',
-      pareto:               '_renderPareto'
-    };
-    if (nonCartesian[this._type]) {
-      this[nonCartesian[this._type]]();
-      // Wire the shared rich-tooltip controller so non-Cartesian
-      // charts (donut, pie, heatmap, treemap, funnel, waffle,
-      // gauge, radar, box-plot, bullet, slope, histogram,
-      // calendar-heatmap, ridgeline, sankey, network, scatter-
-      // matrix, parallel-coordinates, chord, geo, sparkline) get
-      // hover / pin / click-outside / Escape just like the
-      // Cartesian charts. Each renderer above tags its anchors
-      // with `data-hover-payload` (or the legacy `.okc-slice`,
-      // `.okc-treemap-cell rect`, `.okc-funnel-band` shapes); the
-      // generic `rich('[data-hover-payload]', …)` wrapper picks
-      // them up. Without this call, ONLY scatter / line / area /
-      // bubble / quadrant ever fired tooltips — the rest were
-      // statically decorated and silent.
-      this._wireInteractivity();
-      this._attachToolbar();
-      var selfNC = this;
-      __okuScheduleFit(function () { selfNC._fitTextToViewBox(); });
-      return;
+    // The title is a line of the page above the drawing: it starts at the
+    // card's left edge, wraps when it is long, and can be found and copied.
+    if (this._title) {
+      var head = document.createElement('p');
+      head.className = 'okc-title';
+      head.textContent = this._title;
+      this.appendChild(head);
     }
-
-    var allPoints = [];
-    series.forEach(function (s) { (s.data || []).forEach(function (p) { allPoints.push(p); }); });
-    if (allPoints.length === 0) {
-      this.appendChild(document.createTextNode(''));
-      return;
-    }
-    var xs = allPoints.map(function (p) { return p.x; });
-    var ys = allPoints.map(function (p) { return p.y; });
-    var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
-    var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
-    if (xMin === xMax) { xMin -= 1; xMax += 1; }
-    if (yMin === yMax) { yMin -= 1; yMax += 1; }
-    var xPad = (xMax - xMin) * 0.05;
-    var yPad = (yMax - yMin) * 0.05;
-    // A log axis needs a positive domain of some width: the bounds come
-    // from the SMALLEST positive value (the first one put x=1 at
-    // -Infinity behind a 100), and an axis with nothing positive on it
-    // is drawn linear rather than as log(negative), which is NaN.
-    if (this._xScale === 'log' && !__okuLogDomainFits(xs)) this._xScale = 'linear';
-    if (this._yScale === 'log' && !__okuLogDomainFits(ys)) this._yScale = 'linear';
-    if (this._xScale !== 'log') { xMin -= xPad; xMax += xPad; }
-    if (this._yScale !== 'log') { yMin -= yPad; yMax += yPad; }
-    if (this._xScale === 'log') { var lx = __okuLogDomain(xs); xMin = lx[0]; xMax = lx[1]; }
-    if (this._yScale === 'log') { var ly = __okuLogDomain(ys); yMin = ly[0]; yMax = ly[1]; }
-
-    // Quadrant charts need extra top/bottom padding so the corner
-    // region labels (TL/TR/BL/BR) can sit OUTSIDE the plot bounds.
-    // Earlier rounds placed them inside at the corners + faded them
-    // on hover — a workaround. The right answer is to never put them
-    // where data can land.
-    var isQuadrant = this._type === 'quadrant';
-    this._W = 640; this._H = 360;
-    this._pad = {
-      top: (this._title ? 32 : 16) + (isQuadrant ? 22 : 0),
-      right: 24,
-      bottom: (this._xLabel ? 50 : 32) + (isQuadrant ? 22 : 0),
-      left: this._yLabel ? 56 : 40,
-    };
-    this._plotW = this._W - this._pad.left - this._pad.right;
-    this._plotH = this._H - this._pad.top  - this._pad.bottom;
-
-    // A fresh layout takes the legend's row afresh (see _render).
-    this._legend = null;
-    this._origView = { xMin: xMin, xMax: xMax, yMin: yMin, yMax: yMax };
-    this._view = Object.assign({}, this._origView);
-
-    this._render();
+    if (!this._paint()) return;
     this._attachToolbar();
-    this._attachPanZoom();
+    if (!OKU_RENDERERS[this._type]) this._attachPanZoom();
+    this._watch();
   }
 
   _render() {
     var self = this;
-    var v = this._view;
+    var v = this._view, W = this._W, pad = this._pad;
     var xLog = this._xScale === 'log', yLog = this._yScale === 'log';
+    var type = this._type;
+    var drawsConnector = (type === 'line' || type === 'area');
+    var series = this._series;
+    // Ticks — log uses powers of ten, or 1/2/5 steps when the range is short.
+    function logTicks(min, max) {
+      var ticks = [], lo = Math.floor(Math.log10(min)), hi = Math.ceil(Math.log10(max));
+      for (var p = lo; p <= hi; p++) { var d = Math.pow(10, p); if (d >= min && d <= max) ticks.push(d); }
+      if (ticks.length >= 4) return ticks;
+      ticks = [];
+      for (var q = lo; q <= hi; q++) [1, 2, 5].forEach(function (m) {
+        var u = m * Math.pow(10, q);
+        if (u >= min && u <= max) ticks.push(u);
+      });
+      return ticks;
+    }
     // The gutter holds the widest y label at THIS view, so a zoom that
     // makes the labels finer widens it rather than cutting each one. It
     // only grows: a gutter that shrank back would move the plot under a
     // reader panning across it.
-    var yTicks = yLog ? logTicks(v.yMin, v.yMax) : niceTicks(v.yMin, v.yMax, 5);
+    var yTicks = yLog ? logTicks(v.yMin, v.yMax) : okuTicks(v.yMin, v.yMax, okuTickCount(this._plotH, 65));
     var yText = fmtTicks(yTicks);
-    // The rotated y title stands at x=14 and its glyphs reach about x=18,
-    // so a titled axis keeps that column clear of its labels.
-    var gutter = okuTickGutter(yText, this._pad.left, this._yLabel ? 18 : 0);
-    if (gutter > this._pad.left) {
-      this._plotW -= gutter - this._pad.left;
-      this._pad.left = gutter;
-    }
-    // The series legend follows the quadrant labels' rule: a row under
-    // the title, with its room taken above the plot. Inside the plot's
-    // top-right corner it sat on an opaque backing over whatever data was
-    // there — each of the five shipped Cartesian examples had a point
-    // under it — and no corner stays clear once a pan or a zoom moves the
-    // data. Decided on the first render, after the gutter, so the row
-    // starts where the plot does; the chart grows by the row rather than
-    // the plot shrinking, and later renders leave it where it is.
+    var gutter = okuTickGutter(yText);
+    if (gutter > pad.left) { this._plotW -= gutter - pad.left; pad.left = gutter; }
+    /* The legend, decided on the first render and kept through a pan or a
+       zoom. Lines are named at their ends when the names are short, few
+       and the card has the width: the eye goes from the line to its name
+       without a trip to a key. The names are the same chips, so they still
+       mute and solo. Otherwise the row above the plot, its room taken from
+       the figure and never from the data: inside the plot's corner it sat
+       over whatever point was there. */
     if (!this._legend) {
-      var lgX = this._pad.left, lgW = this._W - this._pad.left - this._pad.right;
-      var lgRows = this._seriesLegendLayout(this._series, lgX, lgW).rows;
-      var lgH = lgRows ? lgRows * 18 + 4 : 0;
-      this._legend = { x: lgX, y: this._title ? 28 : 8, width: lgW };
-      this._pad.top += lgH;
-      this._H += lgH;
+      // One series needs no key: the title says what it is, and there is
+      // nothing to tell it from.
+      var keyed = series.length > 1 || !this._title ? series : [];
+      var named = keyed.filter(function (s) { return s && s.label && (s.data || []).length; });
+      var endW = Math.max.apply(null, [0].concat(named.map(function (s) { return okuTextW(s.label, 'value'); })));
+      if (drawsConnector && named.length && named.length === series.length && named.length <= 6 &&
+          W >= 480 && endW <= W * 0.2 && named.length * 17 <= this._plotH) {
+        this._legend = { ends: true };
+        this._plotW -= Math.ceil(endW) + 14;
+        pad.right += Math.ceil(endW) + 14;
+      } else {
+        var rows = this._seriesLegendLayout(keyed, 0, W);
+        this._keyed = keyed;
+        var lgH = rows.rows ? rows.rows * rows.rowH + 8 : 0;
+        this._legend = { x: 0, y: 0, width: W };
+        this._legendH = lgH;
+        pad.top += lgH;
+        this._H += lgH;
+      }
+      if (this._legend.ends) this._legendH = 0;
     }
-    var pad = this._pad, plotW = this._plotW, plotH = this._plotH;
-    var W = this._W, H = this._H;
+    var plotW = this._plotW, plotH = this._plotH, H = this._H;
 
     function sx(x) {
       if (xLog) {
@@ -10455,217 +10657,115 @@ class OkuChart extends HTMLElement {
     }
     // Cache the inverse mappings for the pan/zoom logic.
     this._sx = sx; this._sy = sy;
+    var x0 = pad.left, x1 = pad.left + plotW, yFoot = pad.top + plotH;
 
-    // Cartesian series colours come from __okuPickColor — see
-    // the shared palette helper near the top of the chart section.
-
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + (this._title || (this._type + ' chart')) + '" class="okc-svg">');
-    // Clip rect so the plot doesn't bleed into the chrome when zoomed.
+    var parts = [this._open(W, H, '', type + ' chart')];
+    // Clip rect so the plot doesn't bleed into the chrome when zoomed, a
+    // little wider than the plot so a mark on its edge is whole.
     // The id must be unique per chart: url(#…) resolves to the FIRST
     // element with that id in the DOCUMENT, so a shared id made every
     // chart on a page clip to the first chart's plot rect — points cut
     // off or spilling over, depending on which chart came first.
     var clipId = 'okc-clip-' + (++__okuClipSeq);
-    parts.push('<defs><clipPath id="' + clipId + '"><rect x="' + pad.left + '" y="' + pad.top + '" width="' + plotW + '" height="' + plotH + '"/></clipPath></defs>');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Axes
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    // An axis label is centred on its axis and grows both ways, so
-    // its room is the axis and nothing else told it that. Rotated, it
-    // grows UPWARD into the title row — measured on the bubble
-    // example, a long y-label reached 20 units into the title and the
-    // two were drawn over each other. The x-label has the same shape
-    // one axis over, where it runs past the plot instead.
-    var axisFit = okuFitAxisTicks([this._xLabel || '', this._yLabel || ''],
-                                  { slot: Math.max(plotW, plotH), gap: 24, minChars: 1 });
-    if (this._xLabel) parts.push(axisFit.text(pad.left + plotW / 2, H - 14,
-      this._xLabel + (xLog ? ' (log)' : ''), 'okc-axis-label', 'middle', plotW));
-    if (this._yLabel) {
-      var yMid = pad.top + plotH / 2;
-      parts.push(axisFit.text(14, yMid, this._yLabel + (yLog ? ' (log)' : ''), 'okc-axis-label', 'middle', plotH)
-        .replace('<text ', '<text transform="rotate(-90 14,' + yMid + ')" '));
-    }
-    // Ticks — log uses powers; linear uses 5 evenly-spaced.
-    function logTicks(min, max) {
-      var ticks = [];
-      var lo = Math.floor(Math.log10(min));
-      var hi = Math.ceil(Math.log10(max));
-      for (var p = lo; p <= hi; p++) {
-        var v = Math.pow(10, p);
-        if (v >= min && v <= max) ticks.push(v);
-      }
-      // Add interior 2 / 5 / 10 multiples if the range is short.
-      if (ticks.length < 4) {
-        ticks = [];
-        for (var p2 = lo; p2 <= hi; p2++) {
-          [1, 2, 5].forEach(function (m) {
-            var v = m * Math.pow(10, p2);
-            if (v >= min && v <= max) ticks.push(v);
-          });
-        }
-      }
-      return ticks;
-    }
-    // Linear ticks land on human-friendly values (1 / 2 / 2.5 / 5 × 10ᵏ)
-    // INSIDE the domain, so a "Day" axis reads 1,2,3… instead of the raw
-    // even-split 0.78,2.3,3.9,5.6,7.3. The domain itself is left alone
-    // (it tracks data / pan-zoom view), so the outermost ticks sit just
-    // inside the axis ends — which is the conventional look. A degenerate
-    // (zero-width) range falls back to the bare endpoint.
-    function niceTicks(min, max, count) {
-      if (!(max > min)) return [min];
-      var raw = (max - min) / Math.max(1, count);
-      var mag = Math.pow(10, Math.floor(Math.log10(raw)));
-      var f = raw / mag;
-      var step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
-      var start = Math.ceil(min / step) * step;
-      var n = Math.floor((max - start) / step + 1e-9);
-      var ticks = [];
-      for (var i = 0; i <= n; i++) {
-        // toPrecision then back to Number strips float drift (0.30000000004).
-        ticks.push(Number((start + i * step).toPrecision(12)));
-      }
-      return ticks.length ? ticks : [min, max];
-    }
-    var xTicks = xLog ? logTicks(v.xMin, v.xMax) : niceTicks(v.xMin, v.xMax, 5);
-    var xText = fmtTicks(xTicks);
-    xTicks.forEach(function (val, ti) {
-      var pos = sx(val);
-      parts.push('<line x1="' + pos + '" y1="' + (pad.top + plotH) + '" x2="' + pos + '" y2="' + (pad.top + plotH + 4) + '" class="okc-axis"/>');
-      parts.push('<text x="' + pos + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + xText[ti] + '</text>');
+    var bleed = drawsConnector ? 7 : 0;
+    parts.push('<defs><clipPath id="' + clipId + '"><rect x="' + (x0 - bleed) + '" y="' + (pad.top - bleed) + '" width="' + (plotW + 2 * bleed) + '" height="' + (plotH + 2 * bleed) + '"/></clipPath>');
+    if (type === 'area') series.forEach(function (s, i) {
+      parts.push('<linearGradient id="' + clipId + '-a' + i + '" x1="0" y1="0" x2="0" y2="1"><stop offset="0" class="okc-area-hi" style="stop-color:' + __okuPickColor(s.color, i) + '"/><stop offset="1" class="okc-area-lo" style="stop-color:' + __okuPickColor(s.color, i) + '"/></linearGradient>');
     });
-    yTicks.forEach(function (val, ti) {
-      var pos = sy(val);
-      parts.push('<line x1="' + (pad.left - 4) + '" y1="' + pos + '" x2="' + pad.left + '" y2="' + pos + '" class="okc-axis"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (pos + 4) + '" text-anchor="end" class="okc-tick">' + yText[ti] + '</text>');
-    });
+    parts.push('</defs>');
 
-    // Quadrant overlay: two reference lines underlay the data; corner
-    // labels are deferred (rendered after the dots in `quadrantLabelParts`
-    // below) so a dot that happens to sit at the corner can't garble the
-    // label text. The reference lines are intentionally drawn BEFORE the
-    // dots so the dots sit on top of them.
+    // The value axis is named above its own numbers, level, where it reads
+    // like the first line of the figure; the other one under its right end.
+    var axisFit = okuFitLabelGutter([], { width: W, maxFrac: 1, minW: W, pad: 0, kind: 'tick' });
+    if (this._yLabel) parts.push('<text x="0" y="' + (this._legendH + 11) + '" class="okc-axis-label">' + escapeXml(axisFit.fit(this._yLabel + (yLog ? ' (log)' : ''))) + '<title>' + escapeXml(this._yLabel) + '</title></text>');
+    if (this._xLabel) parts.push('<text x="' + x1 + '" y="' + (yFoot + 37) + '" text-anchor="end" class="okc-axis-label">' + escapeXml(axisFit.fit(this._xLabel + (xLog ? ' (log)' : ''))) + '<title>' + escapeXml(this._xLabel) + '</title></text>');
+
+    var xTicks = xLog ? logTicks(v.xMin, v.xMax) : okuTicks(v.xMin, v.xMax, okuTickCount(plotW, 95));
+    var xText = fmtTicks(xTicks);
+    yTicks.forEach(function (val, ti) {
+      var pos = sy(val).toFixed(1);
+      parts.push('<line x1="' + x0 + '" y1="' + pos + '" x2="' + x1 + '" y2="' + pos + '" class="' + (val === 0 ? 'okc-axis' : 'okc-grid') + '"/>');
+      parts.push('<text x="' + (x0 - 8) + '" y="' + (+pos + 4) + '" text-anchor="end" class="okc-tick">' + yText[ti] + '</text>');
+    });
+    xTicks.forEach(function (val, ti) {
+      var pos = sx(val).toFixed(1);
+      if (!drawsConnector) parts.push('<line x1="' + pos + '" y1="' + pad.top + '" x2="' + pos + '" y2="' + yFoot + '" class="okc-grid"/>');
+      parts.push('<text x="' + pos + '" y="' + (yFoot + 18) + '" text-anchor="middle" class="okc-tick">' + xText[ti] + '</text>');
+    });
+    parts.push(okuBaseline(x0, x1, yFoot));
+
+    // Quadrants: two reference lines under the data, and the four region
+    // names OUTSIDE the plot — above the top edge and below the ticks — so
+    // no point can land on one.
     var quadrantLabelParts = [];
-    if (self._type === 'quadrant' && self._extras && self._extras.quadrants) {
-      var q = self._extras.quadrants;
+    if (type === 'quadrant' && this._extras && this._extras.quadrants) {
+      var q = this._extras.quadrants;
       if (typeof q.x === 'number') {
         var qx = sx(q.x);
-        parts.push('<line x1="' + qx + '" y1="' + pad.top + '" x2="' + qx + '" y2="' + (pad.top + plotH) + '" class="okc-quadrant"/>');
+        parts.push('<line x1="' + qx + '" y1="' + pad.top + '" x2="' + qx + '" y2="' + yFoot + '" class="okc-quadrant"/>');
       }
       if (typeof q.y === 'number') {
         var qy = sy(q.y);
-        parts.push('<line x1="' + pad.left + '" y1="' + qy + '" x2="' + (W - pad.right) + '" y2="' + qy + '" class="okc-quadrant"/>');
+        parts.push('<line x1="' + x0 + '" y1="' + qy + '" x2="' + x1 + '" y2="' + qy + '" class="okc-quadrant"/>');
       }
-      if (Array.isArray(q.labels)) {
-        var ql = q.labels;
-        // Order: [TL, TR, BL, BR]. Labels sit OUTSIDE the plot
-        // bounds: TL/TR above the top axis, BL/BR below the bottom
-        // x-tick row. That guarantees no data point can ever land
-        // on top of them — earlier rounds put them inside the
-        // corners and tried to fade-on-hover, which still left
-        // them occluding data at rest. Out-of-plot is the only
-        // honest fix.
-        // Two labels per row, one anchored to each end of the plot,
-        // so each one's room is half the plot and neither knew it: a
-        // pair of region names ran 450 units into each other, drawn
-        // one over the other in the middle of the top edge. minChars
-        // is 1 because these four are not an axis — thinning them
-        // would drop a region name, and a region with no name is a
-        // quadrant chart doing nothing.
-        var qRoom = Math.max(40, plotW / 2 - 8);
-        var qFit = okuFitAxisTicks(ql, { slot: qRoom, gap: 8, minChars: 1 });
-        function regionLabel(text, x, y, anchor) {
-          quadrantLabelParts.push(qFit.text(x, y, text, 'okc-quadrant-label', anchor, qRoom));
-        }
-        var topLabelY    = pad.top - 8;
-        var bottomLabelY = pad.top + plotH + (self._xLabel ? 42 : 28);
-        if (ql[0]) regionLabel(ql[0], pad.left,                topLabelY,    'start');
-        if (ql[1]) regionLabel(ql[1], W - pad.right,           topLabelY,    'end');
-        if (ql[2]) regionLabel(ql[2], pad.left,                bottomLabelY, 'start');
-        if (ql[3]) regionLabel(ql[3], W - pad.right,           bottomLabelY, 'end');
-      }
+      // Order: [TL, TR, BL, BR], each with half the plot and no more.
+      (Array.isArray(q.labels) ? q.labels : []).slice(0, 4).forEach(function (ql, i) {
+        if (!ql) return;
+        var right = i % 2 === 1;
+        quadrantLabelParts.push('<text x="' + (right ? x1 : x0) + '" y="' + (i < 2 ? pad.top - 9 : yFoot + (self._xLabel ? 57 : 38)) + '" text-anchor="' + (right ? 'end' : 'start') + '" class="okc-quadrant-label">' +
+          escapeXml(okuCut(ql, plotW / 2 - 8, 'value')) + '<title>' + escapeXml(ql) + '</title></text>');
+      });
     }
 
-    // Plot region (clipped). All series + their dots / labels live here so
-    // points that scroll past the axes don't leak.
     parts.push('<g clip-path="url(#' + clipId + ')">');
-    var plotMidX = pad.left + plotW / 2;
-    var drawsConnector = (self._type === 'line' || self._type === 'area');
-    var drawsFill = (self._type === 'area');
-    var drawsBubble = (self._type === 'bubble');
-    this._series.forEach(function (s, i) {
-      // Author-named colour wins; otherwise rotate through the
-      // extended --series-N palette so multi-series Cartesian
-      // charts get distinct colours past the 5-name vocabulary.
+    var plotMidX = x0 + plotW / 2;
+    var ends = [];
+    series.forEach(function (s, i) {
+      // Author-named colour wins; otherwise the categorical ramp.
       var color = __okuPickColor(s.color, i);
+      var data = s.data || [];
       parts.push('<g class="okc-series" data-series-idx="' + i + '">');
-      if (drawsConnector) {
-        var data = s.data || [];
-        if (data.length) {
-          // Curve style — author opts into "smooth" for Catmull-Rom
-          // splines through the points; default is linear. The two
-          // builders return a valid SVG `d` string starting with M.
-          // Smooth path is computed only when there are ≥2 points
-          // (a single-point connector has no shape to smooth).
-          var d;
-          if (self._curve === 'smooth' && data.length >= 2) {
-            // Catmull-Rom → Cubic Bezier conversion. Tension=0.5
-            // is the canonical default (matches d3.curveCatmullRom).
-            // Endpoints reflect (P0 = P1; P_n = P_n-1) so the curve
-            // starts/ends without a leading derivative kink.
-            var pts = data.map(function (p) { return { x: sx(p.x), y: sy(p.y) }; });
-            var n = pts.length;
-            var dParts = ['M ' + pts[0].x + ' ' + pts[0].y];
-            for (var k = 0; k < n - 1; k++) {
-              var p0 = pts[k - 1 < 0 ? 0 : k - 1];
-              var p1 = pts[k];
-              var p2 = pts[k + 1];
-              var p3 = pts[k + 2 >= n ? n - 1 : k + 2];
-              var cp1x = p1.x + (p2.x - p0.x) / 6;
-              var cp1y = p1.y + (p2.y - p0.y) / 6;
-              var cp2x = p2.x - (p3.x - p1.x) / 6;
-              var cp2y = p2.y - (p3.y - p1.y) / 6;
-              dParts.push('C ' + cp1x.toFixed(2) + ' ' + cp1y.toFixed(2) +
-                          ' ' + cp2x.toFixed(2) + ' ' + cp2y.toFixed(2) +
-                          ' ' + p2.x.toFixed(2) + ' ' + p2.y.toFixed(2));
-            }
-            d = dParts.join(' ');
-          } else {
-            d = data.map(function (p, idx) {
-              return (idx === 0 ? 'M ' : 'L ') + sx(p.x) + ' ' + sy(p.y);
-            }).join(' ');
+      if (drawsConnector && data.length) {
+        var pts = data.map(function (p) { return { x: sx(p.x), y: sy(p.y) }; });
+        var d;
+        if (self._curve === 'smooth' && pts.length >= 2) {
+          // Catmull-Rom → cubic Bezier, the canonical tension. Endpoints
+          // reflect so the curve starts and ends without a kink, and a
+          // control point never leaves its segment's own range, so the
+          // curve does not dip under zero between two points above it.
+          d = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
+          for (var k = 0; k < pts.length - 1; k++) {
+            var p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];
+            var lo = Math.min(p1.y, p2.y), hi = Math.max(p1.y, p2.y);
+            var c1y = Math.max(lo, Math.min(hi, p1.y + (p2.y - p0.y) / 6)), c2y = Math.max(lo, Math.min(hi, p2.y - (p3.y - p1.y) / 6));
+            d += ' C ' + (p1.x + (p2.x - p0.x) / 6).toFixed(1) + ' ' + c1y.toFixed(1) + ' ' + (p2.x - (p3.x - p1.x) / 6).toFixed(1) + ' ' + c2y.toFixed(1) + ' ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
           }
-          if (drawsFill) {
-            // Close down to a baseline so the polygon is filled. Use
-            // y=0 when the range straddles zero, otherwise the y-axis
-            // minimum (which keeps the fill within the plot rect).
-            var baseY = (v.yMin <= 0 && v.yMax >= 0) ? sy(0) : sy(v.yMin);
-            var firstX = sx(data[0].x), lastX = sx(data[data.length - 1].x);
-            var areaD = d + ' L ' + lastX + ' ' + baseY + ' L ' + firstX + ' ' + baseY + ' Z';
-            parts.push('<path d="' + areaD + '" fill="' + color + '" fill-opacity="0.18" stroke="none" class="okc-area"/>');
-          }
-          parts.push('<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="2" class="okc-line"/>');
+        } else {
+          d = pts.map(function (p, idx) { return (idx === 0 ? 'M ' : 'L ') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); }).join(' ');
         }
+        if (type === 'area') {
+          var baseY = (v.yMin <= 0 && v.yMax >= 0) ? sy(0) : sy(v.yMin);
+          parts.push('<path d="' + d + ' L ' + pts[pts.length - 1].x.toFixed(1) + ' ' + baseY + ' L ' + pts[0].x.toFixed(1) + ' ' + baseY + ' Z" fill="url(#' + clipId + '-a' + i + ')" stroke="none" class="okc-area"/>');
+        }
+        parts.push('<path d="' + d + '" fill="none" stroke="' + color + '" class="okc-line"/>');
+        // The last point in view is where the line is named.
+        for (var e = pts.length - 1; e >= 0 && pts[e].x > x1 + 1; e--);
+        ends[i] = Math.max(pad.top, Math.min(yFoot, pts[Math.max(0, e)].y));
       }
-      (s.data || []).forEach(function (p, j) {
+      // Dots on a dense line hide the line. They stay reachable: the
+      // pointer, Tab and the cursor each bring the one they are on.
+      var quiet = drawsConnector && data.length > 1 && plotW / (data.length - 1) < 34;
+      data.forEach(function (p, j) {
         var key = i + '-' + j;
         var dotLabel = escapeXml(String(p.label != null ? p.label : ''));
         var seriesLbl = escapeXml(String(s.label != null ? s.label : ''));
         var px = sx(p.x), py = sy(p.y);
-        // Bubble: radius from p.size (sqrt so dot area is proportional
-        // to size). Clamp to a reasonable range so a single large
-        // outlier doesn't fill the plot.
-        var r = 4;
-        if (drawsBubble && p.size != null) {
-          var s2 = Math.abs(+p.size) || 0;
-          r = Math.max(4, Math.min(28, Math.sqrt(s2) * 1.2));
-        }
+        var r = drawsConnector ? 4 : 5.5;
+        if (self._rMax) r = Math.max(4, Math.sqrt((Math.abs(+p.size) || 0) / self._sizeMax) * self._rMax);
         parts.push(
-          '<circle cx="' + px + '" cy="' + py + '" r="' + r + '" fill="' + color +
-          (drawsBubble ? '" fill-opacity="0.55' : '') +
-          '" class="okc-dot"' +
+          '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + +r.toFixed(1) + '" fill="' + color + '"' +
+          (self._rMax ? ' stroke="' + color + '"' : '') +
+          ' class="okc-dot' + (self._rMax ? ' okc-bubble' : '') + (quiet && j < data.length - 1 && !p.label ? ' okc-dot-quiet' : '') + '"' +
           ' data-point-key="' + key + '" data-x="' + p.x + '" data-y="' + p.y +
           '" data-point-label="' + dotLabel + '" data-series-label="' + seriesLbl + '"' +
           ' tabindex="0" role="img" aria-label="' +
@@ -10675,23 +10775,15 @@ class OkuChart extends HTMLElement {
         );
         if (p.label) {
           var goRight = px < plotMidX;
-          // Bubbles can be 4-28 px in radius; a fixed 8 px offset
-          // landed labels INSIDE the bubble for the larger ones
-          // (user's "Auth"/"Logging" overlap). Scale the offset to
-          // r + 8 so the label clears the bubble edge regardless of
-          // size; scatter (r=4) still ends up at a tight 12 px.
-          var labelOffset = r + 8;
-          var lx = goRight ? (px + labelOffset) : (px - labelOffset);
-          var anchor = goRight ? 'start' : 'end';
-          // The dot and the offset ride along so the side can be
-          // re-decided once the label has been measured: which side
-          // fits depends on the label's width, and a string has no
-          // width until it is in the document.
+          // Clear of the dot whatever its radius. The dot and the offset
+          // ride along so the side can be re-decided once the label has
+          // been measured in place.
+          var off = +(r + 7).toFixed(1);
           parts.push(
-            '<text x="' + lx + '" y="' + (py + 4) +
-            '" text-anchor="' + anchor + '"' +
+            '<text x="' + (goRight ? px + off : px - off).toFixed(1) + '" y="' + (py + 4).toFixed(1) +
+            '" text-anchor="' + (goRight ? 'start' : 'end') + '"' +
             ' class="okc-point-label" data-point-key="' + key + '"' +
-            ' data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="' + labelOffset + '" tabindex="0">' +
+            ' data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="' + off + '" tabindex="0">' +
             escapeXml(p.label) + '</text>'
           );
         }
@@ -10699,37 +10791,33 @@ class OkuChart extends HTMLElement {
       parts.push('</g>');
     });
     parts.push('</g>'); // /clip
-    // Quadrant labels render LAST so they sit above any dot that
-    // happens to share their corner — the opaque pill backing keeps
-    // text legible. Their fixed-corner positioning is intentional
-    // (the reader's eye scans corners for region labels).
-    if (quadrantLabelParts.length) {
-      parts.push(quadrantLabelParts.join(''));
+    parts.push(quadrantLabelParts.join(''));
+    var palette = series.map(function (s, i) { return __okuPickColor(s.color, i); });
+    if (this._legend.ends) {
+      var at = okuSpread(series.map(function (_, i) { return ends[i] === undefined ? yFoot : ends[i]; }), 17, pad.top, yFoot);
+      parts.push(this._legendChips(series.map(function (s, i) {
+        return { i: i, full: String(s.label), label: String(s.label), x: x1 + 12, y: at[i] - 11, end: true };
+      }), palette));
+    } else {
+      parts.push(this._renderSeriesLegend(this._keyed, palette, this._legend));
     }
-    // The series legend, in the row the first render took for it.
-    var legendPalette = this._series.map(function (s, i) { return __okuPickColor(s.color, i); });
-    parts.push(this._renderSeriesLegend(this._series, legendPalette, this._legend));
-    // Synced cursor (vertical dashed line) — sits at the top of the
-    // plot region and is shown/positioned by _wireCartesianCursor on
-    // pointer-move. Gives the reader a single "where am I" indicator
-    // across every series, with the tooltip listing each series's
-    // value at the cursor's x. Skipped for quadrant because quadrant
-    // axes carry semantic labels (e.g. "effort × value") that don't
-    // benefit from a sweep.
-    if (self._type !== 'quadrant') {
-      parts.push('<line class="okc-cartesian-cursor" x1="0" y1="' + pad.top + '" x2="0" y2="' + (pad.top + plotH) + '" visibility="hidden" pointer-events="none"/>');
+    // One vertical line that says "you are here" across every series; the
+    // reading lists each one's value there. Not on a quadrant, whose axes
+    // are not a sweep.
+    if (type !== 'quadrant') {
+      parts.push('<line class="okc-cartesian-cursor" x1="0" y1="' + pad.top + '" x2="0" y2="' + yFoot + '" visibility="hidden" pointer-events="none"/>');
     }
     parts.push('</svg>');
 
     var oldSvg = this.querySelector(':scope > .okc-svg');
     if (oldSvg) oldSvg.remove();
-    this.insertAdjacentHTML('beforeend', parts.join(''));
+    this._add(document.createRange().createContextualFragment(parts.join('')));
     this._wireInteractivity();
-    if (self._type !== 'quadrant') {
+    if (type !== 'quadrant') {
       this._wireCartesianCursor({
         padLeft: pad.left, padRight: pad.right,
         padTop: pad.top, plotW: plotW, plotH: plotH,
-        W: W, sx: sx, sy: sy
+        W: W, sx: sx, sy: sy, snap: drawsConnector
       });
     }
     // SVG must be in the DOM before getBBox() reports anything sane.
@@ -10774,21 +10862,24 @@ class OkuChart extends HTMLElement {
      reactions still apply. */
   _renderSeriesLegend(series, palette, opts) {
     var lay = this._seriesLegendLayout(series, opts.x, opts.width);
-    if (!lay.chips.length) return '';
-    var idxAttr = opts.idxAttr || 'series-idx';
-    var html = '<g class="okc-series-legend" pointer-events="all">';
-    lay.chips.forEach(function (c) {
-      var cx = c.x, cy = opts.y + c.row * lay.rowH;
-      var color = palette[c.i % palette.length];
-      html += '<g class="okc-legend-chip" tabindex="0" role="button" aria-label="' +
-                 escapeXml(okuT('Toggle {0} series', c.label)) + '" data-legend-hover="' + c.i +
-                 '" data-' + idxAttr + '="' + c.i + '">';
-      html +=   '<rect x="' + cx + '" y="' + (cy + 1) + '" width="' + lay.swatch + '" height="' + lay.swatch + '" rx="2" fill="' + color + '"/>';
-      html +=   '<text x="' + (cx + lay.swatch + 4) + '" y="' + (cy + 9) + '" class="okc-legend" font-size="' + lay.fontPx + '">' + escapeXml(c.label) + '<title>' + escapeXml(c.full) + '</title></text>';
-      html += '</g>';
-    });
-    html += '</g>';
-    return html;
+    return this._legendChips(lay.chips.map(function (c) {
+      return { i: c.i, full: c.full, label: c.label, x: c.x, y: opts.y + c.row * lay.rowH };
+    }), palette, opts.idxAttr);
+  }
+
+/* The chips themselves, in a row or at the ends of lines. A chip is a
+   button, so it carries a hit area the size of its row. */
+  _legendChips(chips, palette, idxAttr) {
+    if (!chips.length) return '';
+    return '<g class="okc-series-legend" pointer-events="all">' + chips.map(function (c) {
+      return '<g class="okc-legend-chip" tabindex="0" role="button" aria-label="' +
+        escapeXml(okuT('Toggle {0} series', c.label)) + '" data-legend-hover="' + c.i +
+        '" data-' + (idxAttr || 'series-idx') + '="' + c.i + '">' +
+        '<rect x="' + (c.x - 3) + '" y="' + (c.end ? c.y + 2.5 : c.y - 1) + '" width="' + Math.ceil(okuTextW(c.label, 'value') + 22) + '" height="' + (c.end ? 17 : 22) + '" rx="6" class="okc-chip-hit"/>' +
+        (c.end ? '' : '<rect x="' + c.x + '" y="' + (c.y + 5) + '" width="10" height="10" rx="3" fill="' + palette[c.i % palette.length] + '" class="okc-legend-swatch"/>') +
+        '<text x="' + (c.end ? c.x : c.x + 15) + '" y="' + (c.y + (c.end ? 15 : 14)) + '" class="okc-legend' + (c.end ? ' okc-end-label' : '') + '">' +
+        escapeXml(c.label) + '<title>' + escapeXml(c.full) + '</title></text></g>';
+    }).join('') + '</g>';
   }
 
   /* Where each chip of a series-legend row goes, and how many rows that
@@ -10799,27 +10890,19 @@ class OkuChart extends HTMLElement {
      drawn over the plot. `i` is the chip's index in `series`, unlabelled
      entries included, so it addresses the series it toggles. */
   _seriesLegendLayout(series, x0, width) {
-    var swatch = 11, gap = 6, rowH = 18, fontPx = 11;
-    var chW = fontPx * OKU_EM_PER_CHAR;
-    // Wrapping to the next row only helps a chip that is narrower than
-    // the row. One wider than the whole legend has nowhere to wrap to
-    // and ran off the viewBox, so cap it here.
-    var maxChars = Math.max(4, Math.floor((width - swatch - 4 - gap) / chW));
     var chips = [], cx = x0, row = 0;
     (series || []).forEach(function (s, i) {
       if (!s || !s.label) return;
       var full = String(s.label);
-      var label = full.length > maxChars ? full.slice(0, maxChars - 1).replace(/\s+$/, '') + '…' : full;
-      // The same estimate that decided maxChars decides the packing:
-      // measuring the chip with a narrower character than the one the
-      // cap used is how two chips end up on top of each other.
-      var labW = Math.max(20, Math.ceil(label.length * chW) + 2);
-      var chipW = swatch + 4 + labW + gap;
-      if (cx + chipW > x0 + width && cx > x0) { cx = x0; row++; }
-      chips.push({ i: i, full: full, label: label, x: cx, row: row });
-      cx += chipW;
+      // Wrapping only helps a chip narrower than the row; one wider than
+      // the whole legend is cut to it.
+      var label = okuCut(full, width - 20, 'label');
+      var w = 15 + okuTextW(label, 'label');
+      if (cx + w > x0 + width && cx > x0) { cx = x0; row++; }
+      chips.push({ i: i, full: full, label: label, x: Math.round(cx), row: row });
+      cx += w + 18;
     });
-    return { chips: chips, rows: chips.length ? row + 1 : 0, rowH: rowH, swatch: swatch, fontPx: fontPx };
+    return { chips: chips, rows: chips.length ? row + 1 : 0, rowH: 22 };
   }
 
   _wireGenericVerticalCursor(plotBounds, opts) {
@@ -10898,11 +10981,19 @@ class OkuChart extends HTMLElement {
       if (!ctm) return null;
       return pt.matrixTransform(ctm.inverse()).x;
     }
+    function markNear(keys) {
+      svg.querySelectorAll('.okc-dot-near').forEach(function (d) { d.classList.remove('okc-dot-near'); });
+      keys.forEach(function (k) {
+        var d = svg.querySelector('.okc-dot[data-point-key="' + k + '"]');
+        if (d) d.classList.add('okc-dot-near');
+      });
+    }
     function move(ev) {
       if (self._tipPinned) return;
       var vx = pointerToViewBoxX(ev);
       if (vx === null || vx < opts.padLeft || vx > opts.padLeft + opts.plotW) {
         cursor.setAttribute('visibility', 'hidden');
+        markNear([]);
         if (self._hideCursorTip) self._hideCursorTip();
         return;
       }
@@ -10910,7 +11001,7 @@ class OkuChart extends HTMLElement {
       // the cursor. Some series sample irregularly — nearest-point
       // works for all without assuming sorted-by-x data.
       var bestX = null;
-      var rows = [];
+      var rows = [], near = [];
       (self._series || []).forEach(function (s, sIdx) {
         var pts = s.data || [];
         if (!pts.length) return;
@@ -10920,13 +11011,18 @@ class OkuChart extends HTMLElement {
           var d = Math.abs(opts.sx(pts[i].x) - vx);
           if (d < bestDelta) { bestDelta = d; nearest = pts[i]; }
         }
+        near.push(sIdx + '-' + pts.indexOf(nearest));
         if (bestX === null) bestX = nearest.x;
         var cv = fmtReading(nearest.y) + (nearest.label ? ' (' + nearest.label + ')' : '');
         rows.push(s.label ? { k: s.label, v: cv } : { kit: ['series {0}', sIdx + 1], v: cv });
       });
       if (!rows.length) return;
-      cursor.setAttribute('x1', vx);
-      cursor.setAttribute('x2', vx);
+      // On a line the reading is the nearest sample's, so the cursor stands
+      // on it and the samples it reads show their dots.
+      var at = opts.snap ? Math.max(opts.padLeft, Math.min(opts.padLeft + opts.plotW, opts.sx(bestX))) : vx;
+      if (opts.snap) markNear(near);
+      cursor.setAttribute('x1', at);
+      cursor.setAttribute('x2', at);
       cursor.setAttribute('visibility', 'visible');
       if (self._showCursorTip) {
         self._showCursorTip({
@@ -10937,6 +11033,7 @@ class OkuChart extends HTMLElement {
     }
     function leave() {
       cursor.setAttribute('visibility', 'hidden');
+      if (!self._tipPinned) markNear([]);
       if (self._hideCursorTip && !self._tipPinned) self._hideCursorTip();
     }
     svg.addEventListener('mousemove', move);
@@ -11111,7 +11208,7 @@ class OkuChart extends HTMLElement {
       var off = parseFloat(el.dataset.dotOff) || 0;
       if (Math.hypot(nx - dx, ny - dy) <= off + LEADER_MIN) return;
       var len = Math.hypot(nx - dx, ny - dy);
-      var r = Math.max(0, off - 8);  // the dot's radius: the emit offset is r + 8
+      var r = Math.max(0, off - 7);  // the dot's radius: the emit offset is r + 7
       var line = document.createElementNS(NS, 'line');
       line.setAttribute('class', 'okc-label-leader');
       line.setAttribute('data-point-key', el.dataset.pointKey || '');
@@ -11175,112 +11272,79 @@ class OkuChart extends HTMLElement {
     var slices = (this._extras && this._extras.slices) || [];
     var total = 0;
     for (var i = 0; i < slices.length; i++) total += Math.max(0, +slices[i].value || 0);
-    if (total <= 0 || slices.length < 1) {
-      this.appendChild(document.createTextNode(''));
-      return;
-    }
-    var palette = __okuChartPalette;
-    /* The legend is one row per slice from y 64, so past eleven slices
-       it ran below the 320 viewBox and the last chips were cut off.
-       The figure grows to hold its legend; the disc stays where it was. */
-    var W = 420, H = Math.max(320, 64 + slices.length * 22);
-    var cx = 140, cy = 160;
-    var rOuter = 110;
-    // type=pie renders with no inner hole; donut keeps the empty centre
-    // for the total-readout. Author can override with the inner_radius
-    // property (0-0.95 fraction of rOuter) — e.g. pie+inner_radius=0.3
-    // for a thick ring without leaving the pie sugar form.
+    if (total <= 0 || slices.length < 1) return;
+    // The disc at the card's left edge and its key beside it as a small
+    // table, or under it where the card is narrow: the names are read with
+    // their numbers in columns, and nothing floats in the middle.
+    var W = this._figW(), stacked = W < 430, rowH = 26;
+    var rOuter = stacked ? Math.min(110, W / 2 - 4) : Math.max(84, Math.min(122, W * 0.17));
+    var cx = stacked ? W / 2 : rOuter + 2, cy = rOuter + 4;
     var isPie = this._type === 'pie';
-    var defaultInner = isPie ? 0 : 64;
-    var rInner = this._innerRadius !== null && this._innerRadius !== undefined
-      ? Math.round(rOuter * Math.max(0, Math.min(0.95, this._innerRadius)))
-      : defaultInner;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || (isPie ? 'Pie chart' : 'Donut chart')) + '" class="okc-svg okc-donut' + (isPie ? ' okc-pie' : '') + '">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-
-    // Sweep angles: defaults to a full circle starting at 12 o'clock,
-    // overridable by the arc.start / arc.end author fields (in degrees
-    // clockwise from 12). end < start is treated as a counter-clockwise
-    // arc by absolute value of the delta — the slices still progress
-    // in declaration order.
+    // `inner_radius` is the hole's share of the radius, whichever the type.
+    var hole = this._innerRadius !== null && this._innerRadius !== undefined
+      ? Math.max(0, Math.min(0.95, this._innerRadius)) : (isPie ? 0 : 0.64);
+    var rInner = rOuter * hole;
     var DEG = Math.PI / 180;
-    var sweepStartDeg = this._arcStart !== null && this._arcStart !== undefined ? this._arcStart : 0;
-    var sweepEndDeg   = this._arcEnd   !== null && this._arcEnd   !== undefined ? this._arcEnd   : 360;
-    var sweepRadians  = (sweepEndDeg - sweepStartDeg) * DEG;
-    if (sweepRadians === 0) sweepRadians = Math.PI * 2;
-    var angleStart = -Math.PI / 2 + sweepStartDeg * DEG;
+    // Sweep: a full circle from 12 o'clock, or the author's arc.start /
+    // arc.end in degrees clockwise.
+    var startDeg = this._arcStart !== null && this._arcStart !== undefined ? this._arcStart : 0;
+    var endDeg = this._arcEnd !== null && this._arcEnd !== undefined ? this._arcEnd : 360;
+    var sweep = (endDeg - startDeg) * DEG || Math.PI * 2;
+    var keyX = stacked ? 0 : rOuter * 2 + Math.max(28, Math.min(56, W * 0.06));
+    var keyW = Math.min(W - keyX, stacked ? W : 360);
+    // An arc that leaves the lower half empty gives that room back.
+    var foot = cy + rOuter * (Math.abs(sweep) >= Math.PI * 1.5 ? 1 : Math.max(0.25, -Math.min(Math.cos(startDeg * DEG), Math.cos(endDeg * DEG))));
+    var keyY = stacked ? foot + 18 : Math.max(2, (Math.max(foot, slices.length * rowH) - slices.length * rowH) / 2 + 2);
+    var H = Math.max(foot + 4, keyY + slices.length * rowH + 2);
+    var parts = [this._open(W, H, 'okc-donut' + (isPie ? ' okc-pie' : ''), isPie ? 'Pie chart' : 'Donut chart')];
+    function at(r, a) { return (cx + r * Math.cos(a)).toFixed(2) + ' ' + (cy + r * Math.sin(a)).toFixed(2); }
+    var a0 = -Math.PI / 2 + startDeg * DEG;
     slices.forEach(function (slice, idx) {
       var value = Math.max(0, +slice.value || 0);
       if (value <= 0) return;
-      var fraction = value / total;
-      var angleEnd = angleStart + fraction * sweepRadians;
-      // largeArc is on the slice's actual angular extent — not on
-      // the fraction-of-total. For partial sweeps (e.g. a 3/4 pie)
-      // a 50% slice covers 135° and should NOT use the long arc.
-      var largeArc = Math.abs(fraction * sweepRadians) > Math.PI ? 1 : 0;
-      var x1 = cx + rOuter * Math.cos(angleStart);
-      var y1 = cy + rOuter * Math.sin(angleStart);
-      var x2 = cx + rOuter * Math.cos(angleEnd);
-      var y2 = cy + rOuter * Math.sin(angleEnd);
-      var d;
-      if (rInner <= 0) {
-        // Pie geometry — close through the centre. A 0-radius inner
-        // arc renders degenerate in browsers (the slice disappears),
-        // so route the path back to the centre with an explicit L
-        // segment and skip the inner arc entirely.
-        d = 'M ' + x1 + ' ' + y1 +
-            ' A ' + rOuter + ' ' + rOuter + ' 0 ' + largeArc + ' 1 ' + x2 + ' ' + y2 +
-            ' L ' + cx + ' ' + cy +
-            ' Z';
-      } else {
-        var ix1 = cx + rInner * Math.cos(angleEnd);
-        var iy1 = cy + rInner * Math.sin(angleEnd);
-        var ix2 = cx + rInner * Math.cos(angleStart);
-        var iy2 = cy + rInner * Math.sin(angleStart);
-        d = 'M ' + x1 + ' ' + y1 +
-            ' A ' + rOuter + ' ' + rOuter + ' 0 ' + largeArc + ' 1 ' + x2 + ' ' + y2 +
-            ' L ' + ix1 + ' ' + iy1 +
-            ' A ' + rInner + ' ' + rInner + ' 0 ' + largeArc + ' 0 ' + ix2 + ' ' + iy2 +
-            ' Z';
-      }
-      var color = palette[slice.color] || palette.accent;
-      parts.push('<path d="' + d + '" fill="' + color + '" class="okc-slice"' +
+      var fraction = value / total, a1 = a0 + fraction * sweep;
+      // A slice that is the whole circle has one point for both ends of
+      // its arc, and an arc between equal points is not drawn: two halves.
+      var whole = Math.abs(a1 - a0) > Math.PI * 2 - 1e-6;
+      var arcs = whole ? [[a0, a0 + Math.PI], [a0 + Math.PI, a0 + Math.PI * 2]] : [[a0, a1]];
+      // largeArc is the slice's own extent, not its share: in a 3/4 pie a
+      // half is 135 degrees.
+      var large = Math.abs(arcs[0][1] - arcs[0][0]) > Math.PI ? 1 : 0;
+      var d = arcs.map(function (a) {
+        return 'M ' + at(rOuter, a[0]) + ' A ' + rOuter + ' ' + rOuter + ' 0 ' + large + ' 1 ' + at(rOuter, a[1]) +
+          (rInner <= 0 ? ' L ' + cx + ' ' + cy : ' L ' + at(rInner, a[1]) + ' A ' + rInner + ' ' + rInner + ' 0 ' + large + ' 0 ' + at(rInner, a[0])) + ' Z';
+      }).join(' ');
+      parts.push('<path d="' + d + '" fill="' + __okuPickColor(slice.color, idx) + '" class="okc-slice"' +
                  ' data-slice-idx="' + idx + '"' +
                  ' data-slice-label="' + escapeXml(slice.label || '') + '"' +
                  ' data-slice-value="' + value + '"' +
                  ' data-slice-share="' + fraction.toFixed(4) + '"' +
                  ' data-slice-total="' + total + '"' +
                  ' tabindex="0" role="img" aria-label="' + escapeXml(slice.label || '') + ': ' + fmtReading(value) + ' (' + Math.round(fraction * 100) + '%)"/>');
-      angleStart = angleEnd;
+      a0 = a1;
     });
-
-    // Centre readout — total + caption. Donut has the empty centre
-    // to fit the readout; pie covers the centre with slice geometry,
-    // so the readout would overlay a slice. Skip it for pie.
-    if (!isPie) {
-      parts.push('<text x="' + cx + '" y="' + (cy - 4) + '" text-anchor="middle" class="okc-donut-total">' + escapeXml(fmtNum(total)) + '</text>');
-      // Drawn when the chart renders, which on a served page can be
-      // before the string table has arrived — so the word is looked up
-      // now AND named for the localize pass that runs once it lands.
-      parts.push('<text x="' + cx + '" y="' + (cy + 16) + '" text-anchor="middle" class="okc-donut-caption" data-oku-t="menu:Total">' + escapeXml(menuWord('Total')) + '</text>');
+    // The hole says the total. Drawn when the chart renders, which on a
+    // served page can be before the string table has arrived — so the word
+    // is looked up now AND named for the localize pass that runs once it
+    // lands.
+    if (rInner >= 38) {
+      parts.push('<text x="' + cx + '" y="' + (cy + 3) + '" text-anchor="middle" class="okc-donut-total">' + escapeXml(fmtNum(total)) + '</text>');
+      parts.push('<text x="' + cx + '" y="' + (cy + 21) + '" text-anchor="middle" class="okc-donut-caption" data-oku-t="menu:Total">' + escapeXml(menuWord('Total')) + '</text>');
     }
-
-    // Legend on the right side, one row per slice.
-    var lx = 280;
+    var nums = slices.map(function (s) { return fmtNum(Math.max(0, +s.value || 0)); });
+    var numW = Math.max.apply(null, nums.map(function (t) { return okuTextW(t, 'tick'); }));
     slices.forEach(function (slice, idx) {
-      var color = palette[slice.color] || palette.accent;
-      var ly = 64 + idx * 22;
+      var y = keyY + idx * rowH, mid = y + rowH / 2;
       var pct = Math.round((Math.max(0, +slice.value || 0) / total) * 100);
-      parts.push('<g class="okc-donut-legend" data-slice-idx="' + idx + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', slice.label || 'slice')) + '">' +
-                 '<rect x="' + lx + '" y="' + (ly - 10) + '" width="12" height="12" rx="2" fill="' + color + '"/>' +
-                 '<text x="' + (lx + 18) + '" y="' + ly + '" class="okc-donut-legend-label">' +
-                   escapeXml(slice.label || '') + ' · ' + pct + '%' +
-                 '</text></g>');
+      parts.push((idx ? '<line x1="' + keyX + '" y1="' + y + '" x2="' + (keyX + keyW) + '" y2="' + y + '" class="okc-grid"/>' : '') +
+        '<g class="okc-donut-legend" data-slice-idx="' + idx + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', slice.label || idx + 1)) + '">' +
+        '<rect x="' + keyX + '" y="' + (y + 1) + '" width="' + keyW + '" height="' + (rowH - 2) + '" rx="6" class="okc-chip-hit"/>' +
+        '<rect x="' + (keyX + 2) + '" y="' + (mid - 5) + '" width="10" height="10" rx="3" fill="' + __okuPickColor(slice.color, idx) + '" class="okc-legend-swatch"/>' +
+        '<text x="' + (keyX + 20) + '" y="' + (mid + 4) + '" class="okc-donut-legend-label">' + escapeXml(okuCut(slice.label || '', keyW - 20 - numW - 62)) + '<title>' + escapeXml(slice.label || '') + '</title></text>' +
+        '<text x="' + (keyX + keyW - 48) + '" y="' + (mid + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(nums[idx]) + '</text>' +
+        '<text x="' + (keyX + keyW - 2) + '" y="' + (mid + 4) + '" text-anchor="end" class="okc-value">' + pct + '%</text></g>');
     });
-    parts.push('</svg>');
-    var svg = document.createRange().createContextualFragment(parts.join(''));
-    this.appendChild(svg);
+    this._put(parts);
   }
 
   /* ---- Tier-1 / Tier-3 extension renderers --------------------- *
@@ -11294,167 +11358,94 @@ class OkuChart extends HTMLElement {
     var cells = x.cells || [];
     if (!cells.length || !cells[0] || !cells[0].length) return;
     var rows = cells.length, cols = cells[0].length;
-    var vmin = Infinity, vmax = -Infinity;
-    for (var ri = 0; ri < rows; ri++) {
-      for (var ci = 0; ci < cols; ci++) {
-        var v = +cells[ri][ci];
-        if (v < vmin) vmin = v;
-        if (v > vmax) vmax = v;
-      }
-    }
-    if (Array.isArray(x.domain) && x.domain.length === 2) {
-      vmin = +x.domain[0]; vmax = +x.domain[1];
-    }
+    var all = [];
+    cells.forEach(function (r) { r.forEach(function (v) { all.push(+v); }); });
+    var vmin = Math.min.apply(null, all), vmax = Math.max.apply(null, all);
+    if (Array.isArray(x.domain) && x.domain.length === 2) { vmin = +x.domain[0]; vmax = +x.domain[1]; }
     var diverging = x.scale === 'diverging';
-    var cell = 34;
-    // Reserve more vertical headroom when column labels are long — the
-    // -45° rotation extends the label up and to the left of its column
-    // anchor; without enough headroom the leftmost label clips the title
-    // and the rest visually crowd into the cell rim. Same idea for row
-    // labels: scale the left gutter with the longest label.
-    /* Both gutters used to be a function of the longest label with no
-       ceiling — `maxRowLabelLen * 7 + 16` and `maxColLabelLen * 5 + 28`
-       — and W and H are built from them, so a long label did not
-       squeeze the plot, it GREW the whole figure: the container then
-       scaled the svg down and every cell and every label shrank with
-       it. The column labels still collided, because a -45deg label's
-       room is its own diagonal (cell / cos45) and nothing was fitting
-       them to it. Measured on the shipped example with real labels: 30
-       collisions between column labels and between a column label and
-       the row labels it swept through.
-
-       A gutter is a share of the figure, and the label is fitted to
-       the gutter it gets. */
-    var rowFit = okuFitLabelGutter(x.row_labels || [],
-      { width: cols * cell, fontPx: 11, maxFrac: 0.45, minW: 96, pad: 16 });
-    var colFit = okuFitAxisTicks(x.col_labels || [],
-      { slot: cell * 1.41, fontPx: 11, gap: 4, minChars: 3 });
-    var labelLeft = (x.row_labels && x.row_labels.length) ? rowFit.gutter : 4;
-    // sin(45) of the fitted label, plus the 28 the anchor already sat above.
-    /* The rotated run's own vertical reach, plus the clearance its
-       LOWER-LEFT corner needs: a -45deg label anchored just above the
-       grid dips below its own baseline by half a line, and the first
-       column's tail reaches left into the row-label gutter, where the
-       first row's label is. Measured before the clearance: a 22px
-       collision between `00 Ku…` and `svc-a Kul…`. */
-    var colDrop = 22;
-    var labelTop  = (x.col_labels && x.col_labels.length)
-      ? Math.max(72, Math.round(colFit.maxChars * 11 * OKU_EM_PER_CHAR * 0.71) + 28 + colDrop) : 4;
-    var titleTop  = this._title ? 28 : 0;
-    var W = labelLeft + cols * cell + 12;
-    var H = titleTop + labelTop + rows * cell + 12;
-    function tone(v) {
-      if (diverging) return v >= 0 ? 'var(--accent)' : 'var(--danger)';
-      return 'var(--accent)';
+    var bound = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
+    function fill(v) { return diverging ? okuDiv(v / bound) : okuSeq((v - vmin) / ((vmax - vmin) || 1)); }
+    var W = this._figW();
+    var hasRows = x.row_labels && x.row_labels.length, hasCols = x.col_labels && x.col_labels.length;
+    var rowFit = okuFitLabelGutter(x.row_labels || [], { width: W, maxFrac: 0.36 });
+    var left = hasRows ? rowFit.gutter : 0;
+    // Cells share the card's width and stay between a square and a wide
+    // plate, so a 5-column table does not turn into five banners.
+    var cw = Math.min(88, (W - left) / cols), ch = Math.max(24, Math.min(40, cw));
+    /* Column names level where they fit their column, turned where they do
+       not. A turned label runs up and to the right from its column, so it
+       needs its own height above the grid and the last one its run past it. */
+    var colW = hasCols ? Math.max.apply(null, x.col_labels.map(function (l) { return okuTextW(l, 'tick'); })) : 0;
+    var turned = colW > cw - 6;
+    var turnFit = okuFitLabelGutter([], { width: 130, maxFrac: 1, minW: 130, pad: 0, kind: 'tick' });
+    var run = turned ? Math.min(colW, 130) * 0.71 : 0;
+    if (turned) cw = Math.min(88, (W - left - Math.max(0, run - 10)) / cols);
+    var top = !hasCols ? 0 : turned ? Math.ceil(run) + 14 : 22;
+    var gridH = rows * ch, H = top + gridH + 34;
+    var parts = [this._open(W, H, 'okc-heatmap', 'Heatmap')];
+    if (hasCols) for (var c = 0; c < cols; c++) {
+      var cxp = (left + c * cw + cw / 2).toFixed(1), full = String(x.col_labels[c] || '');
+      var short = turned ? turnFit.fit(full) : full;
+      parts.push('<text x="' + cxp + '" y="' + (top - 8) + '" text-anchor="' + (turned ? 'start' : 'middle') + '" class="okc-tick"' +
+        (turned ? ' transform="rotate(-45 ' + cxp + ' ' + (top - 8) + ')"' : '') + '>' + escapeXml(short) + (short === full ? '' : '<title>' + escapeXml(full) + '</title>') + '</text>');
     }
-    function alpha(v) {
-      if (diverging) {
-        var span = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
-        return Math.max(0.08, Math.min(1, Math.abs(v) / span));
-      }
-      var span2 = (vmax - vmin) || 1;
-      var t = (v - vmin) / span2;
-      return Math.max(0.08, Math.min(1, t));
-    }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Heatmap') + '" class="okc-svg okc-heatmap">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    if (x.col_labels && x.col_labels.length) {
-      for (var c = 0; c < cols; c++) {
-        var cxp = labelLeft + c * cell + cell / 2;
-        // Push the anchor 12px above the cell row so the rotated
-        // label doesn't visually touch the cell's top edge.
-        var cyp = titleTop + labelTop - colDrop;
-        var colFull = String(x.col_labels[c] || '');
-        var colShort = colFit.fit(colFull);
-        parts.push('<text x="' + cxp + '" y="' + cyp + '" text-anchor="end" class="okc-heatmap-label" transform="rotate(-45 ' + cxp + ',' + cyp + ')">' +
-                   escapeXml(colShort) + (colShort === colFull ? '' : '<title>' + escapeXml(colFull) + '</title>') + '</text>');
-      }
-    }
-    if (x.row_labels && x.row_labels.length) {
-      for (var r = 0; r < rows; r++) {
-        var ry = titleTop + labelTop + r * cell + cell / 2 + 4;
-        var rowFull = String(x.row_labels[r] || '');
-        var rowShort = rowFit.fit(rowFull);
-        parts.push('<text x="' + (labelLeft - 6) + '" y="' + ry + '" text-anchor="end" class="okc-heatmap-label">' +
-                   escapeXml(rowShort) + (rowShort === rowFull ? '' : '<title>' + escapeXml(rowFull) + '</title>') + '</text>');
-      }
-    }
+    // The number in the cell, wherever every one of them fits: the colour
+    // finds the cell and the number answers for it.
+    var words = cells.map(function (r) { return r.map(function (v) { return isNaN(+v) ? '' : fmtNum(+v); }); });
+    var widest = Math.max.apply(null, words.map(function (r) { return Math.max.apply(null, r.map(function (t) { return okuTextW(t, 'tick'); })); }));
+    var printed = widest <= cw - 8;
     for (var i = 0; i < rows; i++) {
+      var ty = top + i * ch;
+      if (hasRows) parts.push(rowFit.text(left - 10, ty + ch / 2, 'okc-heatmap-label', x.row_labels[i] || ''));
       for (var j = 0; j < cols; j++) {
         var val = +cells[i][j];
-        var px = labelLeft + j * cell;
-        var py = titleTop + labelTop + i * cell;
-        var rowLabel = (x.row_labels && x.row_labels[i]) || ('row ' + (i + 1));
-        var colLabel = (x.col_labels && x.col_labels[j]) || ('col ' + (j + 1));
-        var payload = JSON.stringify({
-          label: rowLabel + ' × ' + colLabel,
-          kv: [{ kit: 'value', v: fmtReading(val) }]
-        });
-        parts.push('<rect x="' + px + '" y="' + py + '" width="' + markSize(cell - 2) + '" height="' + markSize(cell - 2) + '" rx="3" fill="' + tone(val) + '" fill-opacity="' + alpha(val).toFixed(3) + '" class="okc-heatmap-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(rowLabel + ' × ' + colLabel + ': ' + fmtReading(val)) + '</title></rect>');
+        var name = ((x.row_labels && x.row_labels[i]) || 'row ' + (i + 1)) + ' × ' + ((x.col_labels && x.col_labels[j]) || 'col ' + (j + 1));
+        var payload = JSON.stringify({ label: name, kv: [{ kit: 'value', v: fmtReading(val) }] });
+        parts.push('<g class="okc-hl-group"><rect x="' + (left + j * cw + 1).toFixed(1) + '" y="' + (ty + 1) + '" width="' + markSize(cw - 2).toFixed(1) + '" height="' + markSize(ch - 2) + '" rx="4" fill="' + fill(val) + '" class="okc-heatmap-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(name + ': ' + fmtReading(val)) + '</title></rect>' +
+          (printed ? '<text x="' + (left + j * cw + cw / 2).toFixed(1) + '" y="' + (ty + ch / 2 + 4) + '" text-anchor="middle" class="okc-tick okc-ink">' + escapeXml(words[i][j]) + '</text>' : '') + '</g>');
       }
     }
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    parts.push(okuScaleLegend(left, top + gridH + 16, Math.min(180, (W - left) * 0.5), diverging ? -bound : vmin, diverging ? bound : vmax, diverging));
+    this._put(parts);
+    __okuInk(this);
   }
 
+/* A sparkline is a line of text's companion: no axes, the last value
+   beside it. Drawn wide in a card of its own, small in a row. */
   _renderSparkline() {
     var x = (this._extras && this._extras.sparkline) || {};
-    var values = (x.values || []).map(Number);
+    var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); });
     if (!values.length) return;
-    var variant = x.variant || 'line';
-    var W = 120, H = 28, pad = 2;
-    var minV = Math.min.apply(null, values);
-    var maxV = Math.max.apply(null, values);
-    if (minV === maxV) { minV -= 1; maxV += 1; }
-    var plotW = W - pad * 2, plotH = H - pad * 2;
-    function px(i) { return pad + (values.length === 1 ? plotW / 2 : (i / (values.length - 1)) * plotW); }
-    function py(v) { return pad + plotH - ((v - minV) / (maxV - minV)) * plotH; }
-    // Summary stats for the rich-hover tooltip — min / max / first /
-    // last / mean. The cursor handles per-point readout via
-    // _wireSparklineCursor; the tooltip on the SVG host covers the
-    // overall-shape summary that the cursor can't.
-    var sumV = 0;
-    for (var sIdx = 0; sIdx < values.length; sIdx++) sumV += values[sIdx];
-    var sparkPayload = JSON.stringify({
-      label: this._title || 'sparkline',
-      kv: [
-        { kit: 'min',   v: fmtReading(minV) },
-        { kit: 'max',   v: fmtReading(maxV) },
-        { kit: 'first', v: fmtReading(values[0]) },
-        { kit: 'last',  v: fmtReading(values[values.length - 1]) },
-        { kit: 'mean',  v: fmtReading(sumV / values.length) },
-        { kit: 'n',     v: String(values.length) }
-      ]
-    });
-    var parts = [];
-    parts.push('<span class="okc-sparkline-row"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'sparkline') + '" class="okc-svg okc-sparkline" tabindex="0" data-hover-payload="' + escapeXml(sparkPayload) + '">');
+    var variant = x.variant || 'line', end = x.end_label ? String(x.end_label) : fmtNum(values[values.length - 1]);
+    var W = Math.max(90, Math.min(420, this._figW() - okuTextW(end, 'value') - 16)), H = 44, pad = 5;
+    var minV = Math.min.apply(null, values), maxV = Math.max.apply(null, values), lo = minV, hi = maxV;
+    if (variant === 'bar') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var plotW = W - pad * 2, plotH = H - pad * 2, n = values.length;
+    function px(i) { return pad + (n === 1 ? plotW / 2 : i / (n - 1) * plotW); }
+    function py(v) { return pad + plotH - (v - lo) / (hi - lo) * plotH; }
+    var mean = values.reduce(function (s, v) { return s + v; }, 0) / n;
+    // The cursor reads one sample; this is the shape as a whole.
+    var payload = Object.assign(this._title ? { label: this._title } : { labelKit: 'sparkline' }, { kv: [
+      { kit: 'min', v: fmtReading(minV) }, { kit: 'max', v: fmtReading(maxV) },
+      { kit: 'first', v: fmtReading(values[0]) }, { kit: 'last', v: fmtReading(values[n - 1]) },
+      { kit: 'mean', v: fmtReading(mean) }, { kit: 'n', v: String(n) }
+    ] });
+    var parts = ['<span class="okc-sparkline-row"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || readingWord('sparkline')) + '" class="okc-svg okc-sparkline" style="width:' + W + 'px" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify(payload)) + '">'];
     if (variant === 'bar') {
-      var barW = plotW / values.length - 1;
-      for (var bi = 0; bi < values.length; bi++) {
-        var bx = pad + bi * (plotW / values.length);
-        var by = py(values[bi]);
-        parts.push('<rect x="' + bx + '" y="' + by + '" width="' + Math.max(1, barW) + '" height="' + (pad + plotH - by) + '" class="okc-sparkline-bar"/>');
-      }
+      var slot = plotW / n, bw = markSize(slot - Math.min(2, slot / 4));
+      values.forEach(function (v, i) {
+        var s = markSpan(py(v), py(0), 0);
+        parts.push('<path d="' + okuBar(pad + i * slot, s.start, bw, s.size, v < 0 ? 'bottom' : 'top') + '" class="okc-sparkline-bar"/>');
+      });
     } else {
-      var d = values.map(function (v, i) { return (i === 0 ? 'M ' : 'L ') + px(i).toFixed(2) + ' ' + py(v).toFixed(2); }).join(' ');
-      if (variant === 'area') {
-        var area = d + ' L ' + px(values.length - 1).toFixed(2) + ' ' + (pad + plotH) + ' L ' + px(0).toFixed(2) + ' ' + (pad + plotH) + ' Z';
-        parts.push('<path d="' + area + '" class="okc-sparkline-area"/>');
-      }
-      parts.push('<path d="' + d + '" class="okc-sparkline-line"/>');
-      // Endpoint dot — always on for line/area; bar variant has its own visual.
-      parts.push('<circle cx="' + px(values.length - 1).toFixed(2) + '" cy="' + py(values[values.length - 1]).toFixed(2) + '" r="2.4" class="okc-sparkline-endpoint"/>');
+      var d = values.map(function (v, i) { return (i ? 'L ' : 'M ') + px(i).toFixed(1) + ' ' + py(v).toFixed(1); }).join(' ');
+      if (variant === 'area') parts.push('<path d="' + d + ' L ' + px(n - 1).toFixed(1) + ' ' + (H - 1) + ' L ' + px(0).toFixed(1) + ' ' + (H - 1) + ' Z" class="okc-sparkline-area"/>');
+      parts.push('<path d="' + d + '" class="okc-sparkline-line"/><circle cx="' + px(n - 1).toFixed(1) + '" cy="' + py(values[n - 1]).toFixed(1) + '" r="4" class="okc-sparkline-endpoint"/>');
     }
-    // Parallel cursor + per-point readout — same pattern as
-    // ridgeline. Pointer moves over the svg; the closest point gets
-    // a highlight ring + tooltip.
-    parts.push('<line class="okc-sparkline-cursor" x1="0" y1="' + pad + '" x2="0" y2="' + (pad + plotH) + '" visibility="hidden" pointer-events="none"/>');
-    parts.push('<circle class="okc-sparkline-cursor-dot" cx="0" cy="0" r="3" visibility="hidden" pointer-events="none"/>');
-    parts.push('</svg>');
-    if (x.end_label) parts.push('<span class="okc-sparkline-end-label">' + escapeXml(String(x.end_label)) + '</span>');
-    parts.push('</span>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    parts.push('<line class="okc-sparkline-cursor" x1="0" y1="0" x2="0" y2="' + H + '" visibility="hidden" pointer-events="none"/>' +
+      '<circle class="okc-sparkline-cursor-dot" cx="0" cy="0" r="4.5" visibility="hidden" pointer-events="none"/></svg><span class="okc-sparkline-end-label">' + escapeXml(end) + '</span></span>');
+    this._add(document.createRange().createContextualFragment(parts.join('')));
     this._wireSparklineCursor(values, pad, plotW, plotH, px, py);
   }
   _wireSparklineCursor(values, pad, plotW, plotH, px, py) {
@@ -11516,176 +11507,107 @@ class OkuChart extends HTMLElement {
   _renderWaffle() {
     var x = (this._extras && this._extras.waffle) || {};
     var segments = x.segments || [];
-    var gRows = x.grid_rows || 10;
-    var gCols = x.grid_cols || 10;
-    var total = x.total || (gRows * gCols);
-    var totalCells = gRows * gCols;
-    // Build a flat array of [tone] per cell, by walking segments in order.
-    var palette = __okuChartPalette;
+    var gRows = x.grid_rows || 10, gCols = x.grid_cols || 10;
+    var totalCells = gRows * gCols, total = x.total || totalCells;
+    // A flat array of fills, by walking the segments in order.
     var fills = [];
     segments.forEach(function (seg, sIdx) {
-      var cells = Math.round((Math.max(0, +seg.count || 0) / total) * totalCells);
-      var color = palette[seg.color] || palette.accent;
-      for (var k = 0; k < cells && fills.length < totalCells; k++) fills.push({ color: color, label: seg.label, segIdx: sIdx });
+      var n = Math.round((Math.max(0, +seg.count || 0) / total) * totalCells);
+      for (var k = 0; k < n && fills.length < totalCells; k++) fills.push({ color: __okuPickColor(seg.color, sIdx), label: seg.label, segIdx: sIdx });
     });
-    // Pad with empty (muted-tone, very faint) cells. -1 means "no
-    // segment" — the legend ignores them when toggling.
-    while (fills.length < totalCells) fills.push({ color: palette.muted, label: 'empty', empty: true, segIdx: -1 });
-    var cell = 22, gap = 3;
-    // The legend column was a fixed 160 units, so any segment label
-    // longer than that ran off the SVG's right edge. Size it to the
-    // labels (+18 for the swatch, +6 for the "· NN%" suffix).
-    var wafFit = okuFitLabelGutter(segments.map(function (s) { return (s.label || '') + ' · 100%'; }),
-                                   { width: 900, fontPx: 11, minW: 140, maxFrac: 0.55, pad: 24 });
-    var W = gCols * (cell + gap) + 12 + wafFit.gutter; // grid + legend
-    var titleTop = this._title ? 28 : 0;
-    // Tall enough for the legend too: one row per segment from
-    // titleTop + 16, which a long segment list ran past.
-    var H = Math.max((this._title ? 28 : 4) + gRows * (cell + gap) + 12, titleTop + 16 + segments.length * 22);
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Waffle') + '" class="okc-svg okc-waffle">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    for (var r = 0; r < gRows; r++) {
-      for (var c = 0; c < gCols; c++) {
-        var idx = r * gCols + c;
-        var item = fills[idx];
-        var rx = 6 + c * (cell + gap);
-        var ry = titleTop + 4 + r * (cell + gap);
-        var op = item.empty ? '0.15' : '1';
-        var wpay = JSON.stringify({
-          label: item.label || (item.empty ? 'empty' : 'segment'),
-          kv: [
-            { kit: 'cell',    v: (idx + 1) + ' / ' + totalCells },
-            { kit: 'percent', v: (Math.round(((idx + 1) / totalCells) * 100)) + '%' }
-          ]
-        });
-        parts.push('<rect x="' + rx + '" y="' + ry + '" width="' + cell + '" height="' + cell + '" rx="3" fill="' + item.color + '" fill-opacity="' + op + '" class="okc-waffle-cell" data-segment-idx="' + item.segIdx + '" tabindex="0" data-hover-payload="' + escapeXml(wpay) + '">' + okuReadingTitle('{0} · cell {1}/{2}', item.label || 'cell', idx + 1, totalCells) + '</rect>');
-      }
-    }
-    // Legend on the right.
-    var lx = gCols * (cell + gap) + 24;
+    // What no segment claims is an empty cell; -1 keeps it out of the key.
+    while (fills.length < totalCells) fills.push({ empty: true, segIdx: -1 });
+    var W = this._figW(), stacked = W < 430, rowH = 26;
+    var pitch = Math.max(8, Math.min(24, (stacked ? W : W * 0.46) / gCols, 260 / gRows));
+    var gridW = pitch * gCols, gridH = pitch * gRows;
+    var keyX = stacked ? 0 : gridW + Math.max(24, Math.min(52, W * 0.06)), keyW = Math.min(W - keyX, 340);
+    var keyY = stacked ? gridH + 16 : Math.max(0, (gridH - segments.length * rowH) / 2);
+    var H = Math.max(gridH, keyY + segments.length * rowH) + 2;
+    var parts = [this._open(W, H, 'okc-waffle', 'Waffle')];
+    fills.forEach(function (item, idx) {
+      var r = Math.floor(idx / gCols), c = idx % gCols;
+      var wpay = JSON.stringify({
+        label: item.label || '', labelKit: item.label ? undefined : (item.empty ? 'empty' : 'cell'),
+        kv: [
+          { kit: 'cell',    v: (idx + 1) + ' / ' + totalCells },
+          { kit: 'percent', v: (Math.round(((idx + 1) / totalCells) * 100)) + '%' }
+        ]
+      });
+      parts.push('<rect x="' + (c * pitch + 1).toFixed(1) + '" y="' + (r * pitch + 1).toFixed(1) + '" width="' + (pitch - 2.5).toFixed(1) + '" height="' + (pitch - 2.5).toFixed(1) + '" rx="' + (pitch > 14 ? 4 : 2) + '" fill="' + (item.empty ? 'var(--chart-track)' : item.color) + '" class="okc-waffle-cell" data-segment-idx="' + item.segIdx + '" tabindex="0" data-hover-payload="' + escapeXml(wpay) + '">' +
+        okuReadingTitle('{0} · cell {1}/{2}', item.label || '', idx + 1, totalCells) + '</rect>');
+    });
     segments.forEach(function (seg, idx) {
-      var ly = titleTop + 16 + idx * 22;
-      var color = palette[seg.color] || palette.accent;
-      parts.push('<g class="okc-waffle-legend" data-segment-idx="' + idx + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', seg.label || 'segment')) + '"><rect x="' + lx + '" y="' + (ly - 10) + '" width="12" height="12" rx="2" fill="' + color + '"/><text x="' + (lx + 18) + '" y="' + ly + '" class="okc-waffle-legend-label">' + escapeXml(wafFit.fit((seg.label || '') + ' · ' + (Math.round((Math.max(0, +seg.count || 0) / total) * 100)) + '%')) + '<title>' + escapeXml(seg.label || '') + '</title></text></g>');
+      var y = keyY + idx * rowH, mid = y + rowH / 2;
+      parts.push((idx ? '<line x1="' + keyX + '" y1="' + y + '" x2="' + (keyX + keyW) + '" y2="' + y + '" class="okc-grid"/>' : '') +
+        '<g class="okc-waffle-legend" data-segment-idx="' + idx + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', seg.label || idx + 1)) + '">' +
+        '<rect x="' + keyX + '" y="' + (y + 1) + '" width="' + keyW + '" height="' + (rowH - 2) + '" rx="6" class="okc-chip-hit"/>' +
+        '<rect x="' + (keyX + 2) + '" y="' + (mid - 5) + '" width="10" height="10" rx="3" fill="' + __okuPickColor(seg.color, idx) + '" class="okc-legend-swatch"/>' +
+        '<text x="' + (keyX + 20) + '" y="' + (mid + 4) + '" class="okc-waffle-legend-label">' + escapeXml(okuCut(seg.label || '', keyW - 72)) + '<title>' + escapeXml(seg.label || '') + '</title></text>' +
+        '<text x="' + (keyX + keyW - 2) + '" y="' + (mid + 4) + '" text-anchor="end" class="okc-value">' + Math.round((Math.max(0, +seg.count || 0) / total) * 100) + '%</text></g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   _renderGauge() {
     var x = (this._extras && this._extras.gauge) || {};
-    var val = +x.value || 0;
-    var mn = +x.min || 0;
-    var mx = +x.max;
-    if (typeof mx !== 'number' || mx <= mn) return;
-    // Earlier rounds rendered zone labels (BREACHING / CAUTION /
-    // HEALTHY) AROUND the arc rim at zone-midangle. The labels
-    // routinely overlapped the arc band itself because text-anchor
-    // middle on a left-half label always extends rightward into the
-    // arc. Replaced with a stable horizontal legend ROW under the
-    // arc — same row as the value readout, well-defined location,
-    // no arc collision. H bumped to fit the row.
-    var zones = (x.zones || []);
-    var W = 320;
-    // The legend is laid out BEFORE the viewBox is sized, because how
-    // many rows it needs decides the height. Laid out chip after chip
-    // on one row, a zone named with a phrase instead of a word walked
-    // the row off the right edge — 318px past it for the example on
-    // the reference page, which is most of a second chart's width.
-    var LG = { swatch: 11, gap: 14, fontPx: 11, charW: 11 * OKU_EM_PER_CHAR, rowH: 18 };
-    var lgRows = [];
-    zones.filter(function (z) { return !!z.label; }).forEach(function (z) {
-      var full = String(z.label);
-      var maxChars = Math.max(3, Math.floor((W - 16 - LG.swatch - 4) / LG.charW));
-      var label = full.length > maxChars ? full.slice(0, maxChars - 1).replace(/\s+$/, '') + '…' : full;
-      var w = LG.swatch + 4 + Math.ceil(label.length * LG.charW);
-      var row = lgRows[lgRows.length - 1];
-      var rowW = row ? row.reduce(function (s, c) { return s + c.w + LG.gap; }, -LG.gap) : 0;
-      if (!row || rowW + LG.gap + w > W - 16) { row = []; lgRows.push(row); }
-      row.push({ label: label, full: full, tone: z.tone, w: w });
-    });
-    var hasZoneLegend = lgRows.length > 0;
-    var H = hasZoneLegend ? 212 + lgRows.length * LG.rowH : 200;
-    // The arc keeps its place whatever the legend costs: extra rows
-    // grow H downward, they do not push the dial down the card.
-    var cx = W / 2, cy = (hasZoneLegend ? H - 66 - (lgRows.length - 1) * LG.rowH : H - 36), r = 110, sr = 88;
-    function angleOf(v) {
-      var t = Math.max(0, Math.min(1, (v - mn) / (mx - mn)));
-      return Math.PI + t * Math.PI; // 180° = mn, 360° = mx (semicircular)
+    var val = +x.value || 0, mn = +x.min || 0, mx = +x.max;
+    if (typeof mx !== 'number' || !(mx > mn)) return;
+    var zones = x.zones || [];
+    var W = this._figW();
+    // Two rings: the value in a wide one, the zones in a thin one outside
+    // it, so a zone is never read as a part of the value and the value is
+    // never painted over by a zone.
+    var r = Math.max(70, Math.min(132, W / 2 - 34)), sr = r * 0.8;
+    var zr = r + 11, zsr = r + 6;
+    var lg = this._seriesLegendLayout(zones.map(function (z) { return { label: z.label }; }), 0, W);
+    var cx = W / 2, cy = zr + 6;
+    var H = cy + 26 + (lg.rows ? lg.rows * lg.rowH + 12 : 0);
+    function angleOf(v) { return Math.PI + Math.max(0, Math.min(1, (v - mn) / (mx - mn))) * Math.PI; }
+    function arc(a, b, ro, ri, cap) {
+      if (b - a < 0.002) b = a + 0.002;
+      function pt(q, t) { return (cx + q * Math.cos(t)).toFixed(1) + ' ' + (cy + q * Math.sin(t)).toFixed(1); }
+      var k = cap ? (ro - ri) / 2 : 0;
+      return 'M ' + pt(ro, a) + ' A ' + ro + ' ' + ro + ' 0 0 1 ' + pt(ro, b) + (k ? ' A ' + k + ' ' + k + ' 0 0 1 ' + pt(ri, b) : ' L ' + pt(ri, b)) +
+        ' A ' + ri + ' ' + ri + ' 0 0 0 ' + pt(ri, a) + ' Z';
     }
-    function arcPath(start, end) {
-      var x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
-      var x2 = cx + r * Math.cos(end),   y2 = cy + r * Math.sin(end);
-      var ix1 = cx + sr * Math.cos(end), iy1 = cy + sr * Math.sin(end);
-      var ix2 = cx + sr * Math.cos(start), iy2 = cy + sr * Math.sin(start);
-      var sweep = end > start ? 1 : 0;
-      return 'M ' + x1 + ' ' + y1 +
-             ' A ' + r + ' ' + r + ' 0 0 ' + sweep + ' ' + x2 + ' ' + y2 +
-             ' L ' + ix1 + ' ' + iy1 +
-             ' A ' + sr + ' ' + sr + ' 0 0 ' + (1 - sweep) + ' ' + ix2 + ' ' + iy2 + ' Z';
-    }
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Gauge') + ': ' + val + '" class="okc-svg okc-gauge">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Background arc — full semicircle.
-    parts.push('<path d="' + arcPath(angleOf(mn), angleOf(mx)) + '" fill="var(--surface-soft, rgba(127,127,127,0.18))" class="okc-gauge-bg"/>');
-    // Zone bands only — labels go in the row below the value
-    // readout, never on / around the arc.
+    var zoneText = zones.map(function (z) { return (z.label || z.tone) + ': ' + fmtReading(z.from) + '–' + fmtReading(z.to); }).join(', ');
+    var kv = [{ kit: 'value', v: fmtReading(val) }, { kit: 'range', v: fmtReading(mn) + ' – ' + fmtReading(mx) }];
+    if (typeof x.target === 'number') kv.push({ kit: 'target', v: fmtReading(x.target) });
+    if (zoneText) kv.push({ kit: 'zones', v: zoneText });
+    var payload = JSON.stringify({ label: x.label || this._title || '', kv: kv });
+    var parts = [this._open(W, H, 'okc-gauge', 'Gauge').replace('" class=', ': ' + escapeXml(fmtReading(val)) + '" class=')];
+    parts.push('<path d="' + arc(Math.PI, 2 * Math.PI, r, sr) + '" class="okc-gauge-bg"/>');
     zones.forEach(function (z) {
-      parts.push('<path d="' + arcPath(angleOf(z.from), angleOf(z.to)) + '" fill="' + (palette[z.tone] || palette.muted) + '" fill-opacity="0.32" class="okc-gauge-zone"><title>' + escapeXml((z.label || z.tone || 'zone') + ': ' + fmtReading(z.from) + ' – ' + fmtReading(z.to)) + '</title></path>');
+      var a = angleOf(z.from), b = angleOf(z.to), gap = 0.008;
+      parts.push('<path d="' + arc(a + (a > Math.PI ? gap : 0), b - (b < 2 * Math.PI ? gap : 0), zr, zsr) + '" fill="' + (__okuChartPalette[z.tone] || __okuChartPalette.muted) + '" class="okc-gauge-zone"><title>' + escapeXml((z.label || z.tone || '') + ': ' + fmtReading(z.from) + ' – ' + fmtReading(z.to)) + '</title></path>');
     });
-    // Value arc — rich hover surfaces value / target / range.
-    var zoneSummary = (x.zones || []).map(function (z) { return (z.label || z.tone) + ': ' + fmtReading(z.from) + '–' + fmtReading(z.to); }).join(', ');
-    var gaugeKv = [
-      { kit: 'value', v: fmtReading(val) },
-      { kit: 'range', v: fmtReading(mn) + ' – ' + fmtReading(mx) }
-    ];
-    if (typeof x.target === 'number') gaugeKv.push({ kit: 'target', v: fmtReading(x.target) });
-    if (zoneSummary) gaugeKv.push({ kit: 'zones', v: zoneSummary });
-    var gaugePayload = JSON.stringify({
-      label: x.label || (this._title || 'Gauge'),
-      kv: gaugeKv
-    });
-    parts.push('<path d="' + arcPath(angleOf(mn), angleOf(val)) + '" fill="var(--accent)" class="okc-gauge-value" tabindex="0" data-hover-payload="' + escapeXml(gaugePayload) + '">' + (x.label ? okuReadingTitle('{0}: {1} (range {2}–{3})', x.label, fmtReading(val), fmtReading(mn), fmtReading(mx))
-                       : okuReadingTitle('{0} (range {1}–{2})', fmtReading(val), fmtReading(mn), fmtReading(mx))) + '</path>');
-    // Target tick.
+    parts.push('<path d="' + arc(Math.PI, angleOf(val), r, sr) + '" fill="' + __okuPickColor(x.color, 0) + '" class="okc-gauge-value" tabindex="0" data-hover-payload="' + escapeXml(payload) + '">' + (x.label
+      ? okuReadingTitle('{0}: {1} (range {2}–{3})', x.label, fmtReading(val), fmtReading(mn), fmtReading(mx))
+      : okuReadingTitle('{0} (range {1}–{2})', fmtReading(val), fmtReading(mn), fmtReading(mx))) + '</path>');
     if (typeof x.target === 'number') {
       var ta = angleOf(x.target);
-      var tx1 = cx + (r - 4) * Math.cos(ta), ty1 = cy + (r - 4) * Math.sin(ta);
-      var tx2 = cx + (sr + 4) * Math.cos(ta), ty2 = cy + (sr + 4) * Math.sin(ta);
-      parts.push('<line x1="' + tx1 + '" y1="' + ty1 + '" x2="' + tx2 + '" y2="' + ty2 + '" class="okc-gauge-target"/>');
+      parts.push('<line x1="' + (cx + (sr - 4) * Math.cos(ta)).toFixed(1) + '" y1="' + (cy + (sr - 4) * Math.sin(ta)).toFixed(1) + '" x2="' + (cx + (r + 3) * Math.cos(ta)).toFixed(1) + '" y2="' + (cy + (r + 3) * Math.sin(ta)).toFixed(1) + '" class="okc-gauge-target"/>');
     }
-    // Centre readout.
-    parts.push('<text x="' + cx + '" y="' + (cy - 12) + '" text-anchor="middle" class="okc-gauge-value-text">' + escapeXml(fmtNum(val)) + '</text>');
-    if (x.label) parts.push('<text x="' + cx + '" y="' + (cy + 10) + '" text-anchor="middle" class="okc-gauge-label">' + escapeXml(x.label) + '</text>');
-    // Zone legend rows (when at least one zone has a label). Fixed
-    // location at the bottom of the SVG — same shape as marimekko /
-    // stream legends. No arc-rim collision because it lives in its
-    // own rows, each centred on the dial.
-    lgRows.forEach(function (row, ri) {
-      var lgY = H - 24 - (lgRows.length - 1 - ri) * LG.rowH;
-      var rowW = row.reduce(function (s, c) { return s + c.w + LG.gap; }, -LG.gap);
-      var rowX = Math.max(8, cx - rowW / 2);
-      row.forEach(function (c) {
-        var color = palette[c.tone] || palette.muted;
-        parts.push('<g class="okc-gauge-zone-chip">');
-        parts.push('<rect x="' + rowX + '" y="' + lgY + '" width="' + LG.swatch + '" height="' + LG.swatch + '" rx="2" fill="' + color + '"/>');
-        parts.push('<text x="' + (rowX + LG.swatch + 4) + '" y="' + (lgY + LG.swatch - 1) + '" font-size="' + LG.fontPx + '" class="okc-legend">' + escapeXml(c.label) + '<title>' + escapeXml(c.full) + '</title></text>');
-        parts.push('</g>');
-        rowX += c.w + LG.gap;
-      });
+    parts.push('<text x="' + cx + '" y="' + (cy - 20) + '" text-anchor="middle" class="okc-gauge-value-text">' + escapeXml(fmtNum(val)) + '</text>');
+    if (x.label) parts.push('<text x="' + cx + '" y="' + (cy - 1) + '" text-anchor="middle" class="okc-gauge-label">' + escapeXml(okuCut(x.label, sr * 1.9, 'tick')) + '<title>' + escapeXml(x.label) + '</title></text>');
+    var endsText = fmtTicks([mn, mx]);
+    [Math.PI, 2 * Math.PI].forEach(function (a, i) {
+      parts.push('<text x="' + (cx + (r + sr) / 2 * Math.cos(a)).toFixed(1) + '" y="' + (cy + 17) + '" text-anchor="middle" class="okc-tick">' + escapeXml(endsText[i]) + '</text>');
     });
-    // Cursor-driven inspector: hover anywhere on the arc and the
-    // tooltip surfaces the value at the cursor's angle, plus which
-    // zone that value falls in. Lets the reader read "if we hit 65
-    // we're in caution" without squinting at the ticks.
+    // The zones' names in a row of their own under the dial, never on it.
+    var lgW = lg.chips.reduce(function (m, c) { return c.row ? m : Math.max(m, c.x + 15 + okuTextW(c.label)); }, 0);
+    var lgX = Math.max(0, cx - lgW / 2);
+    lg.chips.forEach(function (c) {
+      var z = zones[c.i], y = cy + 32 + c.row * lg.rowH;
+      parts.push('<g class="okc-gauge-zone-chip"><rect x="' + (lgX + c.x) + '" y="' + (y + 5) + '" width="10" height="10" rx="3" fill="' + (__okuChartPalette[z.tone] || __okuChartPalette.muted) + '"/>' +
+        '<text x="' + (lgX + c.x + 15) + '" y="' + (y + 14) + '" class="okc-legend">' + escapeXml(c.label) + '<title>' + escapeXml(c.full) + '</title></text></g>');
+    });
+    // Point anywhere on the arc and the reading is the value at that angle
+    // and the zone it falls in.
     parts.push('<circle class="okc-gauge-cursor" cx="' + cx + '" cy="' + cy + '" r="0" pointer-events="none" visibility="hidden"/>');
     parts.push('<line class="okc-gauge-cursor-line" x1="' + cx + '" y1="' + cy + '" x2="' + cx + '" y2="' + cy + '" pointer-events="none" visibility="hidden"/>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGaugeCursor(cx, cy, r, sr, mn, mx, angleOf, x.zones || []);
+    this._put(parts);
+    this._wireGaugeCursor(cx, cy, r, sr, mn, mx, angleOf, zones);
   }
   _wireGaugeCursor(cx, cy, rOuter, rInner, mn, mx, angleOf, zones) {
     var self = this;
@@ -11757,170 +11679,73 @@ class OkuChart extends HTMLElement {
 
   _renderRadar() {
     var x = (this._extras && this._extras.radar) || {};
-    var axes = x.axes || [];
-    var series = this._series || [];
+    var axes = x.axes || [], series = this._series || [];
     if (axes.length < 3 || !series.length) return;
-    var W = 420, H = 360;
-    var cx = W / 2, cy = (this._title ? 196 : 180), R = 130;
-    // A big slot: the per-label room is what decides here, and it is
-    // different on every spoke.
-    var radarFit = okuFitAxisTicks(axes.map(function (a) { return a.label || ''; }),
-                                   { slot: 1e4, fontPx: 11, gap: 4, minChars: 3 });
-    /* A spoke label may not reach its neighbour. The distance between
-       two adjacent label anchors is the chord at the label radius, so
-       that is the cap — 0.85 of it, since the chord is diagonal and
-       the text is horizontal. It falls out of the axis COUNT, which is
-       the thing that actually decides how much room there is: three
-       axes leave room for a sentence, ten for a word. */
-    var spokeRoom = 2 * (R + 18) * Math.sin(Math.PI / Math.max(3, axes.length)) * 0.85;
+    var W = this._figW(), n = axes.length;
+    var names = series.map(function (s, i) { return { label: s.label || readingWord(['series {0}', i + 1]) }; });
+    var lg = this._seriesLegendLayout(names, 0, W), lgH = lg.rows * lg.rowH + 6;
+    var R = Math.max(70, Math.min(150, (W - 2 * Math.min(110, Math.max.apply(null, axes.map(function (a) { return okuTextW(a.label || ''); })) + 16)) / 2));
+    var cx = W / 2, cy = lgH + 22 + R;
+    function dir(i) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; return [Math.cos(a), Math.sin(a)]; }
     // Shared scale: largest value across series + per-axis max (if any).
     var axMax = axes.map(function (a, i) {
-      var m = +a.max || 0;
-      series.forEach(function (s) { var v = +(s.values || [])[i] || 0; if (v > m) m = v; });
-      return m || 1;
+      return series.reduce(function (m, s) { return Math.max(m, +(s.values || [])[i] || 0); }, +a.max || 0) || 1;
     });
-    function point(axisIdx, val) {
-      var t = Math.min(1, Math.max(0, val / axMax[axisIdx]));
-      var ang = -Math.PI / 2 + axisIdx * (2 * Math.PI / axes.length);
-      return [cx + Math.cos(ang) * R * t, cy + Math.sin(ang) * R * t];
-    }
-    function axisEnd(i) {
-      var ang = -Math.PI / 2 + i * (2 * Math.PI / axes.length);
-      return [cx + Math.cos(ang) * R, cy + Math.sin(ang) * R];
-    }
-    /* The legend row goes under the lowest spoke label, not at a fixed
-       height. With seven axes the two lower labels sit at y=329 and the
-       row at H - 24 = 336 was drawn across them; an even count points a
-       label straight down, lower still. The figure grows by what that
-       costs rather than the row moving into the ring. */
-    var lowestLabel = Math.max.apply(null, axes.map(function (_, i) {
-      return cy + Math.sin(-Math.PI / 2 + i * (2 * Math.PI / axes.length)) * (R + 18);
-    }));
-    var lgY = Math.max(H - 24, Math.ceil(lowestLabel) + 20);
-    /* A chip is never narrower than 48: past (W - 32) / 48 series the
-       row wraps rather than running off the right edge (twelve series
-       put nine chips outside the viewBox). */
-    var LG_ROW = 18;
-    var lgPerRow = Math.max(1, Math.floor((W - 32) / 48));
-    var lgRowsN = Math.max(1, Math.ceil(series.length / lgPerRow));
-    H = lgY + 24 + (lgRowsN - 1) * LG_ROW;
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Radar') + '" class="okc-svg okc-radar">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Concentric rings (25/50/75/100%).
+    function at(i, t) { var d = dir(i); return (cx + d[0] * R * t).toFixed(1) + ',' + (cy + d[1] * R * t).toFixed(1); }
+    var foot = Math.max.apply(null, axes.map(function (_, i) { return dir(i)[1]; }));
+    var H = cy + foot * R + 30;
+    var parts = [this._open(W, H, 'okc-radar', 'Radar')];
     for (var k = 1; k <= 4; k++) {
-      var pts = axes.map(function (_, ai) {
-        var ang = -Math.PI / 2 + ai * (2 * Math.PI / axes.length);
-        return (cx + Math.cos(ang) * R * (k / 4)).toFixed(1) + ',' + (cy + Math.sin(ang) * R * (k / 4)).toFixed(1);
-      }).join(' ');
-      parts.push('<polygon points="' + pts + '" class="okc-radar-ring"/>');
+      parts.push('<polygon points="' + axes.map(function (_, i) { return at(i, k / 4); }).join(' ') + '" class="okc-radar-ring' + (k === 4 ? ' okc-radar-rim' : '') + '"/>');
     }
-    // Axis lines + labels.
+    /* A spoke's name starts outside the rim on its own side and may not
+       reach its neighbour: the chord between two of them is what decides
+       the room, and it comes out of the axis count — three axes leave a
+       sentence, ten a word. */
+    var chord = 2 * (R + 14) * Math.sin(Math.PI / n);
     axes.forEach(function (a, i) {
-      var e = axisEnd(i);
-      parts.push('<line x1="' + cx + '" y1="' + cy + '" x2="' + e[0].toFixed(1) + '" y2="' + e[1].toFixed(1) + '" class="okc-radar-axis"/>');
-      var lx = cx + Math.cos(-Math.PI / 2 + i * (2 * Math.PI / axes.length)) * (R + 18);
-      var ly = cy + Math.sin(-Math.PI / 2 + i * (2 * Math.PI / axes.length)) * (R + 18);
-      /* Anchored by where it sits, and fitted to the room on that
-         side. Centred anchors put half of every label on the wrong
-         side of its own axis, so with real labels the ring collided
-         with itself 16 times and the left and right ones ran out of
-         the viewBox. A label to the right of centre starts at its
-         point and runs outward; one to the left ends at it. */
-      var lAnchor = okuTickAnchor(lx, 0, W);
-      /* Capped at a share of the figure as well as by the side it is
-         on. A label at the top is centred, so the room to its own edge
-         is nearly the whole width — and a label that wide sweeps
-         across the ring and lands on the ones left and right of it.
-         Measured: five axes, 5 collisions of 240-570px. No spoke label
-         may take more than 30% of the figure. */
-      var room = Math.min(
-        spokeRoom,
-        lAnchor === 'start' ? (W - lx - 6)
-          : lAnchor === 'end' ? (lx - 6)
-          : (Math.min(lx, W - lx) * 2 - 12)
-      );
-      parts.push(radarFit.text(lx.toFixed(1), ly.toFixed(1), a.label || '', 'okc-radar-label', lAnchor, room));
+      var d = dir(i);
+      parts.push('<line x1="' + cx + '" y1="' + cy + '" x2="' + at(i, 1).replace(',', '" y2="') + '" class="okc-radar-axis"/>');
+      var lx = cx + d[0] * (R + 12), ly = cy + d[1] * (R + 14) + (Math.abs(d[1]) > 0.9 ? (d[1] > 0 ? 9 : 0) : 4);
+      var anchor = Math.abs(d[0]) < 0.12 ? 'middle' : d[0] > 0 ? 'start' : 'end';
+      var room = anchor === 'middle' ? Math.min(chord * 1.6, W) : anchor === 'start' ? W - lx : lx;
+      var short = okuCut(a.label || '', room);
+      parts.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" class="okc-radar-label">' + escapeXml(short) + (short === a.label ? '' : '<title>' + escapeXml(a.label || '') + '</title>') + '</text>');
     });
-    // Series polygons — each carries a rich-hover payload listing
-    // its per-axis values so the reader can compare a series'
-    // shape against the axis labels in the tooltip.
     series.forEach(function (s, si) {
-      var color = palette[s.color] || palette.accent;
-      var pts = (s.values || []).map(function (v, ai) {
-        var p = point(ai, +v || 0);
-        return p[0].toFixed(1) + ',' + p[1].toFixed(1);
-      }).join(' ');
+      var color = __okuPickColor(s.color, si);
       var kv = axes.map(function (a, ai) {
         var av = fmtReading(+(s.values || [])[ai] || 0);
         return a.label ? { k: a.label, v: av } : { kit: ['axis {0}', ai + 1], v: av };
       });
-      var radarPayload = JSON.stringify({
-        series: s.label || ('Series ' + (si + 1)),
-        kv: kv
-      });
-      parts.push('<polygon points="' + pts + '" fill="' + color + '" fill-opacity="0.22" stroke="' + color + '" stroke-width="1.6" class="okc-radar-series" data-series-idx="' + si + '" tabindex="0" data-hover-payload="' + escapeXml(radarPayload) + '"><title>' + escapeXml((s.label || 'series') + ' — ' + kv.map(function (e) { return e.k + ': ' + e.v; }).join(', ')) + '</title></polygon>');
+      var pts = axes.map(function (_, ai) { return at(ai, Math.max(0, Math.min(1, (+(s.values || [])[ai] || 0) / axMax[ai]))); });
+      parts.push('<g class="okc-hl-group"><polygon points="' + pts.join(' ') + '" fill="' + color + '" stroke="' + color + '" class="okc-radar-series okc-radar-part" data-series-idx="' + si + '" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ series: names[si].label, kv: kv })) + '"><title>' + escapeXml(names[si].label + ' — ' + kv.map(function (e) { return (e.k || readingWord(e.kit)) + ': ' + e.v; }).join(', ')) + '</title></polygon>');
+      pts.forEach(function (p) { parts.push('<circle cx="' + p.replace(',', '" cy="') + '" r="3.5" fill="' + color + '" class="okc-radar-vertex okc-radar-part" data-series-idx="' + si + '" pointer-events="none"/>'); });
+      parts.push('</g>');
     });
-    /* Legend. The stride was a constant 130 and the label was never
-       fitted to it, so three series named with a phrase rather than a
-       word drew their chips over each other and off the right edge.
-       The stride is what the row can actually give each chip, and the
-       label is cut to the stride with the whole of it in a <title>. */
-    var lgStride = Math.max(48, Math.min(130, (W - 32) / Math.max(1, Math.min(series.length, lgPerRow))));
-    var lgFit = okuFitAxisTicks(series.map(function (s) { return s.label || ''; }),
-                                { slot: lgStride, fontPx: 11, gap: 20, minChars: 3 });
-    series.forEach(function (s, si) {
-      var color = palette[s.color] || palette.accent;
-      var lx = 16 + (si % lgPerRow) * lgStride;
-      var rowY = lgY + Math.floor(si / lgPerRow) * LG_ROW;
-      var full = String(s.label || '');
-      var short = lgFit.fit(full);
-      parts.push('<g class="okc-radar-legend" data-series-idx="' + si + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', full || 'series')) + '"><rect x="' + lx + '" y="' + (rowY - 8) + '" width="10" height="10" rx="2" fill="' + color + '"/><text x="' + (lx + 16) + '" y="' + rowY + '" class="okc-radar-legend-label">' + escapeXml(short) + (short === full ? '' : '<title>' + escapeXml(full) + '</title>') + '</text></g>');
+    lg.chips.forEach(function (c) {
+      var y = c.row * lg.rowH;
+      parts.push('<g class="okc-radar-legend" data-series-idx="' + c.i + '" tabindex="0" role="button" aria-pressed="false" aria-label="' + escapeXml(okuT('Toggle {0} series', c.full)) + '">' +
+        '<rect x="' + (c.x - 3) + '" y="' + (y - 1) + '" width="' + Math.ceil(okuTextW(c.label) + 22) + '" height="22" rx="6" class="okc-chip-hit"/>' +
+        '<rect x="' + c.x + '" y="' + (y + 5) + '" width="10" height="10" rx="3" fill="' + __okuPickColor(series[c.i].color, c.i) + '" class="okc-legend-swatch"/><text x="' + (c.x + 15) + '" y="' + (y + 14) + '" class="okc-radar-legend-label">' + escapeXml(c.label) + '<title>' + escapeXml(c.full) + '</title></text></g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   _renderBoxPlot() {
     var x = (this._extras && this._extras['box-plot']) || {};
     var boxes = x.boxes || [];
     if (!boxes.length) return;
-    if (this.getAttribute('orientation') === 'vertical' || x.orientation === 'vertical') {
-      return this._renderBoxPlotVertical(boxes);
-    }
-    var W = 640, H = 80 + boxes.length * 56;
-    var labelFit = okuFitLabelGutter(boxes.map(function (b) { return b.label || ''; }),
-                                     { width: W, fontPx: 12, maxLines: 2 });
-    var pad = { top: this._title ? 36 : 16, bottom: 28, left: labelFit.gutter, right: 24 };
-    var plotW = W - pad.left - pad.right;
-    var rowH = (H - pad.top - pad.bottom) / boxes.length;
-    var allVals = [];
+    var vertical = this.getAttribute('orientation') === 'vertical' || x.orientation === 'vertical';
+    var names = boxes.map(function (b, i) { return b.label || readingWord(['box {0}', i + 1]); });
+    var vals = [];
     boxes.forEach(function (b) {
-      allVals.push(+b.min, +b.q1, +b.median, +b.q3, +b.max);
-      (b.outliers || []).forEach(function (o) { allVals.push(+o); });
+      vals.push(+b.min, +b.q1, +b.median, +b.q3, +b.max);
+      (b.outliers || []).forEach(function (o) { vals.push(+o); });
     });
-    var vmin = Math.min.apply(null, allVals);
-    var vmax = Math.max.apply(null, allVals);
-    if (vmin === vmax) { vmin -= 1; vmax += 1; }
-    var span = vmax - vmin;
-    function sx(v) { return pad.left + ((v - vmin) / span) * plotW; }
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Box plot') + '" class="okc-svg okc-boxplot">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    boxes.forEach(function (b, i) {
-      var y = pad.top + i * rowH + rowH / 2;
-      var color = palette[b.color] || palette.accent;
-      parts.push(labelFit.text(pad.left - 10, y, 'okc-boxplot-label', b.label || ''));
-      // Whisker.
-      parts.push('<line x1="' + sx(+b.min) + '" y1="' + y + '" x2="' + sx(+b.max) + '" y2="' + y + '" class="okc-boxplot-whisker"/>');
-      parts.push('<line x1="' + sx(+b.min) + '" y1="' + (y - 7) + '" x2="' + sx(+b.min) + '" y2="' + (y + 7) + '" class="okc-boxplot-whisker"/>');
-      parts.push('<line x1="' + sx(+b.max) + '" y1="' + (y - 7) + '" x2="' + sx(+b.max) + '" y2="' + (y + 7) + '" class="okc-boxplot-whisker"/>');
-      // IQR box — rich hover surfaces all 5 quartile stats.
-      var iqr = markSpan(sx(+b.q1), sx(+b.q3), 0);
-      var bpPayload = JSON.stringify({
-        label: b.label || ('Box ' + (i + 1)),
+    function reading(b, i) {
+      return ' tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({
+        label: names[i],
         kv: [
           { kit: 'min',    v: fmtReading(+b.min) },
           { kit: 'q1',     v: fmtReading(+b.q1) },
@@ -11928,520 +11753,269 @@ class OkuChart extends HTMLElement {
           { kit: 'q3',     v: fmtReading(+b.q3) },
           { kit: 'max',    v: fmtReading(+b.max) }
         ].concat((b.outliers || []).length ? [{ kit: 'outliers', v: (b.outliers || []).map(fmtReading).join(', ') }] : [])
-      });
-      parts.push('<rect x="' + iqr.start + '" y="' + (y - 12) + '" width="' + iqr.size + '" height="24" fill="' + color + '" fill-opacity="0.28" stroke="' + color + '" class="okc-boxplot-iqr" tabindex="0" data-hover-payload="' + escapeXml(bpPayload) + '">' + okuReadingTitle('{0}: min {1}, q1 {2}, med {3}, q3 {4}, max {5}', b.label || 'box', fmtReading(+b.min), fmtReading(+b.q1), fmtReading(+b.median), fmtReading(+b.q3), fmtReading(+b.max)) + '</rect>');
-      // Median line.
-      parts.push('<line x1="' + sx(+b.median) + '" y1="' + (y - 12) + '" x2="' + sx(+b.median) + '" y2="' + (y + 12) + '" stroke="' + color + '" stroke-width="2" class="okc-boxplot-median"/>');
-      (b.outliers || []).forEach(function (o) {
-        parts.push('<circle cx="' + sx(+o) + '" cy="' + y + '" r="3" fill="' + color + '" class="okc-boxplot-outlier"><title>' + escapeXml(String(o)) + '</title></circle>');
-      });
-    });
-    // Axis ticks (5).
-    var tickText = fmtTicks(evenTicks(vmin, vmin + span, 4));
-    for (var t = 0; t <= 4; t++) {
-      var vv = vmin + (t / 4) * span;
-      var xx = sx(vv);
-      parts.push('<line x1="' + xx + '" y1="' + (H - pad.bottom + 2) + '" x2="' + xx + '" y2="' + (H - pad.bottom + 8) + '" class="okc-axis"/>');
-      parts.push('<text x="' + xx + '" y="' + (H - pad.bottom + 20) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
+      })) + '">' + okuReadingTitle('{0}: min {1}, q1 {2}, med {3}, q3 {4}, max {5}', names[i], fmtReading(+b.min), fmtReading(+b.q1), fmtReading(+b.median), fmtReading(+b.q3), fmtReading(+b.max));
     }
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: H - pad.bottom, left: pad.left, right: W - pad.right });
+    function line(x1, y1, x2, y2, cls) { return '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="currentColor" class="' + cls + '"/>'; }
+    var parts, f;
+    if (!vertical) {
+      f = this._rowFrame(names, { values: vals, rowH: 42 });
+      parts = [this._open(f.W, f.H, 'okc-boxplot', 'Box plot'), f.axis];
+      boxes.forEach(function (b, i) {
+        var y = f.mid(i), color = __okuPickColor(b.color, 0), iqr = markSpan(f.sx(+b.q1), f.sx(+b.q3), 0), m = f.sx(+b.median);
+        parts.push(f.name(i, 'okc-boxplot-label'), '<g class="okc-hl-group" style="color:' + color + '">',
+          line(f.sx(+b.min), y, iqr.start, y, 'okc-boxplot-whisker'), line(iqr.start + iqr.size, y, f.sx(+b.max), y, 'okc-boxplot-whisker'),
+          line(f.sx(+b.min), y - 5, f.sx(+b.min), y + 5, 'okc-boxplot-whisker'), line(f.sx(+b.max), y - 5, f.sx(+b.max), y + 5, 'okc-boxplot-whisker'),
+          '<rect x="' + iqr.start.toFixed(1) + '" y="' + (y - 11) + '" width="' + iqr.size.toFixed(1) + '" height="22" rx="4" class="okc-boxplot-iqr"' + reading(b, i) + '</rect>',
+          line(m, y - 11, m, y + 11, 'okc-boxplot-median'));
+        (b.outliers || []).forEach(function (o) { parts.push('<circle cx="' + f.sx(+o).toFixed(1) + '" cy="' + y + '" r="3.5" class="okc-boxplot-outlier"><title>' + escapeXml(fmtReading(o)) + '</title></circle>'); });
+        parts.push('</g>');
+      });
+      this._put(parts);
+      this._wireGenericVerticalCursor(f.band);
+      return;
+    }
+    f = this._columnFrame(names, { values: vals, names: true });
+    parts = [this._open(f.W, f.H, 'okc-boxplot', 'Box plot'), f.axis, f.names];
+    var bw = Math.min(f.colW * 0.5, 44);
+    boxes.forEach(function (b, i) {
+      var cx = f.mid(i), iqr = markSpan(f.sy(+b.q3), f.sy(+b.q1), 0), m = f.sy(+b.median);
+      parts.push('<g class="okc-hl-group" style="color:' + __okuPickColor(b.color, 0) + '">',
+        line(cx, f.sy(+b.min), cx, iqr.start + iqr.size, 'okc-boxplot-whisker'), line(cx, iqr.start, cx, f.sy(+b.max), 'okc-boxplot-whisker'),
+        line(cx - 5, f.sy(+b.min), cx + 5, f.sy(+b.min), 'okc-boxplot-whisker'), line(cx - 5, f.sy(+b.max), cx + 5, f.sy(+b.max), 'okc-boxplot-whisker'),
+        '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + iqr.start.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + iqr.size.toFixed(1) + '" rx="4" class="okc-boxplot-iqr"' + reading(b, i) + '</rect>',
+        line(cx - bw / 2, m, cx + bw / 2, m, 'okc-boxplot-median'));
+      (b.outliers || []).forEach(function (o) { parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + f.sy(+o).toFixed(1) + '" r="3.5" class="okc-boxplot-outlier"><title>' + escapeXml(fmtReading(o)) + '</title></circle>'); });
+      parts.push('</g>');
+    });
+    this._put(parts);
   }
 
-  /* Vertical box-plot — one column per distribution, value range
-     runs up the Y axis. Same payload + colour palette as the
-     horizontal default; orientation: "vertical" opt-in. Useful
-     when comparing many distributions side-by-side (the typical
-     box-plot shape in academic / statistical contexts). */
-  _renderBoxPlotVertical(boxes) {
-    var allVals = [];
-    boxes.forEach(function (b) {
-      allVals.push(+b.min, +b.q1, +b.median, +b.q3, +b.max);
-      (b.outliers || []).forEach(function (o) { allVals.push(+o); });
-    });
-    var vmin = Math.min.apply(null, allVals);
-    var vmax = Math.max.apply(null, allVals);
-    if (vmin === vmax) { vmin -= 1; vmax += 1; }
-    var span = vmax - vmin;
-    var tickText = fmtTicks(evenTicks(vmin, vmin + span, 4));
-    var W = Math.max(360, 80 + boxes.length * 64);
-    var H = 320;
-    var pad = { top: this._title ? 36 : 16, bottom: 44, left: okuTickGutter(tickText, 56), right: 24 };
-    var colW = (W - pad.left - pad.right) / boxes.length;
-    function sy(v) { return pad.top + (H - pad.top - pad.bottom) - ((v - vmin) / span) * (H - pad.top - pad.bottom); }
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Box plot') + '" class="okc-svg okc-boxplot">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Y axis + ticks (5).
-    for (var t = 0; t <= 4; t++) {
-      var vv = vmin + (t / 4) * span;
-      var yy = sy(vv);
-      parts.push('<line x1="' + (pad.left - 4) + '" y1="' + yy + '" x2="' + pad.left + '" y2="' + yy + '" class="okc-axis"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (yy + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
+/* The same for one column per item, the value axis up the left. With
+   `o.names` every column keeps its name (okuNames); without it the labels
+   are a range, a run of dates or bins, and are thinned. */
+  _columnFrame(labels, o) {
+    var W = this._figW(), top = o.top === undefined ? 8 : o.top, foot = top + Math.max(180, Math.min(300, W * 0.38));
+    var lo = Math.min.apply(null, o.values), hi = Math.max.apply(null, o.values);
+    if (o.zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+    if (lo === hi) { if (!o.zero) lo -= 1; hi += 1; }
+    var n = okuTickCount(foot - top, 60), dom = okuNice(lo, hi, n);
+    function sy(v) { return foot - (v - dom[0]) / (dom[1] - dom[0]) * (foot - top); }
+    var ticks = o.ticks || okuTicks(dom[0], dom[1], n), text = o.tickText ? ticks.map(o.tickText) : fmtTicks(ticks);
+    var left = okuTickGutter(text), right = W - (o.right || 2), colW = (right - left) / Math.max(1, labels.length);
+    function mid(i) { return left + colW * (i + 0.5); }
+    var names;
+    if (o.names) names = okuNames(labels, colW, mid, foot + 6);
+    else {
+      var fit = okuFitAxisTicks(labels, { slot: colW, gap: 8 });
+      names = { h: 20, svg: labels.map(function (l, i) { return fit.shows(i) ? fit.text(mid(i).toFixed(1), foot + 18, l, 'okc-tick') : ''; }).join('') };
     }
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (H - pad.bottom) + '" class="okc-axis"/>');
-    boxes.forEach(function (b, i) {
-      var cx = pad.left + colW * (i + 0.5);
-      var bw = Math.min(colW * 0.55, 36);
-      var color = palette[b.color] || palette.accent;
-      // Whisker (vertical).
-      parts.push('<line x1="' + cx + '" y1="' + sy(+b.min) + '" x2="' + cx + '" y2="' + sy(+b.max) + '" class="okc-boxplot-whisker"/>');
-      parts.push('<line x1="' + (cx - 7) + '" y1="' + sy(+b.min) + '" x2="' + (cx + 7) + '" y2="' + sy(+b.min) + '" class="okc-boxplot-whisker"/>');
-      parts.push('<line x1="' + (cx - 7) + '" y1="' + sy(+b.max) + '" x2="' + (cx + 7) + '" y2="' + sy(+b.max) + '" class="okc-boxplot-whisker"/>');
-      // IQR box — rich hover surfaces all 5 quartile stats.
-      var bpPayload = JSON.stringify({
-        label: b.label || ('Box ' + (i + 1)),
-        kv: [
-          { kit: 'min',    v: fmtReading(+b.min) },
-          { kit: 'q1',     v: fmtReading(+b.q1) },
-          { kit: 'median', v: fmtReading(+b.median) },
-          { kit: 'q3',     v: fmtReading(+b.q3) },
-          { kit: 'max',    v: fmtReading(+b.max) }
-        ].concat((b.outliers || []).length ? [{ kit: 'outliers', v: (b.outliers || []).map(fmtReading).join(', ') }] : [])
-      });
-      var iqr = markSpan(sy(+b.q3), sy(+b.q1), 0);
-      parts.push('<rect x="' + (cx - bw / 2) + '" y="' + iqr.start + '" width="' + bw + '" height="' + iqr.size + '" fill="' + color + '" fill-opacity="0.28" stroke="' + color + '" class="okc-boxplot-iqr" tabindex="0" data-hover-payload="' + escapeXml(bpPayload) + '">' + okuReadingTitle('{0}: min {1}, q1 {2}, med {3}, q3 {4}, max {5}', b.label || 'box', fmtReading(+b.min), fmtReading(+b.q1), fmtReading(+b.median), fmtReading(+b.q3), fmtReading(+b.max)) + '</rect>');
-      // Median line (horizontal).
-      parts.push('<line x1="' + (cx - bw / 2) + '" y1="' + sy(+b.median) + '" x2="' + (cx + bw / 2) + '" y2="' + sy(+b.median) + '" stroke="' + color + '" stroke-width="2" class="okc-boxplot-median"/>');
-      (b.outliers || []).forEach(function (o) {
-        parts.push('<circle cx="' + cx + '" cy="' + sy(+o) + '" r="3" fill="' + color + '" class="okc-boxplot-outlier"><title>' + escapeXml(String(o)) + '</title></circle>');
-      });
-      // Category label at the bottom.
-      parts.push('<text x="' + cx + '" y="' + (H - pad.bottom + 18) + '" text-anchor="middle" class="okc-boxplot-label">' + escapeXml(b.label || '') + '</text>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    // Horizontal cursor would make sense here but is not part of
-    // the generic helper; skip for now.
+    return {
+      W: W, H: foot + 8 + names.h, left: left, right: right, top: top, foot: foot, colW: colW, sy: sy, lo: dom[0], hi: dom[1], mid: mid,
+      axis: okuAxisY(ticks, sy, left, right, text) + okuBaseline(left, right, foot),
+      names: names.svg,
+      band: { top: top, bottom: foot, left: left, right: right }
+    };
   }
+
 
   _renderBullet() {
     var x = (this._extras && this._extras.bullet) || {};
     var tracks = x.tracks || [];
     if (!tracks.length) return;
-    var W = 640;
-    var rowH = 42;
-    // The gutter is measured from the track names. A bullet chart's
-    // rows are sentences far more often than words ("8 forks resident,
-    // spark-extensions"), and against the fixed 140 they ran off the
-    // left edge of the viewBox and were cut mid-glyph. Two lines fit
-    // inside a 42px row, so the cap costs a tail far less often.
-    var labelFit = okuFitLabelGutter(tracks.map(function (t) { return t.label || ''; }),
-                                     { width: W, fontPx: 12, maxLines: 2 });
-    // Right gutter from the widest readout, not a constant: a wide value
-    // ran off the viewBox and the generic fit pass rescued it by
-    // SHORTENING a number, which reads as a different quantity.
-    var readoutFit = okuFitLabelGutter(tracks.map(function (t) {
-      return fmtNum(+t.value || 0);
-    }), { width: W, fontPx: 11, maxFrac: 0.28, minW: 80, pad: 20 });
-    var pad = { top: this._title ? 36 : 16, left: labelFit.gutter, right: readoutFit.gutter };
-    var H = pad.top + tracks.length * rowH + 12;
-    var plotW = W - pad.left - pad.right;
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Bullet chart') + '" class="okc-svg okc-bullet">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    var W = this._figW(), rowH = 42, top = 0;
+    // A row's name is a sentence as often as a word, so it has two lines.
+    var fit = okuFitLabelGutter(tracks.map(function (t) { return t.label || ''; }), { width: W, maxFrac: 0.34, maxLines: 2 });
+    // Room for the widest readout, not a constant: a number shortened to
+    // fit reads as a different quantity.
+    var numW = Math.max.apply(null, tracks.map(function (t) { return okuTextW(fmtNum(+t.value || 0), 'value'); }));
+    var left = fit.gutter, right = W - numW - 14, plotW = right - left, H = top + tracks.length * rowH;
+    var parts = [this._open(W, H, 'okc-bullet', 'Bullet chart')];
     tracks.forEach(function (t, i) {
-      var y = pad.top + i * rowH + 8;
-      var trackMax = +t.max || 100;
-      function sx(v) { return pad.left + (Math.max(0, Math.min(trackMax, +v || 0)) / trackMax) * plotW; }
-      parts.push(labelFit.text(pad.left - 10, y + 11, 'okc-bullet-label', t.label || ''));
-      // Background track.
-      parts.push('<rect x="' + pad.left + '" y="' + y + '" width="' + plotW + '" height="22" rx="3" class="okc-bullet-bg"/>');
-      // Zone bands.
-      (t.zones || []).forEach(function (z) {
-        var zs = markSpan(sx(z.from), sx(z.to), 0);
-        var zx = zs.start, zw = zs.size;
-        parts.push('<rect x="' + zx + '" y="' + y + '" width="' + zw + '" height="22" fill="' + (palette[z.tone] || palette.muted) + '" fill-opacity="0.22" class="okc-bullet-zone"/>');
+      var y = top + i * rowH + rowH / 2, max = +t.max || 100;
+      function sx(v) { return left + Math.max(0, Math.min(max, +v || 0)) / max * plotW; }
+      parts.push(fit.text(left - 12, y, 'okc-bullet-label', t.label || ''), '<g class="okc-hl-group">');
+      parts.push('<rect x="' + left + '" y="' + (y - 11) + '" width="' + plotW + '" height="22" rx="5" class="okc-bullet-bg"/>');
+      var zones = t.zones || [];
+      zones.forEach(function (z) {
+        var s = markSpan(sx(z.from), sx(z.to), 2);
+        parts.push('<rect x="' + s.start.toFixed(1) + '" y="' + (y - 11) + '" width="' + s.size.toFixed(1) + '" height="22" rx="3" fill="' + (__okuChartPalette[z.tone] || __okuChartPalette.muted) + '" class="okc-bullet-zone"/>');
       });
-      // Value bar — rich hover surfaces actual / target / max + zones.
-      var color = palette[t.color] || palette.accent;
-      var bulletKv = [
-        { kit: 'value', v: fmtReading(+t.value || 0) },
-        { kit: 'max',   v: fmtReading(trackMax) }
-      ];
-      if (typeof t.target === 'number') bulletKv.push({ kit: 'target', v: fmtReading(t.target) });
-      var bulletPayload = JSON.stringify({
-        label: t.label || 'metric',
-        kv: bulletKv
-      });
-      parts.push('<rect x="' + pad.left + '" y="' + (y + 6) + '" width="' + markSize(sx(t.value) - pad.left) + '" height="10" rx="2" fill="' + color + '" class="okc-bullet-value" tabindex="0" data-hover-payload="' + escapeXml(bulletPayload) + '">' + (typeof t.target === 'number'
-        ? okuReadingTitle('{0}: {1} / {2} (target {3})', t.label || 'metric', fmtReading(+t.value || 0), fmtReading(trackMax), fmtReading(t.target))
-        : '<title>' + escapeXml((t.label || 'metric') + ': ' + fmtReading(+t.value || 0) + ' / ' + fmtReading(trackMax)) + '</title>') + '</rect>');
-      // Target tick.
+      var kv = [{ kit: 'value', v: fmtReading(+t.value || 0) }, { kit: 'max', v: fmtReading(max) }];
+      if (typeof t.target === 'number') kv.push({ kit: 'target', v: fmtReading(t.target) });
+      parts.push('<path d="' + okuBar(left, y - 5, markSize(sx(t.value) - left), 10, 'right') + '" fill="' + __okuPickColor(t.color, 0) + '" class="okc-bullet-value" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify(Object.assign({ kv: kv }, t.label ? { label: t.label } : { labelKit: 'metric' }))) + '">' + (typeof t.target === 'number'
+        ? okuReadingTitle('{0}: {1} / {2} (target {3})', t.label || readingWord('metric'), fmtReading(+t.value || 0), fmtReading(max), fmtReading(t.target))
+        : '<title>' + escapeXml((t.label || readingWord('metric')) + ': ' + fmtReading(+t.value || 0) + ' / ' + fmtReading(max)) + '</title>') + '</path>');
       if (typeof t.target === 'number') {
-        var tx = sx(t.target);
-        parts.push('<line x1="' + tx + '" y1="' + (y - 2) + '" x2="' + tx + '" y2="' + (y + 24) + '" class="okc-bullet-target"/>');
+        var tx = sx(t.target).toFixed(1);
+        parts.push('<line x1="' + tx + '" y1="' + (y - 13) + '" x2="' + tx + '" y2="' + (y + 13) + '" class="okc-bullet-target"/>');
       }
-      // Value readout right of the track.
-      parts.push('<text x="' + (W - pad.right + 10) + '" y="' + (y + 14) + '" class="okc-bullet-readout">' + escapeXml(fmtNum(+t.value || 0)) + '</text>');
+      parts.push('</g><text x="' + W + '" y="' + (y + 4) + '" text-anchor="end" class="okc-value okc-bullet-readout">' + escapeXml(fmtNum(+t.value || 0)) + '</text>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    // Vertical cursor sweeping the plot region. seriesLookup converts
-    // cursor.x into a "% of track max" reading per row, so a hover
-    // at the cursor's x position surfaces "what fraction of the track
-    // would this be?" for every metric simultaneously. The tracks can
-    // have different `max` values, so we report each as a percentage
-    // of its own scale.
-    var pBottom = H - 12;
-    this._wireGenericVerticalCursor(
-      { top: pad.top, bottom: pBottom, left: pad.left, right: W - pad.right },
-      {
-        seriesLookup: function (svgX) {
-          var pct = Math.max(0, Math.min(1, (svgX - pad.left) / plotW));
-          return {
-            labelKit: ['{0}% of track', Math.round(pct * 100)],
-            kv: tracks.map(function (t) {
-              var trackMax = +t.max || 100;
-              var tv = fmtAt(pct * trackMax, trackMax / plotW) + ' / ' + fmtReading(trackMax);
-              return t.label ? { k: t.label, v: tv } : { kit: 'metric', v: tv };
-            })
-          };
-        }
+    this._put(parts);
+    // Each track has its own maximum, so the sweep says where the pointer
+    // is as a share of every one of them.
+    this._wireGenericVerticalCursor({ top: top, bottom: H, left: left, right: right }, {
+      seriesLookup: function (svgX) {
+        var pct = Math.max(0, Math.min(1, (svgX - left) / plotW));
+        return {
+          labelKit: ['{0}% of track', Math.round(pct * 100)],
+          kv: tracks.map(function (t) {
+            var max = +t.max || 100, tv = fmtAt(pct * max, max / plotW) + ' / ' + fmtReading(max);
+            return t.label ? { k: t.label, v: tv } : { kit: 'metric', v: tv };
+          })
+        };
       }
-    );
+    });
   }
 
   _renderSlope() {
-    var W_SLOPE = 480;
     var x = (this._extras && this._extras.slope) || {};
     var items = x.items || [];
     if (!items.length) return;
-    /* The right gutter holds one "value · label" readout per row, and
-       it used to be sized from the longest of them with no ceiling:
-       `Math.max(80, 24 + len * 6)`. A 60-character label then asked
-       for 384 units of a 480-unit surface, the plot width came out
-       NEGATIVE, and the right column landed to the LEFT of the left
-       one — every slope drawn backwards. A gutter is a share of the
-       surface before it is a function of the text, which is what
-       okuFitLabelGutter exists to say: it clamps to maxFrac of the
-       width and hands back a `fit()` that shortens what is left over,
-       with the whole string kept in a <title>. */
-    var rightFit = okuFitLabelGutter(
-      items.map(function (it) { return fmtNum(+it.to || 0) + ' · ' + (it.label || ''); }),
-      { width: W_SLOPE, fontPx: 11, pad: 24, minW: 80, maxFrac: 0.38 }
-    );
-    var rightPad = rightFit.gutter;
-    // Title + "Before/After" column-head row need vertical breathing room so
-    // the title (y=22) doesn't collide with the column heads (y=pad.top-12).
-    // With pad.top=44 the column heads sit at y=32 — 10px below the title.
-    // Bump pad.top so column heads land at y≥40.
-    var topPad = this._title ? 56 : 30;
-    var W = W_SLOPE, H = 60 + items.length * 12 + 40;
-    if (H < 240) H = 240;
-    // Each column's readouts are spread one line apart (below), so the
-    // figure is at least tall enough to hold every line of the column.
-    var SLOPE_LINE = 13;
-    H = Math.max(H, topPad + items.length * SLOPE_LINE + 8);
-    var pad = { top: topPad, bottom: 30, left: 80, right: rightPad };
-    var plotH = H - pad.top - pad.bottom;
-    var allVals = items.reduce(function (acc, it) { acc.push(+it.from || 0, +it.to || 0); return acc; }, []);
-    var vmin = Math.min.apply(null, allVals), vmax = Math.max.apply(null, allVals);
-    if (vmin === vmax) { vmin -= 1; vmax += 1; }
-    function sy(v) { return pad.top + plotH - ((v - vmin) / (vmax - vmin)) * plotH; }
-    var leftX = pad.left, rightX = W - pad.right;
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Slope chart') + '" class="okc-svg okc-slope">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    /* Column labels, each fitted to the half of the gap it owns.
-       They are centred on the two guides, so an author's own words for
-       the two columns grow towards each other: measured with real
-       labels, "Before …" and "After …" ran 73px into one another and
-       both became unreadable at the point where they crossed. Half the
-       gap each, less a margin, and the rest goes to the <title>. */
-    var headRoom = Math.max(40, (rightX - leftX) / 2 - 10);
-    var headFit = okuFitLabelGutter([x.from_label || 'Before', x.to_label || 'After'],
-      { width: headRoom * 2, maxFrac: 0.5, pad: 0, minW: 40, fontPx: 11 });
-    [[leftX, x.from_label || 'Before'], [rightX, x.to_label || 'After']].forEach(function (pair) {
-      parts.push('<text x="' + pair[0] + '" y="' + (pad.top - 12) + '" text-anchor="middle" class="okc-slope-col">' +
-                 escapeXml(headFit.fit(pair[1])) + '<title>' + escapeXml(pair[1]) + '</title></text>');
+    var W = this._figW(), LINE = 17;
+    // Both ends are written: the number on the left, the number and the
+    // name on the right, one line apart whatever the values do.
+    var leftText = items.map(function (it) { return fmtNum(+it.from || 0); });
+    var numW = Math.max.apply(null, items.map(function (it) { return okuTextW(fmtNum(+it.to || 0), 'value'); }));
+    var leftPad = Math.max.apply(null, leftText.map(function (t) { return okuTextW(t, 'value'); })) + 14;
+    var nameFit = okuFitLabelGutter(items.map(function (it) { return it.label || ''; }), { width: W, maxFrac: 0.34, pad: 8 });
+    var x0 = leftPad, x1 = Math.min(W - numW - nameFit.gutter - 16, x0 + 640), top = 34;
+    var vals = [];
+    items.forEach(function (it) { vals.push(+it.from || 0, +it.to || 0); });
+    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var plotH = Math.max(150, items.length * LINE + 10, Math.min(260, W * 0.36)), foot = top + plotH, H = foot + 12;
+    function sy(v) { return foot - (v - lo) / (hi - lo) * plotH; }
+    var parts = [this._open(W, H, 'okc-slope', 'Slope chart')];
+    [[x0, x.from_label, 'before', 'start'], [x1, x.to_label, 'after', 'end']].forEach(function (h) {
+      var w = h[1] ? { text: h[1], attrs: '' } : okuKitWord(h[2]);
+      parts.push('<text x="' + h[0] + '" y="13" text-anchor="' + (h[3] === 'start' ? 'start' : 'end') + '" class="okc-slope-col"' + w.attrs + '>' + escapeXml(okuCut(w.text, (x1 - x0) / 2 - 10, 'value')) + (h[1] ? '<title>' + escapeXml(h[1]) + '</title>' : '') + '</text>');
+      parts.push('<line x1="' + h[0] + '" y1="' + (top - 10) + '" x2="' + h[0] + '" y2="' + (foot + 8) + '" class="okc-axis"/>');
     });
-    /* Where each readout's baseline goes. Written at its dot, two items
-       whose values are close drew their readouts on top of each other —
-       the right column carries the item's NAME, so a slope chart of a
-       dozen items read as a smear of overprinted words down that side.
-       Each column is spread to one line apart, kept between the column
-       heads and the foot of the figure, and a readout that had to move
-       gets a leader back to its dot. */
-    function spread(ys) {
-      var order = ys.map(function (y, i) { return i; }).sort(function (a, b) { return ys[a] - ys[b]; });
-      var lo = pad.top + 4, hi = H - 4, out = ys.slice();
-      order.forEach(function (idx, k) {
-        out[idx] = Math.max(out[idx], lo, k ? out[order[k - 1]] + SLOPE_LINE : lo);
-      });
-      for (var k = order.length - 1; k >= 0; k--) {
-        var cap = k === order.length - 1 ? hi : out[order[k + 1]] - SLOPE_LINE;
-        out[order[k]] = Math.min(out[order[k]], cap);
-      }
-      return out;
+    var leftYs = okuSpread(items.map(function (it) { return sy(+it.from || 0); }), LINE, top - 4, foot + 4);
+    var rightYs = okuSpread(items.map(function (it) { return sy(+it.to || 0); }), LINE, top - 4, foot + 4);
+    function leader(ax, ay, bx, by) {
+      return Math.abs(by - ay) < 2 ? '' : '<line class="okc-label-leader" x1="' + ax + '" y1="' + ay.toFixed(1) + '" x2="' + bx + '" y2="' + by.toFixed(1) + '"/>';
     }
-    var leftYs = spread(items.map(function (it) { return sy(+it.from || 0) + 4; }));
-    var rightYs = spread(items.map(function (it) { return sy(+it.to || 0) + 4; }));
-    function leader(x1, dotY, x2, textY) {
-      if (Math.abs(textY - 4 - dotY) < 2) return '';
-      return '<line class="okc-label-leader" x1="' + x1 + '" y1="' + dotY.toFixed(1) + '" x2="' + x2 + '" y2="' + (textY - 4).toFixed(1) + '"/>';
-    }
-    // Vertical guides.
-    parts.push('<line x1="' + leftX + '" y1="' + pad.top + '" x2="' + leftX + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + rightX + '" y1="' + pad.top + '" x2="' + rightX + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    items.forEach(function (it, ii) {
-      var fy = sy(+it.from || 0), ty = sy(+it.to || 0);
-      var color = palette[it.color] || (((+it.to || 0) >= (+it.from || 0)) ? palette.success : palette.danger);
-      var delta = (+it.to || 0) - (+it.from || 0);
-      var pct = (+it.from || 0) === 0 ? null : Math.round((delta / Math.abs(+it.from || 1)) * 100);
-      var slopePayload = JSON.stringify({
-        label: it.label || 'item',
+    items.forEach(function (it, i) {
+      var from = +it.from || 0, to = +it.to || 0, delta = to - from, fy = sy(from), ty = sy(to);
+      var color = __okuChartPalette[it.color] || (delta >= 0 ? 'var(--chart-pos)' : 'var(--chart-neg)');
+      var pct = from === 0 ? null : Math.round((delta / Math.abs(from)) * 100);
+      var payload = Object.assign({
         kv: [
-          x.from_label ? { k: x.from_label, v: fmtReading(+it.from || 0) } : { kit: 'before', v: fmtReading(+it.from || 0) },
-          x.to_label   ? { k: x.to_label,   v: fmtReading(+it.to   || 0) } : { kit: 'after',  v: fmtReading(+it.to   || 0) },
-          { kit: 'delta',                  v: (delta >= 0 ? '+' : '') + fmtReading(delta) + (pct !== null ? ' (' + (pct >= 0 ? '+' : '') + pct + '%)' : '') }
+          x.from_label ? { k: x.from_label, v: fmtReading(from) } : { kit: 'before', v: fmtReading(from) },
+          x.to_label   ? { k: x.to_label,   v: fmtReading(to) }   : { kit: 'after',  v: fmtReading(to) },
+          { kit: 'delta', v: (delta >= 0 ? '+' : '') + fmtReading(delta) + (pct !== null ? ' (' + (pct >= 0 ? '+' : '') + pct + '%)' : '') }
         ]
-      });
-      parts.push('<line x1="' + leftX + '" y1="' + fy.toFixed(1) + '" x2="' + rightX + '" y2="' + ty.toFixed(1) + '" stroke="' + color + '" stroke-width="2" class="okc-slope-line" tabindex="0" data-hover-payload="' + escapeXml(slopePayload) + '"><title>' + escapeXml((it.label || 'item') + ': ' + fmtReading(+it.from || 0) + ' → ' + fmtReading(+it.to || 0)) + '</title></line>');
-      parts.push('<circle cx="' + leftX + '" cy="' + fy.toFixed(1) + '" r="4" fill="' + color + '"/>');
-      parts.push('<circle cx="' + rightX + '" cy="' + ty.toFixed(1) + '" r="4" fill="' + color + '"/>');
-      parts.push(leader(leftX - 4, fy, leftX - 7, leftYs[ii]));
-      parts.push(leader(rightX + 4, ty, rightX + 7, rightYs[ii]));
-      parts.push('<text x="' + (leftX - 8) + '" y="' + leftYs[ii].toFixed(1) + '" text-anchor="end" class="okc-slope-readout">' + escapeXml(fmtNum(+it.from || 0)) + '</text>');
-      var readout = fmtNum(+it.to || 0) + ' · ' + (it.label || '');
-      parts.push('<text x="' + (rightX + 8) + '" y="' + rightYs[ii].toFixed(1) + '" class="okc-slope-readout">' +
-                 escapeXml(rightFit.fit(readout)) + '<title>' + escapeXml(fmtReading(+it.to || 0) + ' · ' + (it.label || '')) + '</title></text>');
+      }, { label: it.label || '' });
+      parts.push('<g class="okc-hl-group"><line x1="' + x0 + '" y1="' + fy.toFixed(1) + '" x2="' + x1 + '" y2="' + ty.toFixed(1) + '" stroke="' + color + '" class="okc-slope-line" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify(payload)) + '"><title>' + escapeXml((it.label || '') + ': ' + fmtReading(from) + ' → ' + fmtReading(to)) + '</title></line>' +
+        '<circle cx="' + x0 + '" cy="' + fy.toFixed(1) + '" r="4.5" fill="' + color + '" class="okc-slope-dot" pointer-events="none"/><circle cx="' + x1 + '" cy="' + ty.toFixed(1) + '" r="4.5" fill="' + color + '" class="okc-slope-dot" pointer-events="none"/>' +
+        leader(x0 - 5, fy, x0 - 8, leftYs[i]) + leader(x1 + 5, ty, x1 + 8, rightYs[i]) +
+        '<text x="' + (x0 - 10) + '" y="' + (leftYs[i] + 4).toFixed(1) + '" text-anchor="end" class="okc-value okc-slope-readout">' + escapeXml(leftText[i]) + '</text>' +
+        '<text x="' + (x1 + 10 + numW) + '" y="' + (rightYs[i] + 4).toFixed(1) + '" text-anchor="end" class="okc-value okc-slope-readout">' + escapeXml(fmtNum(to)) + '</text>' +
+        nameFit.text(x1 + 18 + numW, rightYs[i], 'okc-slope-name', it.label || '', 'start') + '</g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   _renderHistogram() {
     var x = (this._extras && this._extras.histogram) || {};
     var bins = x.bins || [];
     if (!bins.length) return;
-    var horizontal = this.getAttribute('orientation') === 'horizontal' ||
-                     (x.orientation === 'horizontal');
-    if (horizontal) return this._renderHistogramHorizontal(bins);
-    var W = 640, H = 280;
-    var pad = { top: this._title ? 36 : 16, bottom: 36, left: 48, right: 16 };
-    var plotW = W - pad.left - pad.right;
-    var plotH = H - pad.top - pad.bottom;
+    var horizontal = this.getAttribute('orientation') === 'horizontal' || x.orientation === 'horizontal';
     var lo = +bins[0].lo, hi = +bins[bins.length - 1].hi;
-    var counts = bins.map(function (b) { return +b.count || 0; });
-    var maxCount = Math.max.apply(null, counts);
-    if (maxCount <= 0) maxCount = 1;
-    function sx(v) { return pad.left + ((v - lo) / (hi - lo || 1)) * plotW; }
-    function sy(v) { return pad.top + plotH - (v / maxCount) * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Histogram') + '" class="okc-svg okc-histogram">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Y axis + ticks (5).
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    var tickText = fmtTicks(evenTicks(0, maxCount, 4));
-    for (var t = 0; t <= 4; t++) {
-      var v = maxCount * (t / 4);
-      var y = sy(v);
-      parts.push('<line x1="' + (pad.left - 4) + '" y1="' + y + '" x2="' + pad.left + '" y2="' + y + '" class="okc-axis"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
+    if (lo === hi) hi = lo + 1;
+    var maxCount = Math.max.apply(null, bins.map(function (b) { return +b.count || 0; }).concat([0])) || 1;
+    var W = this._figW(), color = __okuPickColor(x.color, 0);
+    function mark(b, d) {
+      var name = '[' + fmtReading(+b.lo) + ', ' + fmtReading(+b.hi) + ')';
+      return '<path d="' + d + '" fill="' + color + '" class="okc-histogram-bar" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'count', v: fmtReading(+b.count || 0) }] })) + '"><title>' + escapeXml(name + ': ' + fmtReading(+b.count || 0)) + '</title></path>';
     }
-    // X axis baseline.
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    // Bars + x-axis edge ticks.
-    // The edges that carry a label are one axis, so fmtTicks judges them
-    // together; the rest of the bins' edges are drawn unlabelled.
-    var labelEvery = Math.max(1, Math.floor(bins.length / 6));
-    var edgeVals = [], edgeAt = {};
-    bins.forEach(function (b, i) {
-      if (i === 0 || i === bins.length - 1 || i % labelEvery === 0) { edgeAt[i] = edgeVals.length; edgeVals.push(+b.lo); }
-    });
-    edgeVals.push(hi);
-    var edgeText = fmtTicks(edgeVals);
-    bins.forEach(function (b, i) {
-      var x0 = sx(+b.lo);
-      var span = markSpan(x0, sx(+b.hi), 1);
-      var top = sy(+b.count || 0);
-      var payload = JSON.stringify({
-        label: '[' + fmtReading(+b.lo) + ', ' + fmtReading(+b.hi) + ')',
-        kv: [{ kit: 'count', v: fmtReading(+b.count || 0) }]
+    var parts, n, dom, ticks, left, right, top = 8, foot, H;
+    if (!horizontal) {
+      H = Math.round(Math.max(220, Math.min(340, W * 0.42))); foot = H - 28;
+      n = okuTickCount(foot - top, 60); dom = okuNice(0, maxCount, n); ticks = okuTicks(0, dom[1], n);
+      left = okuTickGutter(fmtTicks(ticks)); right = W - 14;
+      var sx = function (v) { return left + (v - lo) / (hi - lo) * (right - left); };
+      var sy = function (v) { return foot - v / dom[1] * (foot - top); };
+      parts = [this._open(W, H, 'okc-histogram', 'Histogram'), okuAxisY(ticks, sy, left, right)];
+      bins.forEach(function (b) {
+        var s = markSpan(sx(+b.lo), sx(+b.hi), 2), y = sy(+b.count || 0);
+        parts.push(mark(b, okuBar(s.start, y, s.size, markSize(foot - y), 'top')));
       });
-      parts.push('<rect x="' + span.start + '" y="' + top + '" width="' + span.size + '" height="' + markSize(pad.top + plotH - top) + '" rx="1" fill="var(--accent)" fill-opacity="0.78" class="okc-histogram-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>[' + escapeXml(fmtReading(+b.lo)) + ', ' + escapeXml(fmtReading(+b.hi)) + '): ' + escapeXml(fmtReading(+b.count || 0)) + '</title></rect>');
-      if (i in edgeAt) {
-        parts.push('<line x1="' + x0 + '" y1="' + (pad.top + plotH) + '" x2="' + x0 + '" y2="' + (pad.top + plotH + 4) + '" class="okc-axis"/>');
-        parts.push('<text x="' + x0 + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(edgeText[edgeAt[i]]) + '</text>');
-      }
+      var xt = okuTicks(lo, hi, okuTickCount(right - left, 90)), xtext = fmtTicks(xt);
+      xt.forEach(function (v, i) {
+        parts.push('<line x1="' + sx(v).toFixed(1) + '" y1="' + foot + '" x2="' + sx(v).toFixed(1) + '" y2="' + (foot + 4) + '" class="okc-axis"/><text x="' + sx(v).toFixed(1) + '" y="' + (foot + 18) + '" text-anchor="middle" class="okc-tick">' + escapeXml(xtext[i]) + '</text>');
+      });
+      this._put(parts);
+      this._wireGenericVerticalCursor({ top: top, bottom: foot, left: left, right: right });
+      return;
+    }
+    // Bins down the side, counts to the right.
+    foot = top + Math.max(180, bins.length * 22); H = foot + 26;
+    var yt = okuTicks(lo, hi, okuTickCount(foot - top, 50)), ytext = fmtTicks(yt);
+    left = okuTickGutter(ytext); right = W - 14;
+    n = okuTickCount(right - left, 90); dom = okuNice(0, maxCount, n);
+    var hx = function (v) { return left + v / dom[1] * (right - left); };
+    var hy = function (v) { return top + (v - lo) / (hi - lo) * (foot - top); };
+    parts = [this._open(W, H, 'okc-histogram', 'Histogram'), okuAxisX(okuTicks(0, dom[1], n), hx, top, foot)];
+    yt.forEach(function (v, i) { parts.push('<text x="' + (left - 8) + '" y="' + (hy(v) + 4).toFixed(1) + '" text-anchor="end" class="okc-tick">' + escapeXml(ytext[i]) + '</text>'); });
+    bins.forEach(function (b) {
+      var s = markSpan(hy(+b.lo), hy(+b.hi), 2);
+      parts.push(mark(b, okuBar(left, s.start, markSize(hx(+b.count || 0) - left), s.size, 'right')));
     });
-    // Right edge tick (the upper bound of the last bin).
-    var xMax = sx(hi);
-    parts.push('<line x1="' + xMax + '" y1="' + (pad.top + plotH) + '" x2="' + xMax + '" y2="' + (pad.top + plotH + 4) + '" class="okc-axis"/>');
-    parts.push('<text x="' + xMax + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(edgeText[edgeVals.length - 1]) + '</text>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right });
+    this._put(parts);
   }
 
-  /* Horizontal histogram — bins stack along the Y axis, bars
-     extend rightward. Useful on narrow viewports or when the
-     reader wants to compare side-by-side with other vertical
-     readouts (e.g. a slope chart's row labels). Same payload
-     shape as the vertical default; orientation:"horizontal"
-     opt-in. */
-  _renderHistogramHorizontal(bins) {
-    var W = 480, H = Math.max(240, 32 + bins.length * 22);
-    var pad = { top: this._title ? 36 : 16, bottom: 30, left: 80, right: 16 };
-    var plotW = W - pad.left - pad.right;
-    var plotH = H - pad.top - pad.bottom;
-    var lo = +bins[0].lo, hi = +bins[bins.length - 1].hi;
-    var counts = bins.map(function (b) { return +b.count || 0; });
-    var maxCount = Math.max.apply(null, counts);
-    if (maxCount <= 0) maxCount = 1;
-    function sy(v) { return pad.top + ((v - lo) / (hi - lo || 1)) * plotH; }
-    function sx(v) { return pad.left + (v / maxCount) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Histogram') + '" class="okc-svg okc-histogram">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // X axis baseline (count axis at the BOTTOM, but we run it
-    // through the left edge of the plot for consistency).
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    // Count ticks along the bottom (X axis = count).
-    var tickText = fmtTicks(evenTicks(0, maxCount, 4));
-    for (var t = 0; t <= 4; t++) {
-      var v = maxCount * (t / 4);
-      var xc = sx(v);
-      parts.push('<line x1="' + xc + '" y1="' + (pad.top + plotH) + '" x2="' + xc + '" y2="' + (pad.top + plotH + 4) + '" class="okc-axis"/>');
-      parts.push('<text x="' + xc + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-    }
-    // Bins as horizontal bars.
-    // The edges that carry a label are one axis, so fmtTicks judges them
-    // together; the rest of the bins' edges are drawn unlabelled.
-    var labelEvery = Math.max(1, Math.floor(bins.length / 6));
-    var edgeVals = [], edgeAt = {};
-    bins.forEach(function (b, i) {
-      if (i === 0 || i === bins.length - 1 || i % labelEvery === 0) { edgeAt[i] = edgeVals.length; edgeVals.push(+b.lo); }
-    });
-    edgeVals.push(hi);
-    var edgeText = fmtTicks(edgeVals);
-    bins.forEach(function (b, i) {
-      var y0 = sy(+b.lo);
-      var span = markSpan(y0, sy(+b.hi), 1);
-      var w = markSize(sx(+b.count || 0) - pad.left);
-      var payload = JSON.stringify({
-        label: '[' + fmtReading(+b.lo) + ', ' + fmtReading(+b.hi) + ')',
-        kv: [{ kit: 'count', v: fmtReading(+b.count || 0) }]
-      });
-      parts.push('<rect x="' + pad.left + '" y="' + span.start + '" width="' + w + '" height="' + span.size + '" rx="1" fill="var(--accent)" fill-opacity="0.78" class="okc-histogram-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>[' + escapeXml(fmtReading(+b.lo)) + ', ' + escapeXml(fmtReading(+b.hi)) + '): ' + escapeXml(fmtReading(+b.count || 0)) + '</title></rect>');
-      // Y tick label (bin lower bound) at every other bin to avoid clutter.
-      if (i in edgeAt) {
-        parts.push('<line x1="' + (pad.left - 4) + '" y1="' + y0 + '" x2="' + pad.left + '" y2="' + y0 + '" class="okc-axis"/>');
-        parts.push('<text x="' + (pad.left - 6) + '" y="' + (y0 + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(edgeText[edgeAt[i]]) + '</text>');
-      }
-    });
-    var yMax = sy(hi);
-    parts.push('<line x1="' + (pad.left - 4) + '" y1="' + yMax + '" x2="' + pad.left + '" y2="' + yMax + '" class="okc-axis"/>');
-    parts.push('<text x="' + (pad.left - 6) + '" y="' + (yMax + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(edgeText[edgeVals.length - 1]) + '</text>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    // Cursor is meaningless on a horizontal histogram (bins are
-    // discrete, no continuous sweep along x). Skip wiring.
-  }
 
   _renderCalendarHeatmap() {
     var x = (this._extras && this._extras['calendar-heatmap']) || {};
     var dv = x.date_values || {};
     var keys = Object.keys(dv);
     if (!keys.length) return;
-    // Year derivation: explicit overrides; otherwise pick the modal year.
-    var year = +x.year || (function () {
-      var counts = {};
-      keys.forEach(function (k) { var y = parseInt(k.slice(0, 4), 10); if (!isNaN(y)) counts[y] = (counts[y] || 0) + 1; });
-      var pick = 0, max = 0;
-      for (var y in counts) if (counts[y] > max) { max = counts[y]; pick = +y; }
-      return pick || (new Date()).getFullYear();
-    })();
-    // Compute value domain.
-    var vmin = Infinity, vmax = -Infinity;
-    keys.forEach(function (k) {
-      var v = +dv[k]; if (isNaN(v)) return;
-      if (v < vmin) vmin = v; if (v > vmax) vmax = v;
-    });
+    // The author's year, or the one most dates fall in.
+    var counts = {};
+    keys.forEach(function (k) { var y = parseInt(k.slice(0, 4), 10); if (!isNaN(y)) counts[y] = (counts[y] || 0) + 1; });
+    var year = +x.year || +Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0] || (new Date()).getFullYear();
+    var nums = keys.map(function (k) { return +dv[k]; }).filter(function (v) { return !isNaN(v); });
+    var vmin = Math.min.apply(null, nums), vmax = Math.max.apply(null, nums);
     if (Array.isArray(x.domain) && x.domain.length === 2) { vmin = +x.domain[0]; vmax = +x.domain[1]; }
-    var diverging = x.scale === 'diverging';
-    function tone(v) {
-      if (diverging) return v >= 0 ? 'var(--accent)' : 'var(--danger)';
-      return 'var(--accent)';
-    }
-    function alpha(v) {
-      if (isNaN(v)) return 0;
-      if (diverging) {
-        var span = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
-        return Math.max(0.08, Math.min(1, Math.abs(v) / span));
+    var diverging = x.scale === 'diverging', bound = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
+    // Day and month names in the page's own language.
+    var lang = document.documentElement.lang || 'en';
+    function name(opts, d) { try { return new Intl.DateTimeFormat(lang, Object.assign({ timeZone: 'UTC' }, opts)).format(d); } catch (e) { return new Intl.DateTimeFormat('en', Object.assign({ timeZone: 'UTC' }, opts)).format(d); } }
+    var days = [0, 2, 4].map(function (d) { return [d, name({ weekday: 'short' }, new Date(Date.UTC(2024, 0, 1 + d)))]; });
+    var W = this._figW(), left = Math.ceil(Math.max.apply(null, days.map(function (d) { return okuTextW(d[1], 'tick'); }))) + 8;
+    var first = new Date(Date.UTC(year, 0, 1)), dow0 = (first.getUTCDay() + 6) % 7;
+    var nDays = (Date.UTC(year + 1, 0, 1) - Date.UTC(year, 0, 1)) / 86400000;
+    var weeks = Math.ceil((dow0 + nDays) / 7);
+    /* A year is 53 columns. Where they would be under 9px the year is
+       folded into rows of whole months' worth of weeks, so a phone gets
+       cells a finger can hit instead of a strip of dust. */
+    var bands = Math.max(1, Math.ceil(weeks * 11 / (W - left))), per = Math.ceil(weeks / bands);
+    var pitch = Math.min(17, (W - left) / per), cell = pitch - Math.max(2, pitch * 0.16), bandH = 7 * pitch + 24;
+    var H = bands * bandH + 26;
+    var parts = [this._open(W, H, 'okc-calendar', readingWord(['activity calendar {0}', year]))];
+    for (var b = 0; b < bands; b++) days.forEach(function (d) {
+      parts.push('<text x="0" y="' + (b * bandH + 18 + d[0] * pitch + cell / 2 + 4).toFixed(1) + '" class="okc-tick okc-calendar-label">' + escapeXml(d[1]) + '</text>');
+    });
+    var lastMonth = -1;
+    for (var i = 0; i < nDays; i++) {
+      var date = new Date(Date.UTC(year, 0, 1 + i)), iso = date.toISOString().slice(0, 10);
+      var week = Math.floor((dow0 + i) / 7), row = (dow0 + i) % 7, band = Math.floor(week / per), col = week % per;
+      var px = left + col * pitch, py = band * bandH + 18 + row * pitch;
+      var has = dv[iso] !== undefined && !isNaN(+dv[iso]), val = +dv[iso];
+      // A month is named over its first whole week.
+      if (date.getUTCMonth() !== lastMonth && (row === 0 || i === 0)) {
+        lastMonth = date.getUTCMonth();
+        var mn = name({ month: 'short' }, date);
+        if (px + okuTextW(mn, 'tick') <= W) parts.push('<text x="' + px.toFixed(1) + '" y="' + (band * bandH + 11) + '" class="okc-tick okc-calendar-month">' + escapeXml(mn) + '</text>');
       }
-      var span2 = (vmax - vmin) || 1;
-      return Math.max(0.08, Math.min(1, (v - vmin) / span2));
+      var fill = !has ? 'var(--chart-grid)' : diverging ? okuDiv(val / bound) : okuSeq(0.12 + 0.88 * (val - vmin) / ((vmax - vmin) || 1));
+      parts.push('<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + cell.toFixed(1) + '" height="' + cell.toFixed(1) + '" rx="' + Math.min(3, cell / 4).toFixed(1) + '" fill="' + fill + '" class="okc-calendar-cell" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: iso, kv: has ? [{ kit: 'value', v: fmtReading(val) }] : [{ kit: 'value', vkit: 'no data' }] })) + '"><title>' + escapeXml(iso + (has ? ' · ' + fmtReading(val) : '')) + '</title></rect>');
     }
-    var cell = 14, gap = 2;
-    // 22 was a couple of pixels short of the three-letter day names it
-    // holds, so "Mon" arrived as "on" against the left edge of the
-    // viewBox — visible on the reference page, with no long label
-    // needed to trigger it.
-    var dayLabelW = 34, monthLabelH = 18;
-    var titleTop = this._title ? 28 : 4;
-    // 53 columns covers any year (≤ 53 ISO weeks). Render starting Monday.
-    var weekCols = 53;
-    var W = dayLabelW + weekCols * (cell + gap) + 12;
-    var H = titleTop + monthLabelH + 7 * (cell + gap) + 16;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || ('Activity calendar ' + year)) + '" class="okc-svg okc-calendar">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Day-of-week labels (Mon, Wed, Fri only — typical convention).
-    var dayLabels = ['Mon', '', 'Wed', '', 'Fri', '', ''];
-    for (var d = 0; d < 7; d++) {
-      if (!dayLabels[d]) continue;
-      var dy = titleTop + monthLabelH + d * (cell + gap) + cell / 2 + 4;
-      parts.push('<text x="' + (dayLabelW - 6) + '" y="' + dy + '" text-anchor="end" class="okc-calendar-label">' + dayLabels[d] + '</text>');
-    }
-    // Walk the year.
-    var start = new Date(year, 0, 1);
-    var jsDay = start.getDay();   // 0=Sun..6=Sat
-    var dow0 = (jsDay + 6) % 7;   // 0=Mon..6=Sun
-    var msPerDay = 86400000;
-    var cursor = new Date(year, 0, 1);
-    var monthAt = {};
-    var col = 0;
-    var pad2 = function (n) { return n < 10 ? '0' + n : '' + n; };
-    while (cursor.getFullYear() === year) {
-      var dayIso = cursor.getFullYear() + '-' + pad2(cursor.getMonth() + 1) + '-' + pad2(cursor.getDate());
-      var dowJs = cursor.getDay();
-      var row = (dowJs + 6) % 7;
-      var px = dayLabelW + col * (cell + gap);
-      var py = titleTop + monthLabelH + row * (cell + gap);
-      var val = dv[dayIso];
-      var hasVal = (typeof val !== 'undefined') && !isNaN(+val);
-      var rectAlpha = hasVal ? alpha(+val).toFixed(3) : '0.08';
-      var rectFill = hasVal ? tone(+val) : 'var(--text-soft)';
-      var calPayload = JSON.stringify({
-        label: dayIso,
-        kv: hasVal ? [{ kit: 'value', v: fmtReading(+val) }] : [{ kit: 'value', vkit: 'no data' }]
-      });
-      parts.push('<rect x="' + px + '" y="' + py + '" width="' + cell + '" height="' + cell + '" rx="2" fill="' + rectFill + '" fill-opacity="' + rectAlpha + '" class="okc-calendar-cell" tabindex="0" data-hover-payload="' + escapeXml(calPayload) + '"><title>' + escapeXml(dayIso + (hasVal ? ' · ' + fmtReading(+val) : '')) + '</title></rect>');
-      // Record the column where a new month begins.
-      var mKey = cursor.getMonth();
-      if (monthAt[mKey] === undefined) monthAt[mKey] = col;
-      // Advance: stepping forward; column increments after Sun (row 6).
-      if (row === 6) col++;
-      cursor = new Date(cursor.getTime() + msPerDay);
-      // Also bump col if we filled the week before EOY — handle in row reset only.
-    }
-    // Month labels at their first columns.
-    var monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-    for (var m = 0; m < 12; m++) {
-      if (monthAt[m] === undefined) continue;
-      var mx = dayLabelW + monthAt[m] * (cell + gap);
-      parts.push('<text x="' + mx + '" y="' + (titleTop + 12) + '" class="okc-calendar-month">' + monthNames[m] + '</text>');
-    }
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    void dow0; // referenced for clarity above; not currently used after refactor
+    parts.push(okuScaleLegend(left, H - 14, 126, diverging ? -bound : vmin, diverging ? bound : vmax, diverging));
+    this._put(parts);
   }
 
   _renderTreemap() {
@@ -12450,191 +12024,101 @@ class OkuChart extends HTMLElement {
     var tree = (x.tree || []).filter(function (it) { return (+it.value || 0) > 0; })
       .sort(function (a, b) { return (+b.value || 0) - (+a.value || 0); });
     if (!tree.length) return;
-    var total = tree.reduce(function (s, it) { return s + Math.max(0, +it.value || 0); }, 0);
-    if (total <= 0) return;
-    var W = 640, H = this._title ? 360 : 320;
-    var titleTop = this._title ? 28 : 0;
-    var pad = 8;
-    var area = { x: pad, y: titleTop + pad, w: W - pad * 2, h: H - titleTop - pad * 2 };
-    var palette = __okuChartPalette;
-    // Squarified treemap — pure JS port. Goal: keep each row's aspect
-    // ratio near 1.
-    function worstRatio(row, w) {
-      var sum = row.reduce(function (s, n) { return s + n; }, 0);
-      var rMin = Math.min.apply(null, row), rMax = Math.max.apply(null, row);
-      var w2 = w * w, s2 = sum * sum;
-      return Math.max((w2 * rMax) / s2, s2 / (w2 * rMin));
+    var total = tree.reduce(function (s, it) { return s + (+it.value || 0); }, 0);
+    var W = this._figW(), H = Math.round(Math.max(240, Math.min(400, W * 0.46)));
+    // Squarified: each row is grown while its worst cell gets squarer.
+    function worst(row, w) {
+      var sum = row.reduce(function (s, r) { return s + r.a; }, 0), s2 = sum * sum;
+      return Math.max.apply(null, row.map(function (r) { return Math.max(w * w * r.a / s2, s2 / (w * w * r.a)); }));
     }
-    var rects = [];
-    function squarify(values, items, rect) {
-      var w = Math.min(rect.w, rect.h);
-      var row = [], rowItems = [];
-      while (values.length) {
-        var v = values[0], it = items[0];
-        var trial = row.concat([v]);
-        if (!row.length || worstRatio(trial, w) <= worstRatio(row, w)) {
-          row.push(v); rowItems.push(it);
-          values.shift(); items.shift();
-        } else {
-          layoutRow(row, rowItems, rect, w);
-          row = []; rowItems = [];
-          w = Math.min(rect.w, rect.h);
-        }
-      }
-      if (row.length) layoutRow(row, rowItems, rect, w);
+    var rects = [], rect = { x: 0, y: 0, w: W, h: H }, row = [];
+    function lay() {
+      var sum = row.reduce(function (s, r) { return s + r.a; }, 0), across = rect.w >= rect.h, w = across ? rect.h : rect.w, span = sum / w, at = 0;
+      row.forEach(function (r) {
+        var len = r.a / sum * w;
+        rects.push(across ? { x: rect.x, y: rect.y + at, w: span, h: len, item: r.item, i: r.i } : { x: rect.x + at, y: rect.y, w: len, h: span, item: r.item, i: r.i });
+        at += len;
+      });
+      if (across) { rect.x += span; rect.w -= span; } else { rect.y += span; rect.h -= span; }
+      row = [];
     }
-    function layoutRow(row, rowItems, rect, w) {
-      var sum = row.reduce(function (s, n) { return s + n; }, 0);
-      var span = sum / w;
-      if (rect.w >= rect.h) {
-        // Place horizontal column on the left of remaining rect (width=span).
-        var y = rect.y;
-        for (var i = 0; i < row.length; i++) {
-          var h = row[i] / sum * rect.h;
-          rects.push({ x: rect.x, y: y, w: span, h: h, item: rowItems[i] });
-          y += h;
-        }
-        rect.x += span; rect.w -= span;
-      } else {
-        // Horizontal row on top.
-        var x = rect.x;
-        for (var j = 0; j < row.length; j++) {
-          var ww = row[j] / sum * rect.w;
-          rects.push({ x: x, y: rect.y, w: ww, h: span, item: rowItems[j] });
-          x += ww;
-        }
-        rect.y += span; rect.h -= span;
-      }
-    }
-    var areaSize = area.w * area.h;
-    var scaled = tree.map(function (it) { return (Math.max(0, +it.value || 0) / total) * areaSize; });
-    squarify(scaled.slice(), tree.slice(), { x: area.x, y: area.y, w: area.w, h: area.h });
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Treemap') + '" class="okc-svg okc-treemap">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    tree.forEach(function (it, i) {
+      var r = { a: it.value / total * W * H, item: it, i: i }, w = Math.min(rect.w, rect.h);
+      if (row.length && worst(row.concat([r]), w) > worst(row, w)) lay();
+      row.push(r);
+    });
+    if (row.length) lay();
+    var parts = [this._open(W, H, 'okc-treemap', 'Treemap')];
     rects.forEach(function (r) {
-      // A cell carries its name in --surface, so its fill is opaque and
-      // the accent is the strong one: at 0.82 opacity on --accent the
-      // name measured 3.3:1 and the value 2.9:1 in light. Opaque, every
-      // palette colour clears 5:1 under --surface in both themes.
-      var color = (!r.item.color || r.item.color === 'accent') ? 'var(--accent-strong)' : (palette[r.item.color] || 'var(--accent-strong)');
-      var labelFits = (r.w > 50 && r.h > 22);
-      var v = +r.item.value || 0;
-      var share = v / total;
-      parts.push('<g class="okc-treemap-cell"><rect x="' + r.x.toFixed(1) + '" y="' + r.y.toFixed(1) + '" width="' + r.w.toFixed(1) + '" height="' + r.h.toFixed(1) + '" fill="' + color + '"' +
+      var v = +r.item.value || 0, share = v / total, cw = markSize(r.w - 2), ch = markSize(r.h - 2);
+      // Area is the only thing a cell says, so one hue, a step lighter for
+      // each smaller cell: neighbours part without a colour that would
+      // look like a category. An author's tone is one.
+      var fill = r.item.color ? __okuPickColor(r.item.color, 0) : 'var(--seq-' + Math.max(3, 8 - Math.floor(r.i / Math.max(1, tree.length) * 6)) + ')';
+      parts.push('<g class="okc-treemap-cell"><rect x="' + (r.x + 1).toFixed(1) + '" y="' + (r.y + 1).toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + ch.toFixed(1) + '" rx="5" fill="' + fill + '"' +
         ' tabindex="0"' +
         ' data-cell-label="' + escapeXml(r.item.label) + '"' +
         ' data-cell-value="' + v + '"' +
         ' data-cell-share="' + share.toFixed(4) + '">' +
         '<title>' + escapeXml(r.item.label + ': ' + fmtReading(v) + ' (' + Math.round(share * 100) + '%)') + '</title>' +
       '</rect>');
-      if (labelFits) {
-        // Fit the name to ITS OWN CELL, not to the chart: a name wider
-        // than its rectangle used to run across the neighbour, and the
-        // rightmost cell's ran off the viewBox. 13px bold ≈ 7px a
-        // character; the measured pass afterwards catches what the
-        // estimate misses.
-        var cellChars = Math.max(2, Math.floor((r.w - 14) / 7));
-        var cellLabel = r.item.label.length > cellChars
-          ? r.item.label.slice(0, cellChars - 1).replace(/\s+$/, '') + '…'
-          : r.item.label;
-        parts.push('<text x="' + (r.x + 8).toFixed(1) + '" y="' + (r.y + 18).toFixed(1) + '" class="okc-treemap-label">' + escapeXml(cellLabel) + '<title>' + escapeXml(r.item.label) + '</title></text>');
-        if (r.h > 38) parts.push('<text x="' + (r.x + 8).toFixed(1) + '" y="' + (r.y + 34).toFixed(1) + '" class="okc-treemap-value">' + escapeXml(fmtNum(v)) + '</text>');
+      // Fitted to ITS OWN cell by measurement; a cell with no room for a
+      // readable prefix is read off its reading.
+      var room = cw - 18, name = String(r.item.label || '');
+      if (ch >= 26 && room >= Math.min(okuTextW(name, 'value'), okuTextW('nnnn', 'value'))) {
+        var short = okuCut(name, room, 'value');
+        parts.push('<text x="' + (r.x + 10).toFixed(1) + '" y="' + (r.y + 20).toFixed(1) + '" class="okc-treemap-label okc-ink">' + escapeXml(short) + (short === name ? '' : '<title>' + escapeXml(name) + '</title>') + '</text>');
+        var num = fmtNum(v), both = num + ' · ' + Math.round(share * 100) + '%';
+        var word = okuTextW(both, 'tick') <= room ? both : okuTextW(num, 'tick') <= room ? num : '';
+        if (word && ch >= 42) parts.push('<text x="' + (r.x + 10).toFixed(1) + '" y="' + (r.y + 36).toFixed(1) + '" class="okc-tick okc-treemap-value okc-ink">' + escapeXml(word) + '</text>');
       }
       parts.push('</g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
+    __okuInk(this);
   }
 
   _renderRidgeline() {
     var x = (this._extras && this._extras.ridgeline) || {};
     var distributions = x.distributions || [];
     if (distributions.length < 2) return;
-    var W = 640;
-    var rowH = 56;
-    var titleTop = this._title ? 36 : 16;
-    var H = titleTop + distributions.length * rowH + 18;
-    // One line only: a ridgeline's rows overlap by design, so a second
-    // line would sit under the curve of the row above it.
-    var labelFit = okuFitLabelGutter(distributions.map(function (d) { return d.label || ''; }),
-                                     { width: W, fontPx: 12 });
-    var pad = { left: labelFit.gutter, right: 24 };
-    var plotW = W - pad.left - pad.right;
-    // Expose layout for the parallel-cursor wiring (see
-    // _wireRidgelineCursor below). Bin width + plot bounds are
-    // recovered there from these attributes so the cursor knows
-    // which x value the pointer maps to.
-    this.setAttribute('data-ridge-pad-left', pad.left);
-    this.setAttribute('data-ridge-pad-right', pad.right);
-    this.setAttribute('data-ridge-title-top', titleTop);
-    this.setAttribute('data-ridge-row-h', rowH);
-    this.setAttribute('data-ridge-w', W);
-    this.setAttribute('data-ridge-h', H);
-    // Global domain.
-    var allVals = [];
-    distributions.forEach(function (d) { (d.values || []).forEach(function (v) { allVals.push(+v); }); });
-    var lo = Math.min.apply(null, allVals), hi = Math.max.apply(null, allVals);
-    if (lo === hi) { lo -= 1; hi += 1; }
-    // Each ridge: bin its values into ~30 bins over [lo,hi].
-    var bins = 30, binW = (hi - lo) / bins;
-    var palette = __okuChartPalette;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Ridgeline') + '" class="okc-svg okc-ridgeline">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    var names = distributions.map(function (d, i) { return d.label || readingWord(['distribution {0}', i + 1]); });
+    var all = [];
+    distributions.forEach(function (d) { (d.values || []).forEach(function (v) { all.push(+v); }); });
+    var lift = 26, f = this._rowFrame(names, { values: all, rowH: 40, top: 14 + lift });
+    // What the cursor needs to map a pointer back to a value.
+    this._ridge = { left: f.left, right: f.right, W: f.W };
+    var parts = [this._open(f.W, f.H, 'okc-ridgeline', 'Ridgeline'), f.axis];
     distributions.forEach(function (d, i) {
-      var counts = new Array(bins).fill(0);
-      (d.values || []).forEach(function (v) {
-        var idx = Math.min(bins - 1, Math.max(0, Math.floor(((+v) - lo) / (binW || 1))));
-        counts[idx]++;
-      });
-      var maxC = Math.max.apply(null, counts) || 1;
-      var baseY = titleTop + i * rowH + rowH - 8;
-      var ridgeH = rowH - 14;
-      function sx(bi) { return pad.left + (bi / (bins - 1)) * plotW; }
-      function sy(cnt) { return baseY - (cnt / maxC) * ridgeH; }
-      var color = palette[d.color] || palette.accent;
-      var pathPts = [];
-      pathPts.push('M ' + pad.left + ' ' + baseY);
-      counts.forEach(function (cnt, bi) { pathPts.push('L ' + sx(bi).toFixed(1) + ' ' + sy(cnt).toFixed(1)); });
-      pathPts.push('L ' + (pad.left + plotW) + ' ' + baseY + ' Z');
-      // Summary stats for the rich-hover tooltip — n / min / max /
-      // mean / median per distribution. The parallel cursor handles
-      // "value at pointer"; this tooltip covers the whole-row
-      // summary the cursor can't.
       var vs = (d.values || []).map(Number).filter(function (n) { return !isNaN(n); }).sort(function (a, b) { return a - b; });
-      var sum = vs.reduce(function (s, n) { return s + n; }, 0);
-      var mean = vs.length ? sum / vs.length : 0;
-      var median = vs.length ? (vs.length % 2 ? vs[(vs.length - 1) / 2] : (vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2) : 0;
-      var ridgePayload = JSON.stringify({
-        label: d.label || ('distribution ' + (i + 1)),
+      if (!vs.length) return;
+      var dens = okuDensity(vs, f.lo, f.hi, 90), base = f.top + i * f.rowH + f.rowH - 6, h = f.rowH + lift - 10;
+      var line = dens.map(function (p, k) { return (k ? 'L ' : 'M ') + f.sx(p.x).toFixed(1) + ' ' + (base - p.d * h).toFixed(1); }).join(' ');
+      var color = __okuPickColor(d.color, 0);
+      var mean = vs.reduce(function (s, n) { return s + n; }, 0) / vs.length;
+      var median = vs.length % 2 ? vs[(vs.length - 1) / 2] : (vs[vs.length / 2 - 1] + vs[vs.length / 2]) / 2;
+      var payload = JSON.stringify({
+        label: names[i],
         kv: [
           { kit: 'n',       v: String(vs.length) },
-          { kit: 'min',     v: fmtReading(vs.length ? vs[0] : 0) },
+          { kit: 'min',     v: fmtReading(vs[0]) },
           { kit: 'median',  v: fmtReading(median) },
           { kit: 'mean',    v: fmtReading(mean) },
-          { kit: 'max',     v: fmtReading(vs.length ? vs[vs.length - 1] : 0) }
+          { kit: 'max',     v: fmtReading(vs[vs.length - 1]) }
         ]
       });
-      parts.push('<path d="' + pathPts.join(' ') + '" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-ridgeline-curve" tabindex="0" data-hover-payload="' + escapeXml(ridgePayload) + '"><title>' + escapeXml((d.label || 'distribution') + ': n=' + vs.length + ', median=' + fmtReading(median)) + '</title></path>');
-      parts.push('<text x="' + (pad.left - 10) + '" y="' + (baseY - 2) + '" text-anchor="end" class="okc-ridgeline-label">' + escapeXml(labelFit.fit(d.label || '')) + '<title>' + escapeXml(d.label || '') + '</title></text>');
+      // The card's own colour under each ridge first, so it stands in
+      // front of the one behind it instead of mixing with it.
+      parts.push('<g class="okc-hl-group"><path d="' + line + ' L ' + f.right + ' ' + base + ' L ' + f.left + ' ' + base + ' Z" class="okc-ridge-back"/>' +
+        '<path d="' + line + ' L ' + f.right + ' ' + base + ' L ' + f.left + ' ' + base + ' Z" fill="' + color + '" class="okc-ridgeline-curve" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(names[i] + ': n=' + vs.length + ', ' + readingWord('median') + '=' + fmtReading(median)) + '</title></path>' +
+        '<path d="' + line + '" stroke="' + color + '" class="okc-ridge-line" pointer-events="none"/></g>');
+      parts.push(f.fit.text(f.left - 12, base - 9, 'okc-ridgeline-label', names[i]));
     });
-    // X axis ticks (5).
-    var axisY = titleTop + distributions.length * rowH + 4;
-    var tickText = fmtTicks(evenTicks(lo, hi, 4));
-    for (var t = 0; t <= 4; t++) {
-      var v = lo + (t / 4) * (hi - lo);
-      var ax = pad.left + (t / 4) * plotW;
-      parts.push('<text x="' + ax + '" y="' + axisY + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-    }
-    // Parallel cursor — a single vertical line spanning every ridge
-    // that follows the pointer's X position. Sits inside the SVG so
-    // its coordinates use the same viewBox basis as the ridges.
-    parts.push('<line class="okc-ridge-cursor" x1="0" y1="' + titleTop + '" x2="0" y2="' + (titleTop + distributions.length * rowH) + '" stroke-width="1" pointer-events="none" visibility="hidden"/>');
-    parts.push('<text class="okc-ridge-cursor-label" x="0" y="' + (titleTop - 8) + '" text-anchor="middle" pointer-events="none" visibility="hidden"></text>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireRidgelineCursor(lo, hi);
+    // One line down through every ridge, following the pointer.
+    parts.push('<line class="okc-ridge-cursor" x1="0" y1="' + (f.top - lift) + '" x2="0" y2="' + f.foot + '" pointer-events="none" visibility="hidden"/>');
+    parts.push('<text class="okc-ridge-cursor-label" x="0" y="' + (f.top - lift - 3) + '" text-anchor="middle" pointer-events="none" visibility="hidden"></text>');
+    this._put(parts);
+    this._wireRidgelineCursor(f.lo, f.hi);
   }
   /* Parallel cursor for ridgeline charts. Listens to pointer moves
      on the SVG, projects the pointer's X back into the data domain
@@ -12648,10 +12132,7 @@ class OkuChart extends HTMLElement {
     var cursor = svg.querySelector('.okc-ridge-cursor');
     var label = svg.querySelector('.okc-ridge-cursor-label');
     if (!cursor || !label) return;
-    var padLeft = +self.getAttribute('data-ridge-pad-left');
-    var padRight = +self.getAttribute('data-ridge-pad-right');
-    var W = +self.getAttribute('data-ridge-w');
-    var plotW = W - padLeft - padRight;
+    var padLeft = this._ridge.left, plotW = this._ridge.right - padLeft;
     // Stash distributions so the cursor handler can compute the
     // density at the cursor x and surface it in the rich tooltip.
     var distributions = ((self._extras || {}).ridgeline || {}).distributions || [];
@@ -12685,10 +12166,10 @@ class OkuChart extends HTMLElement {
       // tooltip surfaces per-distribution density at the cursor x.
       var span = (hi - lo) || 1;
       var binW = span / 30;
-      var kv = distributions.map(function (d) {
+      var kv = distributions.map(function (d, i) {
         var vs = (d.values || []).map(Number).filter(function (n) { return !isNaN(n) && n >= v - binW && n <= v + binW; });
         var cnt = vs.length ? String(vs.length) : '·';
-        return d.label ? { k: d.label, v: cnt } : { kit: 'series', v: cnt };
+        return d.label ? { k: d.label, v: cnt } : { kit: ['distribution {0}', i + 1], v: cnt };
       });
       self._showCursorTip({
         labelKit: ['value ≈ {0}', fmtAt(v, (hi - lo) / plotW)],
@@ -12709,77 +12190,38 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.funnel) || {};
     var stages = x.stages || [];
     if (stages.length < 2) return;
-    // Layout columns (anchored to a fixed grid so every label,
-    // value, and percentage line up — previously each row's label
-    // sat at the band edge, so labels staggered as the funnel
-    // narrowed).
-    //
-    //   [ label-col ]   [ band ]   [ value-col ][ pct-col ]
-    //   right-anchored             right-aligned   right-aligned
-    //
-    // Numbers right-align so the digits stack visually.
-    // The label column sizes itself to the labels; a fixed width
-    // clipped anything longer at the SVG's left edge. Everything
-    // downstream shifts by the same delta so the grid stays aligned.
-    var funnelFit = okuFitLabelGutter(stages.map(function (s) { return s.label || ''; }),
-                                      { width: 540, fontPx: 11, minW: 120, maxFrac: 0.42 });
-    var shift          = funnelFit.gutter - 168;
-    var labelColRight = funnelFit.gutter; // x where label text ends
-    var bandLeft       = 184 + shift;  // x of band's leftmost extent
-    var bandRight      = bandLeft + 200; // x of band's rightmost extent
-    var bandMaxW       = bandRight - bandLeft;
-    var valueColRight  = 470 + shift;  // value text right-aligned to here
-    var pctColRight    = 528 + shift;  // percentage text right-aligned to here
-    var W              = 540 + shift;
-    var stageH         = 56;
-    var titleTop       = this._title ? 36 : 12;
-    var H              = titleTop + stages.length * stageH + 12;
     var maxVal = stages.reduce(function (m, s) { return Math.max(m, +s.value || 0); }, 0);
     if (maxVal <= 0) return;
-    var palette = __okuChartPalette;
-    var bandCenter = (bandLeft + bandRight) / 2;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Funnel') + '" class="okc-svg okc-funnel">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    var W = this._figW(), rowH = 46;
+    var fit = okuFitLabelGutter(stages.map(function (s) { return s.label || ''; }), { width: W, maxFrac: 0.34, maxLines: 2 });
+    var nums = stages.map(function (s) { return fmtNum(+s.value || 0); });
+    var numW = Math.max.apply(null, nums.map(function (t) { return okuTextW(t, 'value'); }));
+    // Names, bands, numbers and shares each in their own column.
+    var left = fit.gutter, pctX = W, numX = W - 48, right = numX - numW - 16, mid = (left + right) / 2;
+    var first = +stages[0].value || 1, H = stages.length * rowH + 2;
+    var parts = [this._open(W, H, 'okc-funnel', 'Funnel')];
     stages.forEach(function (st, i) {
-      var v = +st.value || 0;
-      var next = stages[i + 1];
-      var nv = next ? (+next.value || 0) : v;
-      var topW = (v / maxVal) * bandMaxW;
-      var botW = (nv / maxVal) * bandMaxW;
-      var y = titleTop + i * stageH;
-      var nextY = titleTop + (i + 1) * stageH;
-      var color = palette[st.color] || palette.accent;
-      var pts = [
-        (bandCenter - topW / 2).toFixed(1) + ',' + y,
-        (bandCenter + topW / 2).toFixed(1) + ',' + y,
-        (bandCenter + botW / 2).toFixed(1) + ',' + nextY,
-        (bandCenter - botW / 2).toFixed(1) + ',' + nextY
-      ].join(' ');
-      var firstVal = +stages[0].value || 1;
-      var share = v / firstVal;
-      var pct = Math.round(share * 100);
-      // Drop-off vs the previous stage — null on the first stage,
-      // negative shouldn't happen in a funnel (sanity-clamped).
-      var prev = i > 0 ? (+stages[i - 1].value || 0) : null;
-      var drop = (prev !== null && prev > 0) ? Math.max(0, Math.round((1 - v / prev) * 100)) : null;
-      parts.push('<polygon points="' + pts + '" fill="' + color + '" fill-opacity="' + (0.82 - i * 0.08).toFixed(2) + '" class="okc-funnel-band"' +
+      var v = +st.value || 0, nv = stages[i + 1] ? (+stages[i + 1].value || 0) : v;
+      // Each band is the stage's own width for its height, then the slope
+      // to the next: a width that can be compared, and a loss that shows.
+      var a = Math.max(2, v / maxVal * (right - left)) / 2, b = Math.max(2, nv / maxVal * (right - left)) / 2;
+      var y = i * rowH + 1, y1 = y + 28, y2 = y + rowH;
+      var share = v / first, pct = Math.round(share * 100), prev = i > 0 ? (+stages[i - 1].value || 0) : null;
+      var drop = prev ? Math.max(0, Math.round((1 - v / prev) * 100)) : null;
+      var color = __okuPickColor(st.color, 0);
+      parts.push('<g class="okc-hl-group">' + (i < stages.length - 1 ? '<polygon points="' + [[mid - a, y1], [mid + a, y1], [mid + b, y2], [mid - b, y2]].map(function (p) { return p[0].toFixed(1) + ',' + p[1]; }).join(' ') + '" fill="' + color + '" class="okc-funnel-slope"/>' : '') +
+        '<rect x="' + (mid - a).toFixed(1) + '" y="' + y + '" width="' + (2 * a).toFixed(1) + '" height="28" rx="' + Math.min(4, a).toFixed(1) + '" fill="' + color + '" class="okc-funnel-band"' +
         ' tabindex="0"' +
         ' data-stage-label="' + escapeXml(st.label || '') + '"' +
         ' data-stage-value="' + v + '"' +
         ' data-stage-share="' + share.toFixed(4) + '"' +
         (drop !== null ? (' data-stage-drop="' + drop + '"') : '') +
-        '><title>' + escapeXml((st.label || '') + ': ' + fmtReading(v) + ' (' + pct + '%)') + '</title></polygon>');
-      var textY = y + stageH / 2 + 4;
-      // Three fixed columns — labels, values, percentages — all
-      // right-anchored to their column edge so digits stack and
-      // labels line up regardless of band width.
-      parts.push('<text x="' + labelColRight + '" y="' + textY + '" text-anchor="end" class="okc-funnel-label">' + escapeXml(funnelFit.fit(st.label || '')) + '<title>' + escapeXml(st.label || '') + '</title></text>');
-      parts.push('<text x="' + valueColRight + '" y="' + textY + '" text-anchor="end" class="okc-funnel-value">' + escapeXml(fmtNum(v)) + '</text>');
-      parts.push('<text x="' + pctColRight + '" y="' + textY + '" text-anchor="end" class="okc-funnel-pct">' + pct + '%</text>');
+        '><title>' + escapeXml((st.label || '') + ': ' + fmtReading(v) + ' (' + pct + '%)') + '</title></rect></g>');
+      parts.push(fit.text(left - 12, y + 14, 'okc-funnel-label', st.label || ''));
+      parts.push('<text x="' + numX + '" y="' + (y + 18) + '" text-anchor="end" class="okc-value okc-funnel-value">' + escapeXml(nums[i]) + '</text>');
+      parts.push('<text x="' + pctX + '" y="' + (y + 18) + '" text-anchor="end" class="okc-tick okc-funnel-pct">' + pct + '%</text>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   /* ---------------- Tier 3 — sankey ----------------
@@ -12789,104 +12231,74 @@ class OkuChart extends HTMLElement {
      ribbons whose thickness matches link.value. */
   _renderSankey() {
     var x = (this._extras && this._extras.sankey) || {};
-    var nodes = (x.nodes || []).slice();
+    var nodes = (x.nodes || []).map(function (n) { return Object.assign({}, n); });
     var links = (x.links || []).slice();
     if (nodes.length < 2 || !links.length) return;
-    var palette = __okuChartPalette;
-    // Index nodes by id; compute incoming/outgoing totals.
     var byId = {};
-    nodes.forEach(function (n) { n._in = 0; n._out = 0; n._adj = []; byId[n.id] = n; });
+    nodes.forEach(function (n) { n._in = 0; n._out = 0; n._col = 0; n._from = []; byId[n.id] = n; });
+    links = links.filter(function (l) { return byId[l.source] && byId[l.target] && l.source !== l.target; });
     links.forEach(function (l) {
-      var s = byId[l.source], t = byId[l.target];
-      if (!s || !t) return;
       var v = +l.value || 1;
-      s._out += v; t._in += v;
-      s._adj.push(l);
+      byId[l.source]._out += v; byId[l.target]._in += v;
+      byId[l.target]._from.push({ from: l.source, v: v });
     });
-    // BFS columns from any node with no incoming edges (sources).
-    nodes.forEach(function (n) { n._col = (n._in === 0 && n._out > 0) ? 0 : -1; });
-    var queue = nodes.filter(function (n) { return n._col === 0; });
-    while (queue.length) {
-      var n = queue.shift();
-      n._adj.forEach(function (l) {
-        var t = byId[l.target];
-        if (t && (t._col === -1 || t._col < n._col + 1)) {
-          t._col = n._col + 1;
-          queue.push(t);
-        }
+    // A node's column is the longest path to it. Bounded by the node count,
+    // so a cycle in the data stops instead of pushing columns for ever.
+    for (var pass = 0; pass < nodes.length; pass++) {
+      var moved = false;
+      links.forEach(function (l) {
+        var s = byId[l.source], t = byId[l.target];
+        if (t._col < s._col + 1 && s._col + 1 < nodes.length) { t._col = s._col + 1; moved = true; }
       });
+      if (!moved) break;
     }
-    // Sinks without any outgoing — put them at last column.
-    var maxCol = 0;
-    nodes.forEach(function (n) { if (n._col > maxCol) maxCol = n._col; });
-    nodes.forEach(function (n) { if (n._col === -1) n._col = maxCol; });
-    // Layout: equally-spaced columns; within a column, stack by total flow.
-    var W = 640, H = this._title ? 360 : 320;
-    var titleTop = this._title ? 28 : 12;
-    var pad = { left: 12, right: 12, top: titleTop, bottom: 12 };
-    var plotW = W - pad.left - pad.right;
-    var plotH = H - pad.top - pad.bottom;
-    var nodeW = 14;
-    var gap = 6;
+    var maxCol = Math.max.apply(null, nodes.map(function (n) { return n._col; }));
+    // What ends, ends at the right edge.
+    nodes.forEach(function (n) { if (!n._out) n._col = maxCol; });
     var cols = [];
-    for (var c = 0; c <= maxCol; c++) cols.push([]);
-    nodes.forEach(function (n) { cols[n._col].push(n); });
-    var colX = function (c) {
-      if (cols.length <= 1) return pad.left + plotW / 2 - nodeW / 2;
-      return pad.left + (c / (cols.length - 1)) * (plotW - nodeW);
-    };
-    cols.forEach(function (col) {
-      var totalFlow = col.reduce(function (s, n) { return s + Math.max(n._in, n._out, 1); }, 0);
-      var avail = plotH - (col.length - 1) * gap;
-      var y = pad.top;
-      col.forEach(function (n) {
-        n._h = Math.max(8, (Math.max(n._in, n._out, 1) / totalFlow) * avail);
-        n._y = y;
-        y += n._h + gap;
-      });
+    for (var c = 0; c <= maxCol; c++) cols.push(nodes.filter(function (n) { return n._col === c; }));
+    var W = this._figW(), tall = Math.max.apply(null, cols.map(function (q) { return q.length; }));
+    var H = Math.round(Math.max(220, Math.min(420, W * 0.44), tall * 34)), nodeW = 12, gap = 14;
+    // One scale for the whole figure: a unit of flow is the same height in
+    // every column, so a node can be compared with any other.
+    var scale = Math.min.apply(null, cols.filter(function (q) { return q.length; }).map(function (q) {
+      return (H - (q.length - 1) * gap) / q.reduce(function (s, n) { return s + Math.max(n._in, n._out, 1); }, 0);
+    }));
+    var colGap = maxCol ? (W - nodeW) / maxCol : 0;
+    // Each column in the order of what feeds it, so ribbons cross less.
+    cols.forEach(function (col, ci) {
+      col.forEach(function (n) { n._h = Math.max(3, Math.max(n._in, n._out, 1) * scale); });
+      if (ci) {
+        col.forEach(function (n, i) {
+          var w = n._from.reduce(function (s, e) { return s + e.v; }, 0);
+          n._at = w ? n._from.reduce(function (s, e) { return s + e.v * (byId[e.from]._y + byId[e.from]._h / 2 || 0); }, 0) / w : i * 1e3;
+        });
+        col.sort(function (a, b) { return a._at - b._at; });
+      }
+      var used = col.reduce(function (s, n) { return s + n._h; }, 0) + (col.length - 1) * gap, y = Math.max(0, (H - used) / 2);
+      col.forEach(function (n) { n._x = ci * colGap; n._y = y; y += n._h + gap; });
     });
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Sankey') + '" class="okc-svg okc-sankey">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Track running source/target heights so concurrent links stack.
-    nodes.forEach(function (n) { n._srcUsed = 0; n._tgtUsed = 0; });
-    // Ribbons — draw before nodes so the rectangles cap the band edges.
+    nodes.forEach(function (n, i) { n._color = __okuPickColor(n.color, i); n._s = 0; n._t = 0; });
+    var parts = [this._open(W, H, 'okc-sankey', 'Sankey')];
+    links.slice().sort(function (a, b) { return byId[a.target]._y - byId[b.target]._y; }).forEach(function (l) { l._sy = byId[l.source]._y + byId[l.source]._s; byId[l.source]._s += (+l.value || 1) * scale; });
+    links.slice().sort(function (a, b) { return byId[a.source]._y - byId[b.source]._y; }).forEach(function (l) { l._ty = byId[l.target]._y + byId[l.target]._t; byId[l.target]._t += (+l.value || 1) * scale; });
     links.forEach(function (l) {
-      var s = byId[l.source], t = byId[l.target];
-      if (!s || !t) return;
-      var v = +l.value || 1;
-      var sH = Math.max(1, (v / Math.max(s._out, 1)) * s._h);
-      var tH = Math.max(1, (v / Math.max(t._in, 1)) * t._h);
-      var sx = colX(s._col) + nodeW;
-      var tx = colX(t._col);
-      var sy = s._y + s._srcUsed;
-      var ty = t._y + t._tgtUsed;
-      s._srcUsed += sH;
-      t._tgtUsed += tH;
-      var mx = (sx + tx) / 2;
-      var d = 'M ' + sx + ' ' + sy +
-              ' C ' + mx + ' ' + sy + ', ' + mx + ' ' + ty + ', ' + tx + ' ' + ty +
-              ' L ' + tx + ' ' + (ty + tH) +
-              ' C ' + mx + ' ' + (ty + tH) + ', ' + mx + ' ' + (sy + sH) + ', ' + sx + ' ' + (sy + sH) +
-              ' Z';
-      var color = palette[s.color] || palette.accent;
-      var payload = JSON.stringify({
-        label: (l.label || (s.label || s.id) + ' → ' + (t.label || t.id)),
-        kv: [{ kit: 'flow', v: fmtReading(v) }]
-      });
-      parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.32" class="okc-sankey-link" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((l.label || (s.label || s.id) + ' → ' + (t.label || t.id)) + ': ' + fmtReading(v)) + '</title></path>');
+      var s = byId[l.source], t = byId[l.target], v = +l.value || 1, h = Math.max(1, v * scale);
+      var x0 = s._x + nodeW, x1 = t._x, m = (x0 + x1) / 2;
+      function f(n) { return n.toFixed(1); }
+      var d = 'M ' + f(x0) + ' ' + f(l._sy) + ' C ' + f(m) + ' ' + f(l._sy) + ' ' + f(m) + ' ' + f(l._ty) + ' ' + f(x1) + ' ' + f(l._ty) +
+        ' L ' + f(x1) + ' ' + f(l._ty + h) + ' C ' + f(m) + ' ' + f(l._ty + h) + ' ' + f(m) + ' ' + f(l._sy + h) + ' ' + f(x0) + ' ' + f(l._sy + h) + ' Z';
+      var name = l.label || (s.label || s.id) + ' → ' + (t.label || t.id);
+      parts.push('<path d="' + d + '" fill="' + s._color + '" class="okc-sankey-link" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'flow', v: fmtReading(v) }] })) + '"><title>' + escapeXml(name + ': ' + fmtReading(v)) + '</title></path>');
     });
-    // Node rectangles + labels.
     nodes.forEach(function (n) {
-      var nx = colX(n._col);
-      var color = palette[n.color] || palette.accent;
-      parts.push('<rect x="' + nx + '" y="' + n._y + '" width="' + nodeW + '" height="' + n._h + '" fill="' + color + '" class="okc-sankey-node"><title>' + escapeXml((n.label || n.id) + ': ' + fmtReading(Math.max(n._in, n._out))) + '</title></rect>');
-      var labelX = nx + (n._col === cols.length - 1 ? -6 : nodeW + 6);
-      var anchor = n._col === cols.length - 1 ? 'end' : 'start';
-      parts.push('<text x="' + labelX + '" y="' + (n._y + n._h / 2 + 4) + '" text-anchor="' + anchor + '" class="okc-sankey-label">' + escapeXml(n.label || n.id) + '</text>');
+      var last = n._col === maxCol, sum = Math.max(n._in, n._out), full = n.label || n.id;
+      parts.push('<rect x="' + n._x.toFixed(1) + '" y="' + n._y.toFixed(1) + '" width="' + nodeW + '" height="' + n._h.toFixed(1) + '" rx="3" fill="' + n._color + '" class="okc-sankey-node"><title>' + escapeXml(full + ': ' + fmtReading(sum)) + '</title></rect>');
+      var num = fmtNum(sum), room = Math.max(40, (maxCol > 1 ? colGap : colGap * 0.45) - nodeW - 18 - (okuTextW(num, 'tick') + 6));
+      var short = okuCut(full, room);
+      parts.push('<text x="' + (n._x + (last ? -8 : nodeW + 8)).toFixed(1) + '" y="' + (n._y + n._h / 2 + 4).toFixed(1) + '" text-anchor="' + (last ? 'end' : 'start') + '" class="okc-sankey-label" pointer-events="none">' + escapeXml(short) + '<tspan class="okc-sankey-num" dx="6">' + escapeXml(num) + '</tspan>' + (short === full ? '' : '<title>' + escapeXml(full) + '</title>') + '</text>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   /* ---------------- Tier 3 — network ----------------
@@ -12897,94 +12309,74 @@ class OkuChart extends HTMLElement {
      graph-viz of thousands. */
   _renderNetwork() {
     var x = (this._extras && this._extras.network) || {};
-    var nodes = (x.nodes || []).slice();
-    var links = (x.links || []).slice();
+    var nodes = (x.nodes || []).map(function (n) { return Object.assign({}, n); });
+    var byId = {}, adj = {};
+    nodes.forEach(function (n) { byId[n.id] = n; adj[n.id] = 0; });
+    var links = (x.links || []).filter(function (l) { return byId[l.source] && byId[l.target]; });
     if (nodes.length < 2 || !links.length) return;
-    var palette = __okuChartPalette;
-    var W = 640, H = this._title ? 460 : 420;
-    var titleTop = this._title ? 28 : 12;
-    var byId = {};
-    var cx = W / 2, cy = (titleTop + H) / 2;
-    var R = Math.min(W, H) / 2 - 60;
-    nodes.forEach(function (n, i) {
-      var a = (i / nodes.length) * Math.PI * 2;
-      n._x = cx + R * Math.cos(a);
-      n._y = cy + R * Math.sin(a);
-      byId[n.id] = n;
-    });
-    // Build neighbour map for the attraction step.
-    var adj = {};
-    nodes.forEach(function (n) { adj[n.id] = []; });
-    links.forEach(function (l) {
-      if (!byId[l.source] || !byId[l.target]) return;
-      adj[l.source].push(l.target);
-      adj[l.target].push(l.source);
-    });
-    // Fruchterman-Reingold-ish — k = ideal distance.
-    var area = (W - 80) * (H - 80);
-    var k = Math.sqrt(area / nodes.length);
-    var iterations = 60;
-    var temp = R / 3;
-    for (var step = 0; step < iterations; step++) {
-      // Repulsion.
-      nodes.forEach(function (a) { a._dx = 0; a._dy = 0; });
-      for (var i = 0; i < nodes.length; i++) {
-        for (var j = i + 1; j < nodes.length; j++) {
-          var a = nodes[i], b = nodes[j];
-          var dx = a._x - b._x, dy = a._y - b._y;
-          var dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-          var f = (k * k) / dist;
-          var ux = dx / dist, uy = dy / dist;
-          a._dx += ux * f; a._dy += uy * f;
-          b._dx -= ux * f; b._dy -= uy * f;
-        }
+    links.forEach(function (l) { adj[l.source]++; adj[l.target]++; });
+    var W = this._figW(), H = Math.round(Math.max(280, Math.min(440, W * 0.56, 200 + nodes.length * 22)));
+    // Fruchterman–Reingold on a unit plane from a fixed start, so a page
+    // draws the same graph every time; then fitted to the card.
+    var N = nodes.length, k = 1 / Math.sqrt(N), temp = 0.12;
+    nodes.forEach(function (n, i) { var a = i / N * Math.PI * 2; n._x = 0.5 + 0.4 * Math.cos(a); n._y = 0.5 + 0.4 * Math.sin(a); });
+    for (var step = 0; step < 240; step++) {
+      nodes.forEach(function (n) { n._dx = (0.5 - n._x) * 0.06; n._dy = (0.5 - n._y) * 0.06; });
+      for (var i = 0; i < N; i++) for (var j = i + 1; j < N; j++) {
+        var a = nodes[i], b = nodes[j], dx = a._x - b._x, dy = a._y - b._y, dist = Math.hypot(dx, dy) || 0.001, f = k * k / dist;
+        a._dx += dx / dist * f; a._dy += dy / dist * f; b._dx -= dx / dist * f; b._dy -= dy / dist * f;
       }
-      // Attraction (only along edges).
       links.forEach(function (l) {
-        var a = byId[l.source], b = byId[l.target];
-        if (!a || !b) return;
-        var dx = a._x - b._x, dy = a._y - b._y;
-        var dist = Math.sqrt(dx * dx + dy * dy) || 0.01;
-        var f = (dist * dist) / k;
-        var ux = dx / dist, uy = dy / dist;
-        a._dx -= ux * f; a._dy -= uy * f;
-        b._dx += ux * f; b._dy += uy * f;
+        var a = byId[l.source], b = byId[l.target], dx = a._x - b._x, dy = a._y - b._y, dist = Math.hypot(dx, dy) || 0.001, f = dist * dist / k;
+        a._dx -= dx / dist * f; a._dy -= dy / dist * f; b._dx += dx / dist * f; b._dy += dy / dist * f;
       });
-      // Apply, clamp to viewbox.
       nodes.forEach(function (n) {
-        var disp = Math.sqrt(n._dx * n._dx + n._dy * n._dy) || 0.01;
-        n._x += (n._dx / disp) * Math.min(disp, temp);
-        n._y += (n._dy / disp) * Math.min(disp, temp);
-        n._x = Math.max(40, Math.min(W - 40, n._x));
-        n._y = Math.max(titleTop + 20, Math.min(H - 20, n._y));
+        var disp = Math.hypot(n._dx, n._dy) || 0.001, go = Math.min(disp, temp);
+        n._x += n._dx / disp * go; n._y += n._dy / disp * go;
       });
-      temp *= 0.92;
+      temp *= 0.982;
     }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Network') + '" class="okc-svg okc-network">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Edges first (drawn under nodes). Tagged with source / target so
-    // the drag handler can locate every edge touching a moved node.
+    var fit = okuFitLabelGutter(nodes.map(function (n) { return n.label || n.id; }), { width: W, maxFrac: 0.3, pad: 0 });
+    var side = Math.min(W * 0.2, fit.gutter / 2 + 6), xs = nodes.map(function (n) { return n._x; }), ys = nodes.map(function (n) { return n._y; });
+    var x0 = Math.min.apply(null, xs), x1 = Math.max.apply(null, xs), y0 = Math.min.apply(null, ys), y1 = Math.max.apply(null, ys), kept = this._netMoved || {};
+    nodes.forEach(function (n) {
+      n._r = 8 + Math.min(10, adj[n.id] * 1.6);
+      n._x = side + (x1 > x0 ? (n._x - x0) / (x1 - x0) : 0.5) * (W - side * 2);
+      n._y = 34 + (y1 > y0 ? (n._y - y0) / (y1 - y0) : 0.5) * (H - 34 - 24);
+      // A node the reader moved stays where it was put.
+      if (kept[n.id]) { n._x = kept[n.id][0] * W; n._y = kept[n.id][1] * H; }
+    });
+    var most = Math.max.apply(null, links.map(function (l) { return +l.value || 0; }));
+    var parts = [this._open(W, H, 'okc-network', 'Network')];
     links.forEach(function (l) {
       var a = byId[l.source], b = byId[l.target];
-      if (!a || !b) return;
-      parts.push('<line data-source="' + escapeXml(String(l.source)) + '" data-target="' + escapeXml(String(l.target)) + '" x1="' + a._x.toFixed(1) + '" y1="' + a._y.toFixed(1) + '" x2="' + b._x.toFixed(1) + '" y2="' + b._y.toFixed(1) + '" class="okc-network-edge"/>');
+      parts.push('<line data-source="' + escapeXml(String(l.source)) + '" data-target="' + escapeXml(String(l.target)) + '" x1="' + a._x.toFixed(1) + '" y1="' + a._y.toFixed(1) + '" x2="' + b._x.toFixed(1) + '" y2="' + b._y.toFixed(1) + '" stroke-width="' + (most ? 1 + 3 * (+l.value || 0) / most : 1.5).toFixed(1) + '" class="okc-network-edge"/>');
     });
-    // Nodes use a translated group so drag updates one transform
-    // instead of three coordinate attributes. Layout positions are
-    // stored on data-x / data-y for the drag handler.
-    nodes.forEach(function (n) {
-      var color = palette[n.color] || palette.accent;
-      var deg = adj[n.id].length;
-      var r = 6 + Math.min(8, deg);
-      parts.push('<g class="okc-network-node" tabindex="0" data-node-id="' + escapeXml(String(n.id)) + '" data-x="' + n._x.toFixed(1) + '" data-y="' + n._y.toFixed(1) + '" transform="translate(' + n._x.toFixed(1) + ',' + n._y.toFixed(1) + ')" data-hover-payload="' + escapeXml(JSON.stringify({label: n.label || n.id, kv: [{kit: 'degree', v: String(deg)}], pinnable: false})) + '">' +
-        '<circle cx="0" cy="0" r="' + r + '" fill="' + color + '"/>' +
-        '<text x="0" y="' + (-r - 4).toFixed(1) + '" text-anchor="middle" class="okc-network-label">' + escapeXml(n.label || n.id) + '</text>' +
-        okuReadingTitle('{0} · degree {1}', n.label || n.id, deg) +
-        '</g>');
+    /* Each name goes above or below its node, whichever side covers less of
+       what is already there: other nodes and the names placed before it. */
+    var boxes = nodes.map(function (n) { return [n._x - n._r, n._y - n._r, n._x + n._r, n._y + n._r]; });
+    function covered(b, self) {
+      return boxes.reduce(function (s, o, i) {
+        if (i === self) return s;
+        return s + Math.max(0, Math.min(b[2], o[2]) - Math.max(b[0], o[0])) * Math.max(0, Math.min(b[3], o[3]) - Math.max(b[1], o[1]));
+      }, 0);
+    }
+    nodes.forEach(function (n, i) {
+      var name = String(n.label || n.id), short = fit.fit(name), w = okuTextW(short) / 2, best = null;
+      [-n._r - 7, n._r + 15].forEach(function (dy) {
+        var box = [n._x - w, n._y + dy - 12, n._x + w, n._y + dy + 4], cost = covered(box, i) + (box[1] < 0 || box[3] > H ? 1e6 : 0);
+        if (!best || cost < best.cost) best = { cost: cost, dy: dy, box: box };
+      });
+      boxes.push(best.box);
+      var deg = adj[n.id], shift = Math.max(2 - (n._x - w), 0) - Math.max(n._x + w - (W - 2), 0);
+      // A translated group: a drag updates one transform instead of three
+      // coordinates, and the drag handler reads data-x / data-y.
+      parts.push('<g class="okc-network-node" tabindex="0" data-node-id="' + escapeXml(String(n.id)) + '" data-x="' + n._x.toFixed(1) + '" data-y="' + n._y.toFixed(1) + '" transform="translate(' + n._x.toFixed(1) + ',' + n._y.toFixed(1) + ')" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'degree', v: String(deg) }], pinnable: false })) + '">' +
+        '<circle cx="0" cy="0" r="' + n._r.toFixed(1) + '" fill="' + __okuPickColor(n.color, 0) + '"/>' +
+        '<text x="' + shift.toFixed(1) + '" y="' + best.dy.toFixed(1) + '" text-anchor="middle" class="okc-network-label">' + escapeXml(short) + '</text>' +
+        okuReadingTitle('{0} · degree {1}', name, deg) + '</g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
     this._wireNetworkDrag();
   }
 
@@ -13010,6 +12402,7 @@ class OkuChart extends HTMLElement {
      copies of one rule, and the second one to change is the one that
      stops matching. */
   _wireNetworkDrag() {
+    var self = this;
     var svg = this.querySelector('.okc-network');
     if (!svg) return;
     var vb = (svg.getAttribute('viewBox') || '0 0 640 420').split(/\s+/).map(Number);
@@ -13026,6 +12419,8 @@ class OkuChart extends HTMLElement {
       node.setAttribute('transform', 'translate(' + nx.toFixed(1) + ',' + ny.toFixed(1) + ')');
       node.setAttribute('data-x', nx.toFixed(1));
       node.setAttribute('data-y', ny.toFixed(1));
+      // As a share of the figure, so a new layout puts it back.
+      (self._netMoved = self._netMoved || {})[id] = [nx / vb[2], ny / vb[3]];
       var edges = svg.querySelectorAll('line[data-source="' + CSS.escape(id) + '"], line[data-target="' + CSS.escape(id) + '"]');
       for (var i = 0; i < edges.length; i++) {
         var e = edges[i];
@@ -13119,113 +12514,51 @@ class OkuChart extends HTMLElement {
      unless the schema declares one. */
   _renderScatterMatrix() {
     var x = (this._extras && this._extras['scatter-matrix']) || {};
-    var vars = (x.variables || []).slice();
-    var records = (x.records || []).slice();
+    var vars = (x.variables || []).slice(), records = (x.records || []).slice();
     if (vars.length < 2 || records.length < 2) return;
-    var palette = __okuChartPalette;
-    var n = vars.length;
-    var W = 640, H = 640;
-    var titleTop = this._title ? 28 : 12;
-    var pad = 10;
-    var grid = W - pad * 2;
-    var cell = grid / n;
-    // Compute per-variable domains.
-    vars.forEach(function (v) {
-      if (Array.isArray(v.domain) && v.domain.length === 2) { v._lo = v.domain[0]; v._hi = v.domain[1]; return; }
-      var vs = records.map(function (r) { return +r[v.key]; }).filter(function (x) { return !isNaN(x); });
-      v._lo = vs.length ? Math.min.apply(null, vs) : 0;
-      v._hi = vs.length ? Math.max.apply(null, vs) : 1;
-      if (v._lo === v._hi) { v._lo -= 1; v._hi += 1; }
-    });
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + (titleTop + H + 12) + '" role="img" aria-label="' + escapeXml(this._title || 'Scatter matrix') + '" class="okc-svg okc-scatter-matrix">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Pearson correlation per off-diagonal pair, used both in the
-    // hover payload and in the on-cell text annotation so the reader
-    // sees the strength of the relationship without leaving the
-    // scatter matrix.
-    function correlation(xs, ys) {
-      var n = xs.length;
-      if (n < 2) return 0;
-      var mx = 0, my = 0;
-      for (var k = 0; k < n; k++) { mx += xs[k]; my += ys[k]; }
-      mx /= n; my /= n;
-      var num = 0, dx = 0, dy = 0;
-      for (var k2 = 0; k2 < n; k2++) {
-        var ex = xs[k2] - mx, ey = ys[k2] - my;
-        num += ex * ey; dx += ex * ex; dy += ey * ey;
-      }
-      var denom = Math.sqrt(dx * dy);
-      return denom > 0 ? num / denom : 0;
+    vars = okuDomains(vars, records);
+    var n = vars.length, W = this._figW(), size = Math.min(W, 640), cell = size / n, g = 3;
+    var parts = [this._open(size, size, 'okc-scatter-matrix', 'Scatter matrix').replace('<svg ', '<svg style="max-width:' + size + 'px" ')];
+    function correlation(a, b) {
+      var m = a.length, mx = 0, my = 0, num = 0, dx = 0, dy = 0;
+      if (m < 2) return 0;
+      a.forEach(function (v, i) { mx += v / m; my += b[i] / m; });
+      a.forEach(function (v, i) { num += (v - mx) * (b[i] - my); dx += (v - mx) * (v - mx); dy += (b[i] - my) * (b[i] - my); });
+      return dx * dy > 0 ? num / Math.sqrt(dx * dy) : 0;
     }
-    for (var i = 0; i < n; i++) {
-      for (var j = 0; j < n; j++) {
-        var cx = pad + j * cell;
-        var cy = titleTop + i * cell;
-        if (i === j) {
-          // Diagonal: variable label on a quiet frame.
-          parts.push('<rect x="' + cx + '" y="' + cy + '" width="' + cell + '" height="' + cell + '" class="okc-sm-cell okc-sm-cell-diag"/>');
-          /* The variable's name is the diagonal cell's only content, so it
-             wraps to the cell — up to three lines, the last shortened with
-             the whole name in a <title>. It was written on one line, centred
-             and unfitted, so a name longer than a word ran across the
-             neighbouring cells and over their dots: 53px past the cell at
-             390px with a sentence-long name. */
-          var smName = String(vars[i].label || vars[i].key);
-          var smFit = okuFitLabelGutter([smName], { width: cell, maxFrac: 1, minW: cell, pad: 10, fontPx: 12, maxLines: 3 });
-          var smLines = smFit.lines(smName);
-          var smY = cy + cell / 2 + 4 - (smLines.length - 1) * smFit.lineH / 2;
-          parts.push('<text x="' + (cx + cell / 2) + '" y="' + smY.toFixed(1) + '" text-anchor="middle" class="okc-sm-label">' +
-                     smLines.map(function (line, li) {
-                       return '<tspan x="' + (cx + cell / 2) + '"' + (li ? ' dy="' + smFit.lineH + '"' : '') + '>' + escapeXml(line) + '</tspan>';
-                     }).join('') +
-                     (smLines.join(' ') === smName ? '' : '<title>' + escapeXml(smName) + '</title>') + '</text>');
-          continue;
-        }
-        var vx = vars[j], vy = vars[i];
-        var rangeX = (vx._hi - vx._lo) || 1;
-        var rangeY = (vy._hi - vy._lo) || 1;
-        // Collect aligned x/y values for correlation + plotting.
-        var xs = [], ys = [];
-        records.forEach(function (r) {
-          var xv = +r[vx.key], yv = +r[vy.key];
-          if (isNaN(xv) || isNaN(yv)) return;
-          xs.push(xv); ys.push(yv);
-        });
-        var corr = correlation(xs, ys);
-        // Off-diagonal frame becomes the hover anchor — the rich
-        // tooltip lists the variable pair, the correlation, and the
-        // point count.
-        var smPayload = JSON.stringify({
-          label: (vx.label || vx.key) + ' vs ' + (vy.label || vy.key),
-          kv: [
-            { kit: 'x-axis',      v: vx.label || vx.key },
-            { kit: 'y-axis',      v: vy.label || vy.key },
-            { kit: 'n',           v: String(xs.length) },
-            { kit: 'correlation', v: corr.toFixed(2) }
-          ]
-        });
-        // One group per cell: the frame is the mark, and the hover
-        // highlight quietens the other cells' dots with their frames.
-        parts.push('<g class="okc-hl-group">');
-        parts.push('<rect x="' + cx + '" y="' + cy + '" width="' + cell + '" height="' + cell + '" class="okc-sm-cell" tabindex="0" data-hover-payload="' + escapeXml(smPayload) + '"><title>' + escapeXml((vx.label || vx.key) + ' vs ' + (vy.label || vy.key) + ' · r=' + corr.toFixed(2) + ' · n=' + xs.length) + '</title></rect>');
-        // Plot the dots.
-        for (var pi = 0; pi < xs.length; pi++) {
-          var rec = records[pi] || {};
-          var px = cx + ((xs[pi] - vx._lo) / rangeX) * (cell - 6) + 3;
-          var py = cy + cell - ((ys[pi] - vy._lo) / rangeY) * (cell - 6) - 3;
-          var color = palette[rec._color] || palette.accent;
-          parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="1.8" fill="' + color + '" fill-opacity="0.78" class="okc-sm-dot" pointer-events="none"/>');
-        }
-        // Correlation chip in the cell's top-left — accent-tinted
-        // when |r| > 0.7 so strong relationships pop out.
-        var strong = Math.abs(corr) >= 0.7;
-        parts.push('<text x="' + (cx + 6) + '" y="' + (cy + 14) + '" class="okc-sm-corr' + (strong ? ' strong' : '') + '">r=' + corr.toFixed(2) + '</text>');
-        parts.push('</g>');
+    var r = Math.max(1.8, Math.min(3.2, cell / 46));
+    for (var i = 0; i < n; i++) for (var j = 0; j < n; j++) {
+      var cx = j * cell + g / 2, cy = i * cell + g / 2, w = cell - g;
+      if (i === j) {
+        /* The variable's name is the diagonal cell's only content, so it
+           wraps to the cell, up to three lines, the last shortened with
+           the whole name in a <title>. */
+        parts.push('<rect x="' + cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + w.toFixed(1) + '" rx="6" class="okc-sm-cell okc-sm-cell-diag"/>');
+        var name = String(vars[i].label || vars[i].key);
+        parts.push(okuFitLabelGutter([name], { width: w, maxFrac: 1, minW: w, pad: 12, maxLines: 3, kind: 'value' }).text((cx + w / 2).toFixed(1), cy + w / 2, 'okc-sm-label', name, 'middle'));
+        continue;
       }
+      var vx = vars[j], vy = vars[i], xs = [], ys = [], cols = [];
+      records.forEach(function (rec) {
+        if (isNaN(+rec[vx.key]) || isNaN(+rec[vy.key])) return;
+        xs.push(+rec[vx.key]); ys.push(+rec[vy.key]); cols.push(rec._color);
+      });
+      var corr = correlation(xs, ys), nx = vx.label || vx.key, ny = vy.label || vy.key;
+      // One group per cell: the frame is the mark, and the hover
+      // highlight quietens the other cells' dots with their frames.
+      parts.push('<g class="okc-hl-group"><rect x="' + cx.toFixed(1) + '" y="' + cy.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + w.toFixed(1) + '" rx="6" class="okc-sm-cell" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({
+        label: nx + ' × ' + ny,
+        kv: [{ kit: 'x-axis', v: nx }, { kit: 'y-axis', v: ny }, { kit: 'n', v: String(xs.length) }, { kit: 'correlation', v: corr.toFixed(2) }]
+      })) + '"><title>' + escapeXml(nx + ' × ' + ny + ' · r=' + corr.toFixed(2) + ' · n=' + xs.length) + '</title></rect>');
+      // The coefficient has a line of its own above the dots.
+      var pad = r + 5, y0 = cy + 20;
+      xs.forEach(function (v, k) {
+        parts.push('<circle cx="' + (cx + pad + (v - vx._lo) / (vx._hi - vx._lo) * (w - 2 * pad)).toFixed(1) + '" cy="' + (cy + w - pad - (ys[k] - vy._lo) / (vy._hi - vy._lo) * (cy + w - 2 * pad - y0 + 4)).toFixed(1) + '" r="' + r.toFixed(1) + '" fill="' + __okuPickColor(cols[k], 0) + '" class="okc-sm-dot" pointer-events="none"/>');
+      });
+      if (w > 52) parts.push('<text x="' + (cx + 8).toFixed(1) + '" y="' + (cy + 15).toFixed(1) + '" class="okc-tick okc-sm-corr' + (Math.abs(corr) >= 0.7 ? ' strong' : '') + '" pointer-events="none">r ' + corr.toFixed(2).replace('-', '−') + '</text>');
+      parts.push('</g>');
     }
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   /* ---------------- Tier 3 — parallel-coordinates ----------------
@@ -13235,76 +12568,38 @@ class OkuChart extends HTMLElement {
      Hovering a polyline highlights it. */
   _renderParallelCoordinates() {
     var x = (this._extras && this._extras['parallel-coordinates']) || {};
-    var vars = (x.variables || []).slice();
-    var records = (x.records || []).slice();
+    var vars = (x.variables || []).slice(), records = (x.records || []).slice();
     if (vars.length < 2 || records.length < 1) return;
-    var palette = __okuChartPalette;
-    var W = 720, H = 360;
-    // Three rows share the space above the plot and only two were
-    // budgeted for: the title at y=20, each axis's MAX tick at
-    // pad.top - 22, and the axis name at pad.top - 8. At 28 the tick
-    // row began 6 units inside the title's box and the two were drawn
-    // over each other — title descent plus tick ascent is the number
-    // that decides it, not the title's baseline. 34 left them touching:
-    // drawn small, a glyph box rounds up to whole pixels, and at 345px
-    // of page they were over each other again.
-    var titleTop = this._title ? 40 : 12;
-    var pad = { left: 40, right: 40, top: titleTop + 20, bottom: 40 };
-    var plotW = W - pad.left - pad.right;
-    var plotH = H - pad.top - pad.bottom;
-    vars.forEach(function (v) {
-      if (Array.isArray(v.domain) && v.domain.length === 2) { v._lo = v.domain[0]; v._hi = v.domain[1]; return; }
-      var vs = records.map(function (r) { return +r[v.key]; }).filter(function (x) { return !isNaN(x); });
-      v._lo = vs.length ? Math.min.apply(null, vs) : 0;
-      v._hi = vs.length ? Math.max.apply(null, vs) : 1;
-      if (v._lo === v._hi) { v._lo -= 1; v._hi += 1; }
-    });
-    var axisX = function (i) {
-      if (vars.length <= 1) return pad.left + plotW / 2;
-      return pad.left + (i / (vars.length - 1)) * plotW;
-    };
-    var scaleY = function (v, val) {
-      var range = (v._hi - v._lo) || 1;
-      return pad.top + plotH - ((val - v._lo) / range) * plotH;
-    };
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Parallel coordinates') + '" class="okc-svg okc-parcoord">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Axes. Each name gets the gap to its neighbour and no more —
-    // they were drawn centred and unfitted, so four variable names of
-    // ordinary length ran 279 units into each other along the top of
-    // the plot and read as one string. minChars is 1: an axis whose
-    // name is dropped is an axis the reader cannot identify, so these
-    // shorten rather than thin, unlike a category axis where every
-    // third label still says what the axis is.
-    var axGap = vars.length > 1 ? plotW / (vars.length - 1) : plotW;
-    var axFit = okuFitAxisTicks(vars.map(function (v) { return v.label || v.key; }),
-                                { slot: axGap, gap: 10, minChars: 1 });
-    vars.forEach(function (v, i) {
-      var ax = axisX(i);
-      parts.push('<line x1="' + ax + '" y1="' + pad.top + '" x2="' + ax + '" y2="' + (pad.top + plotH) + '" class="okc-parcoord-axis"/>');
-      // The first and last axes sit ON the plot edges, so a centred
-      // name there puts half of itself outside the viewBox.
-      parts.push(axFit.text(ax, pad.top - 8, v.label || v.key, 'okc-parcoord-label',
-                            okuTickAnchor(ax, pad.left, W - pad.right)));
-      parts.push('<text x="' + ax + '" y="' + (pad.top - 22) + '" text-anchor="middle" class="okc-tick">' + fmtTicks([v._lo, v._hi])[1] + '</text>');
-      parts.push('<text x="' + ax + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + fmtTicks([v._lo, v._hi])[0] + '</text>');
-    });
-    // Polylines.
+    vars = okuDomains(vars, records);
+    var W = this._figW(), top = 40, H = Math.round(Math.max(250, Math.min(380, W * 0.44))), foot = H - 22;
+    var names = vars.map(function (v) { return v.label || v.key; }), step = W / (vars.length - 1);
+    // The outer axes stand far enough in to hold half their own name.
+    var edge = Math.min(W * 0.14, 8 + Math.max(okuTextW(names[0], 'value'), okuTextW(names[names.length - 1], 'value')) / 2);
+    var ends = vars.map(function (v) { return fmtTicks([v._lo, v._hi]); });
+    function ax(i) { return edge + i / (vars.length - 1) * (W - 2 * edge); }
+    function sy(v, val) { return foot - (val - v._lo) / (v._hi - v._lo) * (foot - top); }
+    var parts = [this._open(W, H, 'okc-parcoord', 'Parallel coordinates')];
+    var room = Math.min(step, ax(1) - ax(0)) - 10;
     records.forEach(function (r, ri) {
-      var pts = [];
-      for (var i = 0; i < vars.length; i++) {
-        var v = vars[i];
-        var val = +r[v.key];
-        if (isNaN(val)) val = (v._lo + v._hi) / 2;
-        pts.push(axisX(i).toFixed(1) + ',' + scaleY(v, val).toFixed(1));
-      }
-      var color = palette[r._color] || palette.accent;
-      var payload = JSON.stringify({ label: r._label || ('record ' + (ri + 1)), kv: vars.map(function (v) { return { k: v.label || v.key, v: fmtReading(+r[v.key]) }; }) });
-      parts.push('<polyline points="' + pts.join(' ') + '" stroke="' + color + '" fill="none" stroke-width="1.5" class="okc-parcoord-line" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(r._label || ('record ' + (ri + 1))) + '</title></polyline>');
+      var pts = vars.map(function (v, i) { return [ax(i), sy(v, isNaN(+r[v.key]) ? (v._lo + v._hi) / 2 : +r[v.key])]; });
+      // Curves with level tangents at the axes: two records that meet on
+      // one axis can still be told apart leaving it.
+      var d = pts.map(function (p, i) {
+        if (!i) return 'M ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+        var q = pts[i - 1], m = (p[0] - q[0]) * 0.4;
+        return 'C ' + (q[0] + m).toFixed(1) + ' ' + q[1].toFixed(1) + ' ' + (p[0] - m).toFixed(1) + ' ' + p[1].toFixed(1) + ' ' + p[0].toFixed(1) + ' ' + p[1].toFixed(1);
+      }).join(' ');
+      var name = r._label ? { label: r._label } : { labelKit: ['record {0}', ri + 1] };
+      parts.push('<path d="' + d + '" stroke="' + __okuPickColor(r._color, 0) + '" class="okc-parcoord-line" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify(Object.assign({ kv: vars.map(function (v) { return { k: v.label || v.key, v: fmtReading(+r[v.key]) }; }) }, name))) + '"><title>' + escapeXml(r._label || readingWord(['record {0}', ri + 1])) + '</title></path>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    vars.forEach(function (v, i) {
+      parts.push('<line x1="' + ax(i).toFixed(1) + '" y1="' + top + '" x2="' + ax(i).toFixed(1) + '" y2="' + foot + '" class="okc-parcoord-axis" pointer-events="none"/>');
+      var short = okuCut(names[i], room, 'value');
+      parts.push('<text x="' + ax(i).toFixed(1) + '" y="12" text-anchor="middle" class="okc-value okc-parcoord-label">' + escapeXml(short) + (short === names[i] ? '' : '<title>' + escapeXml(names[i]) + '</title>') + '</text>');
+      parts.push('<text x="' + ax(i).toFixed(1) + '" y="' + (top - 8) + '" text-anchor="middle" class="okc-tick">' + ends[i][1] + '</text>');
+      parts.push('<text x="' + ax(i).toFixed(1) + '" y="' + (foot + 17) + '" text-anchor="middle" class="okc-tick">' + ends[i][0] + '</text>');
+    });
+    this._put(parts);
   }
 
   /* ---------------- Tier 3 — chord ----------------
@@ -13316,110 +12611,41 @@ class OkuChart extends HTMLElement {
      groups[i] to groups[j]). */
   _renderChord() {
     var x = (this._extras && this._extras.chord) || {};
-    var groups = (x.groups || []).slice();
-    var matrix = x.matrix || [];
-    if (groups.length < 2 || !matrix.length) return;
-    var n = groups.length;
-    var palette = __okuChartPalette;
-    // Total flow per group (in + out).
-    var totals = new Array(n).fill(0);
-    for (var i = 0; i < n; i++) {
-      for (var j = 0; j < n; j++) {
-        var v = (matrix[i] && +matrix[i][j]) || 0;
-        totals[i] += v;
-        if (i !== j) totals[j] += v;
-      }
-    }
+    var groups = (x.groups || []).slice(), matrix = x.matrix || [], n = groups.length;
+    if (n < 2 || !matrix.length) return;
+    function at(i, j) { return (matrix[i] && +matrix[i][j]) || 0; }
+    var totals = groups.map(function (_, i) {
+      return groups.reduce(function (s, __, j) { return s + at(i, j) + (i === j ? 0 : at(j, i)); }, 0);
+    });
     var grand = totals.reduce(function (s, v) { return s + v; }, 0);
     if (grand <= 0) return;
-    // Geometry — outer arc radius, inner ribbon radius, gap between arcs.
-    var W = 560, H = 560;
-    var titleTop = this._title ? 28 : 12;
-    var cx = W / 2, cy = (titleTop + H) / 2 - 8;
-    var rOuter = 220, rInner = 200;
-    var gap = (Math.PI / 180) * 2; // 2 degrees gap between arcs
-    var totalGap = n * gap;
-    var avail = Math.PI * 2 - totalGap;
-    var startAngle = -Math.PI / 2; // start at 12 o'clock, clockwise
-    var arcs = [];
-    groups.forEach(function (g, i) {
-      var span = (totals[i] / grand) * avail;
-      var a0 = startAngle;
-      var a1 = startAngle + span;
-      arcs.push({ start: a0, end: a1, group: g, idx: i });
-      startAngle = a1 + gap;
+    var names = groups.map(function (g) { return String(g.label || g.id); });
+    var W = this._figW(), nameW = Math.min(W * 0.24, Math.max.apply(null, names.map(function (s) { return okuTextW(s); })));
+    var R = Math.max(60, Math.min(190, (W - 2 * nameW - 32) / 2)), ri = R - 12, cx = W / 2, cy = R + 24, H = 2 * R + 48;
+    var gap = 0.045, a = -Math.PI / 2, arcs = totals.map(function (t) {
+      var span = t / grand * (Math.PI * 2 - n * gap), arc = { a0: a, a1: a + span, used: 0 };
+      a += span + gap;
+      return arc;
     });
-    // Compute per-(i,j) start/end angles within each arc — cells
-    // stack by matrix-column order within the source arc, by row
-    // order within the target arc. Symmetric so undirected flows
-    // (matrix[i][j] == matrix[j][i]) read as one ribbon visually.
-    function point(r, a) { return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
-    var srcCursor = new Array(n).fill(0);
-    var tgtCursor = new Array(n).fill(0);
-    var ribbons = [];
-    for (var i = 0; i < n; i++) {
-      for (var j = 0; j < n; j++) {
-        var flow = (matrix[i] && +matrix[i][j]) || 0;
-        if (flow <= 0 || i === j) continue;
-        var sArc = arcs[i];
-        var tArc = arcs[j];
-        var sSpan = (flow / totals[i]) * (sArc.end - sArc.start);
-        var tSpan = (flow / totals[j]) * (tArc.end - tArc.start);
-        var sA0 = sArc.start + srcCursor[i];
-        var sA1 = sA0 + sSpan;
-        var tA0 = tArc.start + tgtCursor[j];
-        var tA1 = tA0 + tSpan;
-        srcCursor[i] += sSpan;
-        tgtCursor[j] += tSpan;
-        ribbons.push({ sA0: sA0, sA1: sA1, tA0: tA0, tA1: tA1, source: i, target: j, value: flow });
+    function pt(r, t) { return (cx + r * Math.cos(t)).toFixed(1) + ' ' + (cy + r * Math.sin(t)).toFixed(1); }
+    var parts = [this._open(W, H, 'okc-chord', 'Chord')];
+    function take(i, flow) { var arc = arcs[i], s = arc.a0 + arc.used, w = flow / totals[i] * (arc.a1 - arc.a0); arc.used += w; return [s, s + w]; }
+    groups.forEach(function (_, i) {
+      for (var k = 1; k <= n - 1; k++) {
+        var j = (i + n - k) % n, flow = at(i, j);
+        if (flow <= 0) continue;
+        var s = take(i, flow), t = take(j, flow), r = ri - 3, name = names[i] + ' → ' + names[j];
+        parts.push('<path d="M ' + pt(r, s[0]) + ' A ' + r + ' ' + r + ' 0 0 1 ' + pt(r, s[1]) + ' Q ' + cx + ' ' + cy + ' ' + pt(r, t[0]) + ' A ' + r + ' ' + r + ' 0 0 1 ' + pt(r, t[1]) + ' Q ' + cx + ' ' + cy + ' ' + pt(r, s[0]) + ' Z" fill="' + __okuPickColor(groups[i].color, i) + '" class="okc-chord-ribbon" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'flow', v: fmtReading(flow) }] })) + '"><title>' + escapeXml(name + ': ' + fmtReading(flow)) + '</title></path>');
       }
-    }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Chord') + '" class="okc-svg okc-chord">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Ribbons first (drawn under arcs).
-    ribbons.forEach(function (r) {
-      var s0 = point(rInner, r.sA0), s1 = point(rInner, r.sA1);
-      var t0 = point(rInner, r.tA0), t1 = point(rInner, r.tA1);
-      // Use the centre as the Bezier control to bend ribbons through
-      // the middle of the chart.
-      var d =
-        'M ' + s0[0].toFixed(1) + ' ' + s0[1].toFixed(1) +
-        ' A ' + rInner + ' ' + rInner + ' 0 0 1 ' + s1[0].toFixed(1) + ' ' + s1[1].toFixed(1) +
-        ' Q ' + cx + ' ' + cy + ' ' + t0[0].toFixed(1) + ' ' + t0[1].toFixed(1) +
-        ' A ' + rInner + ' ' + rInner + ' 0 0 1 ' + t1[0].toFixed(1) + ' ' + t1[1].toFixed(1) +
-        ' Q ' + cx + ' ' + cy + ' ' + s0[0].toFixed(1) + ' ' + s0[1].toFixed(1) +
-        ' Z';
-      var sg = groups[r.source];
-      var tg = groups[r.target];
-      var color = palette[sg.color] || palette.accent;
-      var payload = JSON.stringify({
-        label: (sg.label || sg.id) + ' → ' + (tg.label || tg.id),
-        kv: [{ kit: 'flow', v: fmtReading(r.value) }]
-      });
-      parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.28" class="okc-chord-ribbon" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((sg.label || sg.id) + ' → ' + (tg.label || tg.id) + ': ' + fmtReading(r.value)) + '</title></path>');
     });
-    // Outer arcs (group perimeter).
-    arcs.forEach(function (a) {
-      var p0 = point(rOuter, a.start), p1 = point(rOuter, a.end);
-      var ip0 = point(rInner, a.start), ip1 = point(rInner, a.end);
-      var largeArc = (a.end - a.start) > Math.PI ? 1 : 0;
-      var d =
-        'M ' + p0[0].toFixed(1) + ' ' + p0[1].toFixed(1) +
-        ' A ' + rOuter + ' ' + rOuter + ' 0 ' + largeArc + ' 1 ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) +
-        ' L ' + ip1[0].toFixed(1) + ' ' + ip1[1].toFixed(1) +
-        ' A ' + rInner + ' ' + rInner + ' 0 ' + largeArc + ' 0 ' + ip0[0].toFixed(1) + ' ' + ip0[1].toFixed(1) +
-        ' Z';
-      var color = palette[a.group.color] || palette.accent;
-      parts.push('<path d="' + d + '" fill="' + color + '" class="okc-chord-arc"><title>' + escapeXml((a.group.label || a.group.id) + ': ' + fmtReading(totals[a.idx])) + '</title></path>');
-      // Label outside the arc.
-      var mid = (a.start + a.end) / 2;
-      var lp = point(rOuter + 14, mid);
-      var anchor = Math.cos(mid) < -0.2 ? 'end' : (Math.cos(mid) > 0.2 ? 'start' : 'middle');
-      parts.push('<text x="' + lp[0].toFixed(1) + '" y="' + lp[1].toFixed(1) + '" text-anchor="' + anchor + '" dominant-baseline="middle" class="okc-chord-label">' + escapeXml(a.group.label || a.group.id) + '</text>');
+    arcs.forEach(function (arc, i) {
+      var large = arc.a1 - arc.a0 > Math.PI ? 1 : 0, m = (arc.a0 + arc.a1) / 2, c = Math.cos(m);
+      parts.push('<path d="M ' + pt(R, arc.a0) + ' A ' + R + ' ' + R + ' 0 ' + large + ' 1 ' + pt(R, arc.a1) + ' L ' + pt(ri, arc.a1) + ' A ' + ri + ' ' + ri + ' 0 ' + large + ' 0 ' + pt(ri, arc.a0) + ' Z" fill="' + __okuPickColor(groups[i].color, i) + '" class="okc-chord-arc"><title>' + escapeXml(names[i] + ': ' + fmtReading(totals[i])) + '</title></path>');
+      var anchor = c < -0.2 ? 'end' : c > 0.2 ? 'start' : 'middle', lx = cx + (R + 10) * c, ly = cy + (R + 12) * Math.sin(m) + (anchor === 'middle' && Math.sin(m) > 0 ? 9 : 4);
+      var short = okuCut(names[i], anchor === 'middle' ? W * 0.4 : anchor === 'start' ? W - lx : lx);
+      parts.push('<text x="' + lx.toFixed(1) + '" y="' + ly.toFixed(1) + '" text-anchor="' + anchor + '" class="okc-chord-label">' + escapeXml(short) + (short === names[i] ? '' : '<title>' + escapeXml(names[i]) + '</title>') + '</text>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
   /* ---------------- Tier 3 — geo ----------------
@@ -13433,37 +12659,19 @@ class OkuChart extends HTMLElement {
      for the regions they care about; cells for absent regions render
      as faint outlines. */
   _renderGeo() {
-    // `tile-map` is the name new pages are told to use and `geo` is the
-    // alias kept for existing ones — but the renderer keys the payload
-    // by the type the author wrote, so a page using the preferred name
-    // handed this method an extras bag it never looked in and drew
-    // nothing at all. Found by a sweep that rendered every type in the
-    // example set: geo drew, tile-map drew an empty element.
+    // `tile-map` is the name new pages use and `geo` the alias kept for
+    // existing ones; the payload is keyed by the type the author wrote.
     var x = (this._extras && (this._extras.geo || this._extras['tile-map'])) || {};
     var regions = (x.regions || []).slice();
-    if (!regions.length) return;
     var values = regions.map(function (r) { return +r.value; }).filter(function (v) { return !isNaN(v); });
     if (!values.length) return;
-    var vMin = Math.min.apply(null, values);
-    var vMax = Math.max.apply(null, values);
+    var vMin = Math.min.apply(null, values), vMax = Math.max.apply(null, values);
     if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    /* The tile grid, written as the picture it is: one line per row,
-       one token per column, `.` for an empty cell. Two regions cannot
-       share a cell, because a cell holds one token.
-
-       What this replaces was a hand-written `{code: [col, row]}` map,
-       and it had 23 collisions in it — AR over CL, NO over SE over DK,
-       CZ over SK over HU over RO, and so on. Each pair drew two
-       country tiles at the same coordinates with the later one painted
-       over the earlier, so the data was in the chart, the tooltip
-       worked, and the reader had no way to know the hidden country was
-       there. A map that silently drops a quarter of what it is given is
-       worse than one that refuses to draw.
-
-       Geography is approximate on purpose — readable beats exact, which
-       is the whole idea of a tile map. What is NOT approximate is that
-       every region gets its own cell, and a collision is now a typo
-       visible in the source. Held by
+    /* The tile grid, written as the picture it is: one line per row, one
+       token per column, `.` for an empty cell. Two regions cannot share a
+       cell, because a cell holds one token, so a collision is a typo
+       visible in the source. Geography is approximate on purpose; that
+       every region gets its own cell is not. Held by
        browser/test_tile_map_cells.py. */
     var TILE_ROWS = [
       //       0    1    2    3    4    5    6    7    8    9    10   11
@@ -13476,70 +12684,33 @@ class OkuChart extends HTMLElement {
       /* 6 */ '.    CL   AR   ZA   KE   .    .    MY   SG   ID   .    .',
       /* 7 */ '.    .    .    .    .    .    .    .    .    AU   NZ   .'
     ];
-    var TILES = {};
-    var maxCol = 0, maxRow = TILE_ROWS.length - 1;
-    TILE_ROWS.forEach(function (line, row) {
-      line.trim().split(/\s+/).forEach(function (code, col) {
-        if (code === '.') return;
-        TILES[code] = [col, row];
-        if (col > maxCol) maxCol = col;
-      });
-    });
-    var palette = __okuChartPalette;
-    var cellW = 54, cellH = 36, cellGap = 4;
-    var W = (maxCol + 1) * (cellW + cellGap) + 40;
-    var H = (maxRow + 1) * (cellH + cellGap) + 80;
-    var titleTop = this._title ? 28 : 12;
-    var legendY = H - 36;
+    var cols = 12, W = Math.min(760, this._figW()), gap = W < 480 ? 2 : 4, cw = (W - gap * (cols - 1)) / cols, ch = Math.max(26, Math.min(44, cw * 0.74));
     var byId = {};
     regions.forEach(function (r) { byId[r.id] = r; });
-    function fillFor(value) {
-      // Linear interpolation in the accent ramp via fill-opacity 0.2 → 1.
-      var t = Math.max(0, Math.min(1, (value - vMin) / (vMax - vMin)));
-      return { color: palette.accent, opacity: 0.2 + t * 0.8 };
-    }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Geo cartogram') + '" class="okc-svg okc-geo">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Render every tile in the grid — present regions get colour;
-    // absent get a faint placeholder outline so the geography reads.
-    Object.keys(TILES).forEach(function (id) {
-      var pos = TILES[id];
-      var col = pos[0], row = pos[1];
-      var px = 20 + col * (cellW + cellGap);
-      var py = titleTop + 12 + row * (cellH + cellGap);
-      var r = byId[id];
-      var attrs;
-      if (r) {
-        var f = fillFor(+r.value);
-        var payload = JSON.stringify({
-          label: r.label || id,
-          kv: [{ kit: 'value', v: fmtReading(+r.value) }, { kit: 'region', v: id }]
-        });
-        attrs = ' fill="' + f.color + '" fill-opacity="' + f.opacity.toFixed(2) + '" data-hover-payload="' + escapeXml(payload) + '"';
-        parts.push('<g class="okc-geo-cell okc-geo-cell-on" tabindex="0">');
-        parts.push('<rect x="' + px + '" y="' + py + '" width="' + cellW + '" height="' + cellH + '" rx="3"' + attrs + '/>');
-        parts.push('<text x="' + (px + cellW / 2) + '" y="' + (py + cellH / 2 - 2) + '" text-anchor="middle" class="okc-geo-code">' + escapeXml(id) + '</text>');
-        parts.push('<text x="' + (px + cellW / 2) + '" y="' + (py + cellH / 2 + 12) + '" text-anchor="middle" class="okc-geo-value">' + escapeXml(fmtNum(+r.value)) + '</text>');
-        parts.push('<title>' + escapeXml((r.label || id) + ': ' + fmtReading(+r.value)) + '</title>');
-        parts.push('</g>');
-      } else {
-        parts.push('<rect x="' + px + '" y="' + py + '" width="' + cellW + '" height="' + cellH + '" rx="3" class="okc-geo-cell-off"/>');
-        parts.push('<text x="' + (px + cellW / 2) + '" y="' + (py + cellH / 2 + 4) + '" text-anchor="middle" class="okc-geo-code-off">' + escapeXml(id) + '</text>');
-      }
+    var foot = TILE_ROWS.length * (ch + gap), H = foot + 30;
+    var parts = [this._open(W, H, 'okc-geo', 'Tile map')];
+    // The value goes under the code where the tile holds both; on a phone
+    // the shade and the reading carry it.
+    var two = ch >= 32 && regions.every(function (r) { return okuTextW(fmtNum(+r.value || 0), 'tick') <= cw - 4; });
+    TILE_ROWS.forEach(function (line, row) {
+      line.trim().split(/\s+/).forEach(function (id, col) {
+        if (id === '.') return;
+        var px = col * (cw + gap), py = row * (ch + gap), r = byId[id], mid = (px + cw / 2).toFixed(1);
+        var box = '<rect x="' + px.toFixed(1) + '" y="' + py.toFixed(1) + '" width="' + cw.toFixed(1) + '" height="' + ch.toFixed(1) + '" rx="' + (cw < 34 ? 4 : 6) + '"';
+        if (!r) {
+          parts.push(box + ' class="okc-geo-cell-off"/><text x="' + mid + '" y="' + (py + ch / 2 + 4).toFixed(1) + '" text-anchor="middle" class="okc-tick okc-geo-code-off">' + id + '</text>');
+          return;
+        }
+        var name = r.label || id, v = +r.value;
+        parts.push('<g class="okc-geo-cell okc-geo-cell-on" tabindex="0">' + box + ' fill="' + okuSeq((v - vMin) / (vMax - vMin)) + '" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'value', v: fmtReading(v) }, { kit: 'region', v: id }] })) + '"/>' +
+          '<text x="' + mid + '" y="' + (py + ch / 2 + (two ? -2 : 4)).toFixed(1) + '" text-anchor="middle" class="okc-value okc-ink okc-geo-code" pointer-events="none">' + id + '</text>' +
+          (two ? '<text x="' + mid + '" y="' + (py + ch / 2 + 13).toFixed(1) + '" text-anchor="middle" class="okc-tick okc-ink" pointer-events="none">' + escapeXml(fmtNum(v)) + '</text>' : '') +
+          '<title>' + escapeXml(name + ': ' + fmtReading(v)) + '</title></g>');
+      });
     });
-    // Legend — value scale band at the bottom.
-    var lgW = 240, lgX = (W - lgW) / 2, lgH = 12;
-    var stops = 12;
-    for (var s = 0; s < stops; s++) {
-      var t = s / (stops - 1);
-      parts.push('<rect x="' + (lgX + s * (lgW / stops)).toFixed(1) + '" y="' + legendY + '" width="' + (lgW / stops + 0.5).toFixed(2) + '" height="' + lgH + '" fill="' + palette.accent + '" fill-opacity="' + (0.2 + t * 0.8).toFixed(2) + '"/>');
-    }
-    parts.push('<text x="' + lgX + '" y="' + (legendY + lgH + 14) + '" class="okc-geo-legend-tick">' + escapeXml(fmtTicks([vMin, vMax])[0]) + '</text>');
-    parts.push('<text x="' + (lgX + lgW) + '" y="' + (legendY + lgH + 14) + '" text-anchor="end" class="okc-geo-legend-tick">' + escapeXml(fmtTicks([vMin, vMax])[1]) + '</text>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    __okuGeoInk(this);
+    parts.push(okuScaleLegend(0, foot + 12, Math.min(200, W * 0.5), vMin, vMax));
+    this._put(parts);
+    __okuInk(this);
   }
 
   /* ---------------- Dot plot ----------------
@@ -13551,47 +12722,31 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras['dot-plot']) || {};
     var rows = (x.rows || []).slice();
     if (!rows.length) return;
-    var palette = __okuChartPalette;
-    var vMin = x.min !== undefined ? +x.min : Math.min.apply(null, rows.map(function (r) { return +r.value || 0; }));
-    var vMax = x.max !== undefined ? +x.max : Math.max.apply(null, rows.map(function (r) { return +r.value || 0; }));
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var W = 640, rowH = 28;
-    /* The gutter is measured from the labels, never guessed. A fixed
-       `left: 140` bets that no row is named more than about twenty
-       characters wide — and a row label is exactly the thing an author
-       writes at whatever length the data has. "3627520 | 8036211 —
-       same film" ran 245px into a 130px gutter and was clipped
-       mid-string by the viewBox: no scrollbar, no ellipsis, nothing to
-       hover, just a name that starts partway through. Same helper the
-       gantt already uses, and `fit` keeps the full string in a
-       <title>. */
-    var labelFit = okuFitLabelGutter(rows.map(function (r) { return r.label || ''; }), { width: W, fontPx: 11 });
-    var pad = { top: this._title ? 36 : 12, bottom: 28, left: labelFit.gutter, right: 24 };
-    var H = pad.top + rows.length * rowH + pad.bottom;
-    var plotW = W - pad.left - pad.right;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Dot plot') + '" class="okc-svg okc-dot-plot">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Faint baseline + ticks at min/max + midpoint.
-    var tickVals = [vMin, (vMin + vMax) / 2, vMax], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      var xx = xOf(v);
-      parts.push('<line x1="' + xx.toFixed(1) + '" y1="' + pad.top + '" x2="' + xx.toFixed(1) + '" y2="' + (H - pad.bottom + 4) + '" class="okc-axis" stroke-dasharray="2 3"/>');
-      parts.push('<text x="' + xx.toFixed(1) + '" y="' + (H - pad.bottom + 18) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
+    this._dotRows(rows, x, 'okc-dot-plot', 'Dot plot', false);
+  }
+
+/* Dot plot and lollipop: one mark per row on a shared axis. The lollipop
+   measures from zero, so it has a stem; the dot plot's axis need not
+   start there, so its line is only a guide from the name to the dot. */
+  _dotRows(rows, x, cls, fallback, stem) {
+    var base = cls.slice(4);
+    var nums = rows.map(function (r) { return fmtNum(+r.value || 0); });
+    var f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), {
+      values: rows.map(function (r) { return +r.value || 0; }), zero: stem, rowH: 32,
+      min: x.min !== undefined ? +x.min : undefined, max: x.max !== undefined ? +x.max : undefined,
+      right: Math.max.apply(null, nums.map(function (t) { return okuTextW(t, 'value'); })) + 20
     });
+    var parts = [this._open(f.W, f.H, cls, fallback), f.axis], x0 = f.sx(Math.max(f.lo, Math.min(f.hi, 0)));
     rows.forEach(function (r, i) {
-      var y = pad.top + i * rowH + rowH / 2;
-      var color = palette[r.color] || palette.accent;
-      parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-dot-plot-label">' + escapeXml(labelFit.fit(r.label || '')) + '<title>' + escapeXml(r.label || '') + '</title></text>');
-      // Connector from axis-left to dot (light) so the row reads as a single beat.
-      parts.push('<line x1="' + pad.left + '" y1="' + y + '" x2="' + xOf(+r.value || 0).toFixed(1) + '" y2="' + y + '" class="okc-dot-plot-track"/>');
-      var payload = JSON.stringify({ label: r.label || '', kv: [{ kit: 'value', v: fmtReading(+r.value || 0) }] });
-      parts.push('<circle cx="' + xOf(+r.value || 0).toFixed(1) + '" cy="' + y + '" r="6" fill="' + color + '" class="okc-dot-plot-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((r.label || '') + ' · ' + fmtReading(+r.value || 0)) + '</title></circle>');
+      var y = f.mid(i), v = +r.value || 0, px = f.sx(Math.max(f.lo, Math.min(f.hi, v))), color = __okuPickColor(r.color, 0);
+      parts.push(f.name(i, 'okc-' + base + '-label'), '<g class="okc-hl-group">' + (stem
+        ? '<line x1="' + x0.toFixed(1) + '" y1="' + y + '" x2="' + px.toFixed(1) + '" y2="' + y + '" stroke="' + color + '" class="okc-lollipop-stem"/>'
+        : '<line x1="' + f.left + '" y1="' + y + '" x2="' + f.right + '" y2="' + y + '" class="okc-dot-plot-track"/>') +
+        '<circle cx="' + px.toFixed(1) + '" cy="' + y + '" r="7" fill="' + color + '" class="okc-' + base + '-dot" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: r.label || '', kv: [{ kit: 'value', v: fmtReading(v) }] })) + '"><title>' + escapeXml((r.label || '') + ' · ' + fmtReading(v)) + '</title></circle>' +
+        '<text x="' + (stem && v < 0 ? px - 13 : px + 13).toFixed(1) + '" y="' + (y + 4) + '" text-anchor="' + (stem && v < 0 ? 'end' : 'start') + '" class="okc-value okc-row-value" pointer-events="none">' + escapeXml(nums[i]) + '</text></g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: H - pad.bottom, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    this._wireGenericVerticalCursor(f.band);
   }
 
   /* ---------------- Density plot ----------------
@@ -13601,105 +12756,50 @@ class OkuChart extends HTMLElement {
      (default 100) across the data range. */
   _renderDensity() {
     var x = (this._extras && this._extras.density) || {};
-    var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); });
+    var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; });
     if (values.length < 2) return;
-    values.sort(function (a, b) { return a - b; });
-    var vMin = x.min !== undefined ? +x.min : values[0];
-    var vMax = x.max !== undefined ? +x.max : values[values.length - 1];
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    // Bandwidth — Silverman's rule on the input range.
-    var mean = values.reduce(function (s, v) { return s + v; }, 0) / values.length;
-    var variance = values.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / values.length;
-    var stdev = Math.sqrt(variance) || 1;
-    var bw = +x.bandwidth || 1.06 * stdev * Math.pow(values.length, -1 / 5);
-    // Two samples at least: one is a division by zero in `step`, and none
-    // leaves the area path nothing to close on.
-    var sampleCount = Math.max(2, Math.round(+x.sample_count) || 100);
-    var palette = __okuChartPalette;
-    var color = palette[x.color] || palette.accent;
-    var W = 640, H = this._title ? 320 : 280;
-    var pad = { top: this._title ? 36 : 16, bottom: 32, left: 36, right: 24 };
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    // Compute density samples.
-    var step = (vMax - vMin) / (sampleCount - 1);
-    var samples = [];
-    var maxDensity = 0;
-    for (var i = 0; i < sampleCount; i++) {
-      var xi = vMin + i * step;
-      var sum = 0;
-      for (var k = 0; k < values.length; k++) {
-        var u = (xi - values[k]) / bw;
-        sum += Math.exp(-0.5 * u * u);
-      }
-      var d = sum / (values.length * bw * Math.sqrt(2 * Math.PI));
-      samples.push({ x: xi, d: d });
-      if (d > maxDensity) maxDensity = d;
-    }
-    if (maxDensity === 0) maxDensity = 1;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    function yOf(d) { return pad.top + plotH - (d / maxDensity) * plotH; }
-    var pathD = samples.map(function (s, idx) {
-      return (idx === 0 ? 'M ' : 'L ') + xOf(s.x).toFixed(1) + ' ' + yOf(s.d).toFixed(1);
-    }).join(' ');
-    var areaD = pathD + ' L ' + xOf(samples[samples.length - 1].x).toFixed(1) + ' ' + (pad.top + plotH).toFixed(1) +
-                ' L ' + xOf(samples[0].x).toFixed(1) + ' ' + (pad.top + plotH).toFixed(1) + ' Z';
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Density') + '" class="okc-svg okc-density">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // X-axis ticks at vMin / mid / vMax.
-    var tickVals = [vMin, (vMin + vMax) / 2, vMax], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      var xx = xOf(v);
-      parts.push('<text x="' + xx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
+    var lo = x.min !== undefined ? +x.min : values[0], hi = x.max !== undefined ? +x.max : values[values.length - 1];
+    if (lo === hi) { lo -= 1; hi += 1; }
+    // Two samples at least: one is a division by zero in the step.
+    var samples = okuDensity(values, lo, hi, Math.max(2, Math.round(+x.sample_count) || 120), x.bandwidth);
+    var color = __okuPickColor(x.color, 0), W = this._figW(), H = Math.round(Math.max(200, Math.min(300, W * 0.36)));
+    var top = 8, foot = H - 34, left = 2, right = W - 2;
+    function sx(v) { return left + (v - lo) / (hi - lo) * (right - left); }
+    var line = samples.map(function (s, i) { return (i ? 'L ' : 'M ') + sx(s.x).toFixed(1) + ' ' + (foot - s.d * (foot - top)).toFixed(1); }).join(' ');
+    var parts = [this._open(W, H, 'okc-density', 'Density')];
+    var ticks = okuTicks(lo, hi, okuTickCount(right - left, 95)), text = fmtTicks(ticks);
+    ticks.forEach(function (v, i) {
+      parts.push('<line x1="' + sx(v).toFixed(1) + '" y1="' + top + '" x2="' + sx(v).toFixed(1) + '" y2="' + foot + '" class="okc-grid"/><text x="' + sx(v).toFixed(1) + '" y="' + (H - 5) + '" text-anchor="middle" class="okc-tick">' + escapeXml(text[i]) + '</text>');
     });
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<path d="' + areaD + '" fill="' + color + '" fill-opacity="0.22" stroke="none"/>');
-    parts.push('<path d="' + pathD + '" stroke="' + color + '" stroke-width="2" fill="none" class="okc-density-line"/>');
-    // Tiny rug at the bottom to show actual data positions.
-    var rugY = pad.top + plotH + 3;
+    parts.push('<path d="' + line + ' L ' + right + ' ' + foot + ' L ' + left + ' ' + foot + ' Z" fill="' + color + '" class="okc-density-area"/>');
+    parts.push('<path d="' + line + '" stroke="' + color + '" class="okc-density-line"/>', okuBaseline(left, right, foot));
+    // One tick per value under the curve: where the data really is.
     values.forEach(function (v) {
-      parts.push('<line x1="' + xOf(v).toFixed(1) + '" y1="' + rugY + '" x2="' + xOf(v).toFixed(1) + '" y2="' + (rugY + 6) + '" stroke="' + color + '" stroke-opacity="0.45"/>');
+      if (v < lo || v > hi) return;
+      parts.push('<line x1="' + sx(v).toFixed(1) + '" y1="' + (foot + 4) + '" x2="' + sx(v).toFixed(1) + '" y2="' + (foot + 11) + '" stroke="' + color + '" class="okc-rug"/>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    // A density plot draws one curve and no marks, so there is nothing
-    // to hover — the cursor is the only reading it can have, and it had
-    // none: a line swept the plot and reported nothing.
-    //
-    // Both numbers describe what the reader is looking at rather than
-    // the KDE's own units. The height is a share of the peak because
-    // that IS the drawn height (`yOf` divides by `maxDensity`), and a
-    // raw density in units of 1/x formats badly and answers a question
-    // nobody asked — `fmtNum` renders 0.0043 as "0.00". The share at or
-    // below is the reading a distribution is usually consulted for, and
-    // it comes off `values`, which is already sorted ascending.
-    this._wireGenericVerticalCursor(
-      { top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right },
-      {
-        seriesLookup: function (svgX) {
-          var v = vMin + ((svgX - pad.left) / plotW) * (vMax - vMin);
-          var nearest = samples[0], best = Math.abs(samples[0].x - v);
-          for (var i = 1; i < samples.length; i++) {
-            var delta = Math.abs(samples[i].x - v);
-            if (delta < best) { best = delta; nearest = samples[i]; }
-          }
-          // Upper bound by bisection rather than a scan: this runs on
-          // every mousemove and `values` is the author's whole dataset.
-          var lo = 0, hi = values.length;
-          while (lo < hi) {
-            var mid = (lo + hi) >> 1;
-            if (values[mid] <= v) lo = mid + 1; else hi = mid;
-          }
-          return {
-            label: fmtAt(v, (vMax - vMin) / plotW),
-            kv: [
-              { kit: 'density', vkit: ['{0}% of peak', Math.round((nearest.d / maxDensity) * 100)] },
-              { kit: 'at or below', v: Math.round((lo / values.length) * 100) + '%' }
-            ]
-          };
-        }
+    this._put(parts);
+    // One curve and no marks, so the cursor is the only reading. Both of
+    // its numbers describe the picture: the height is a share of the peak
+    // because that IS the drawn height, and the share at or below is what
+    // a distribution is usually consulted for.
+    this._wireGenericVerticalCursor({ top: top, bottom: foot, left: left, right: right }, {
+      seriesLookup: function (svgX) {
+        var v = lo + (svgX - left) / (right - left) * (hi - lo);
+        var near = samples[Math.max(0, Math.min(samples.length - 1, Math.round((v - lo) / (hi - lo) * (samples.length - 1))))];
+        // By bisection rather than a scan: this runs on every mousemove
+        // and `values` is the author's whole dataset.
+        var a = 0, b = values.length;
+        while (a < b) { var mid = (a + b) >> 1; if (values[mid] <= v) a = mid + 1; else b = mid; }
+        return {
+          label: fmtAt(v, (hi - lo) / (right - left)),
+          kv: [
+            { kit: 'density', vkit: ['{0}% of peak', Math.round(near.d * 100)] },
+            { kit: 'at or below', v: Math.round((a / values.length) * 100) + '%' }
+          ]
+        };
       }
-    );
+    });
   }
 
   /* ---------------- Candlestick ----------------
@@ -13710,119 +12810,32 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.candlestick) || {};
     var entries = (x.entries || []).slice();
     if (!entries.length) return;
-    if (this.getAttribute('orientation') === 'horizontal' || x.orientation === 'horizontal') {
-      return this._renderCandlestickHorizontal(entries);
-    }
-    var allValues = [];
-    entries.forEach(function (e) {
-      allValues.push(+e.low, +e.high);
-    });
-    var vMin = Math.min.apply(null, allValues);
-    var vMax = Math.max.apply(null, allValues);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var ticks = 5;
-    var tickText = fmtTicks(evenTicks(vMin, vMax, ticks));
-    var pad = { top: this._title ? 36 : 16, bottom: 28, left: okuTickGutter(tickText, 48), right: 12 };
-    var W = 640, H = this._title ? 360 : 320;
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    var step = plotW / entries.length;
-    var bw = Math.min(step * 0.7, 22);
-    function yOf(v) { return pad.top + plotH - (v - vMin) / (vMax - vMin) * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Candlestick') + '" class="okc-svg okc-candlestick">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Y-axis ticks (5).
-    for (var t = 0; t <= ticks; t++) {
-      var v = vMin + (t / ticks) * (vMax - vMin);
-      var ty = yOf(v);
-      parts.push('<line x1="' + pad.left + '" y1="' + ty.toFixed(1) + '" x2="' + (W - pad.right) + '" y2="' + ty.toFixed(1) + '" class="okc-axis" stroke-dasharray="2 3"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (ty + 4).toFixed(1) + '" text-anchor="end" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-    }
+    var horizontal = this.getAttribute('orientation') === 'horizontal' || x.orientation === 'horizontal';
+    var vals = [];
+    entries.forEach(function (e) { vals.push(+e.low, +e.high); });
+    var names = entries.map(function (e) { return String(e.date || ''); });
+    var f = horizontal ? this._rowFrame(names, { values: vals, rowH: 24 }) : this._columnFrame(names, { values: vals });
+    var parts = [this._open(f.W, f.H, 'okc-candlestick', 'Candlestick'), f.axis, horizontal ? '' : f.names];
+    var bw = horizontal ? 14 : Math.max(2, Math.min(f.colW * 0.66, 20));
     entries.forEach(function (e, i) {
-      var cx = pad.left + step * (i + 0.5);
-      var up = (+e.close) >= (+e.open);
-      var color = up ? 'var(--success)' : 'var(--danger)';
-      var yOpen = yOf(+e.open), yClose = yOf(+e.close);
-      var yHigh = yOf(+e.high), yLow = yOf(+e.low);
-      var bodyTop = Math.min(yOpen, yClose);
-      var bodyH = Math.max(1, Math.abs(yClose - yOpen));
-      var payload = JSON.stringify({
-        label: e.date || '',
-        kv: [
-          { kit: 'O', v: fmtReading(+e.open) },
-          { kit: 'H', v: fmtReading(+e.high) },
-          { kit: 'L', v: fmtReading(+e.low) },
-          { kit: 'C', v: fmtReading(+e.close) }
-        ]
-      });
-      // Wick.
-      parts.push('<line x1="' + cx.toFixed(1) + '" y1="' + yHigh.toFixed(1) + '" x2="' + cx.toFixed(1) + '" y2="' + yLow.toFixed(1) + '" stroke="' + color + '" stroke-width="1.2" class="okc-candle-wick"/>');
-      // Body.
-      parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + bodyTop.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + bodyH.toFixed(1) + '" fill="' + color + '" fill-opacity="' + (up ? '0.85' : '0.95') + '" stroke="' + color + '" class="okc-candle-body" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((e.date || '') + ' O ' + e.open + ' H ' + e.high + ' L ' + e.low + ' C ' + e.close) + '</title></rect>');
+      var up = +e.close >= +e.open, color = up ? 'var(--chart-pos)' : 'var(--chart-neg)', at = f.mid(i);
+      var pos = horizontal ? f.sx : f.sy;
+      var body = markSpan(pos(+e.open), pos(+e.close), 0), wick = markSpan(pos(+e.low), pos(+e.high), 0), len = Math.max(1.5, body.size);
+      function n(v) { return v.toFixed(1); }
+      var payload = JSON.stringify({ label: e.date || '', kv: [{ kit: 'O', v: fmtReading(+e.open) }, { kit: 'H', v: fmtReading(+e.high) }, { kit: 'L', v: fmtReading(+e.low) }, { kit: 'C', v: fmtReading(+e.close) }] });
+      if (horizontal && e.date) parts.push(f.name(i, ''));
+      parts.push('<g class="okc-hl-group">' + (horizontal
+        ? '<line x1="' + n(wick.start) + '" y1="' + at + '" x2="' + n(wick.start + wick.size) + '" y2="' + at + '" stroke="' + color + '" class="okc-candle-wick"/>'
+        : '<line x1="' + n(at) + '" y1="' + n(wick.start) + '" x2="' + n(at) + '" y2="' + n(wick.start + wick.size) + '" stroke="' + color + '" class="okc-candle-wick"/>') +
+        '<rect ' + (horizontal
+          ? 'x="' + n(body.start) + '" y="' + n(at - bw / 2) + '" width="' + n(len) + '" height="' + bw + '"'
+          : 'x="' + n(at - bw / 2) + '" y="' + n(body.start) + '" width="' + n(bw) + '" height="' + n(len) + '"') +
+        ' rx="' + Math.min(2, len / 2).toFixed(1) + '" fill="' + color + '" class="okc-candle-body" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((e.date || '') + ' O ' + e.open + ' H ' + e.high + ' L ' + e.low + ' C ' + e.close) + '</title></rect></g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    if (!horizontal) this._wireGenericVerticalCursor(f.band);
   }
 
-  /* Horizontal candlestick — time runs down the Y axis, OHLC
-     candles extend left-right. Less common than vertical but
-     useful when stacking many tickers/periods in a column or
-     comparing alongside other time-series displays that read
-     top-to-bottom. */
-  _renderCandlestickHorizontal(entries) {
-    var allValues = [];
-    entries.forEach(function (e) { allValues.push(+e.low, +e.high); });
-    var vMin = Math.min.apply(null, allValues);
-    var vMax = Math.max.apply(null, allValues);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var pad = { top: this._title ? 36 : 16, bottom: 28, left: 90, right: 24 };
-    var W = 480, H = Math.max(320, 80 + entries.length * 22);
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    var step = plotH / entries.length;
-    var bh = Math.min(step * 0.7, 18);
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Candlestick') + '" class="okc-svg okc-candlestick">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // X-axis ticks (5) — value scale runs horizontally now.
-    var ticks = 5;
-    var tickText = fmtTicks(evenTicks(vMin, vMax, ticks));
-    for (var t = 0; t <= ticks; t++) {
-      var v = vMin + (t / ticks) * (vMax - vMin);
-      var tx = xOf(v);
-      parts.push('<line x1="' + tx.toFixed(1) + '" y1="' + pad.top + '" x2="' + tx.toFixed(1) + '" y2="' + (pad.top + plotH) + '" class="okc-axis" stroke-dasharray="2 3"/>');
-      parts.push('<text x="' + tx.toFixed(1) + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-    }
-    entries.forEach(function (e, i) {
-      var cy = pad.top + step * (i + 0.5);
-      var up = (+e.close) >= (+e.open);
-      var color = up ? 'var(--success)' : 'var(--danger)';
-      var xOpen = xOf(+e.open), xClose = xOf(+e.close);
-      var xHigh = xOf(+e.high), xLow = xOf(+e.low);
-      var bodyLeft = Math.min(xOpen, xClose);
-      var bodyW = Math.max(1, Math.abs(xClose - xOpen));
-      var payload = JSON.stringify({
-        label: e.date || '',
-        kv: [
-          { kit: 'O', v: fmtReading(+e.open) },
-          { kit: 'H', v: fmtReading(+e.high) },
-          { kit: 'L', v: fmtReading(+e.low) },
-          { kit: 'C', v: fmtReading(+e.close) }
-        ]
-      });
-      // Wick (horizontal).
-      parts.push('<line x1="' + xLow.toFixed(1) + '" y1="' + cy.toFixed(1) + '" x2="' + xHigh.toFixed(1) + '" y2="' + cy.toFixed(1) + '" stroke="' + color + '" stroke-width="1.2" class="okc-candle-wick"/>');
-      // Body (rectangle spanning open→close on the x-axis).
-      parts.push('<rect x="' + bodyLeft.toFixed(1) + '" y="' + (cy - bh / 2).toFixed(1) + '" width="' + bodyW.toFixed(1) + '" height="' + bh.toFixed(1) + '" fill="' + color + '" fill-opacity="' + (up ? '0.85' : '0.95') + '" stroke="' + color + '" class="okc-candle-body" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((e.date || '') + ' O ' + e.open + ' H ' + e.high + ' L ' + e.low + ' C ' + e.close) + '</title></rect>');
-      // Row label (date) on the left margin.
-      if (e.date) {
-        parts.push('<text x="' + (pad.left - 8) + '" y="' + (cy + 4).toFixed(1) + '" text-anchor="end" class="okc-tick">' + escapeXml(String(e.date)) + '</text>');
-      }
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-  }
 
   /* ---------------- Sunburst ----------------
      Radial hierarchy chart. Each tree node renders as an arc at its
@@ -13830,129 +12843,56 @@ class OkuChart extends HTMLElement {
      Input tree: nested { label, value, children }. */
   _renderSunburst() {
     var x = (this._extras && this._extras.sunburst) || {};
-    var root = x.tree || x.root || (Array.isArray(x.tree) ? { children: x.tree } : null);
-    if (!root) return;
-    // Compute per-node value rollup.
-    function rollup(node) {
-      if (!node.children || !node.children.length) {
-        node._value = Math.max(0, +node.value || 0);
-        return node._value;
+    var given = x.tree || x.root;
+    if (!given) return;
+    // A copy, rolled up: a node's value is its children's, or its own.
+    function copy(n) {
+      var kids = (n.children || []).map(copy);
+      return { label: n.label || '', color: n.color, kids: kids, v: kids.length ? kids.reduce(function (s, k) { return s + k.v; }, 0) : Math.max(0, +n.value || 0) };
+    }
+    var root = copy(Array.isArray(given) ? { children: given } : given);
+    if (!root.v || !root.kids.length) return;
+    function deep(n) { return n.kids.reduce(function (m, k) { return Math.max(m, 1 + deep(k)); }, 0); }
+    var depth = deep(root), W = this._figW();
+    // One entry per top branch. Colour runs down from the branch, so the
+    // key over the top ones explains the whole wheel. A branch with no name
+    // has no chip, and `chip` keeps the two counts apart.
+    var chip = 0;
+    root.kids.forEach(function (k, i) { k.chip = k.label ? chip++ : -1; k.fill = __okuPickColor(k.color, i); });
+    var named = root.kids.filter(function (k) { return k.label; });
+    var palette = named.map(function (k) { return k.fill; });
+    var lgH = this._seriesLegendLayout(named, 0, W).rows * 22;
+    if (lgH) lgH += 10;
+    var R = Math.max(80, Math.min(W / 2 - 2, 190)), cx = W / 2, cy = lgH + R + 2, hole = R * 0.24, ring = (R - hole) / depth, H = cy + R + 4;
+    var parts = [this._open(W, H, 'okc-sunburst', 'Sunburst'), this._renderSeriesLegend(named, palette, { x: 0, y: 0, width: W })];
+    function pt(r, a) { return (cx + r * Math.cos(a)).toFixed(1) + ' ' + (cy + r * Math.sin(a)).toFixed(1); }
+    function walk(n, d, a0, a1, fill) {
+      if (d) {
+        var ri = hole + (d - 1) * ring, ro = ri + ring - 1.5, share = Math.round(n.v / root.v * 100), large = a1 - a0 > Math.PI ? 1 : 0;
+        // A branch that is the whole ring: an arc between equal points is
+        // not drawn, so it stops a hair short.
+        var e = Math.min(a1, a0 + Math.PI * 2 - 1e-3);
+        var payload = JSON.stringify({ label: n.label, kv: [{ kit: 'value', v: fmtReading(n.v) }, { kit: 'share', v: share + '%' }, { kit: 'depth', v: String(d) }], footerKit: ['of {0}', fmtReading(root.v)] });
+        parts.push('<g><path d="M ' + pt(ro, a0) + ' A ' + ro + ' ' + ro + ' 0 ' + large + ' 1 ' + pt(ro, e) + ' L ' + pt(ri, e) + ' A ' + ri + ' ' + ri + ' 0 ' + large + ' 0 ' + pt(ri, a0) + ' Z" fill="' + fill + '" class="okc-sunburst-arc okc-depth-' + Math.min(4, d) + '" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(n.label + ' · ' + fmtReading(n.v) + ' (' + share + '%)') + '</title></path>');
+        // Its name on it, where the arc is long enough to hold it level.
+        var mid = (a0 + a1) / 2, rm = (ri + ro) / 2, w = okuTextW(n.label, 'tick'), half = Math.min(ring / 2, (a1 - a0) * rm / 2);
+        if (n.label && w <= ring - 8 && half >= 9) parts.push('<text x="' + (cx + rm * Math.cos(mid)).toFixed(1) + '" y="' + (cy + rm * Math.sin(mid) + 4).toFixed(1) + '" text-anchor="middle" class="okc-tick okc-ink" pointer-events="none">' + escapeXml(n.label) + '</text>');
+        parts.push('</g>');
       }
-      node._value = 0;
-      node.children.forEach(function (c) { node._value += rollup(c); });
-      return node._value;
-    }
-    // Single-root or multi-root: unify to { children: [...] }.
-    var rootNode = Array.isArray(root) ? { children: root } : root;
-    if (Array.isArray(rootNode.children)) {
-      rootNode._value = 0;
-      rootNode.children.forEach(function (c) { rootNode._value += rollup(c); });
-    } else {
-      rollup(rootNode);
-    }
-    if (!rootNode._value) return;
-    function maxDepth(node, d) {
-      if (!node.children || !node.children.length) return d;
-      var m = d;
-      node.children.forEach(function (c) { m = Math.max(m, maxDepth(c, d + 1)); });
-      return m;
-    }
-    var depth = maxDepth(rootNode, 0);
-    if (depth < 1) return;
-    var palette = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)', 'var(--series-9)', 'var(--series-10)'];
-    // Reserve room for the title above the wheel so the outermost
-    // ring doesn't run under the title text. Without the offset the
-    // title (y=20) and the top of the outer arc (cy-rMax) collided
-    // for any non-trivial wheel.
-    var titleH = this._title ? 28 : 8;
-    // Ring-1 colours cascade to every descendant, so a legend over the
-    // top-level children explains the whole wheel's colour story —
-    // without it the only identification is per-arc tooltips.
-    var legendSeries = (Array.isArray(rootNode.children) ? rootNode.children : [])
-      .map(function (c) { return { label: c.label || '' }; })
-      .filter(function (s) { return !!s.label; });
-    // A chip's index is a position in that FILTERED list, so it does not
-    // address `children` — an unlabelled top-level node shifts every
-    // index after it. This maps one to the other, and is -1 where a
-    // child has no chip.
-    var legendIdxOf = [];
-    var labelled = 0;
-    (Array.isArray(rootNode.children) ? rootNode.children : []).forEach(function (c) {
-      legendIdxOf.push(c && c.label ? labelled++ : -1);
-    });
-    var legendH = 0;
-    if (legendSeries.length) {
-      // The rows the helper paints, asked of the layout that paints them.
-      // A copy of its wrap rule measured characters at 5.6 units against
-      // the helper's 7.26 and reserved fewer rows than were drawn.
-      legendH = this._seriesLegendLayout(legendSeries, 16, 480 - 32).rows * 18 + 6;
-    }
-    var topPad = titleH + legendH;
-    var W = 480, H = 480 + topPad;
-    var cx = W / 2, cy = (H + topPad) / 2;
-    var rMax = Math.min(W, H - topPad) / 2 - 12;
-    var rMin = 36;
-    var ringW = (rMax - rMin) / depth;
-    var totalValue = rootNode._value;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Sunburst') + '" class="okc-svg okc-sunburst">');
-    if (this._title) parts.push('<text x="' + cx + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    if (legendSeries.length) {
-      parts.push(this._renderSeriesLegend(legendSeries, palette, { x: 16, y: titleH + 2, width: W - 32 }));
-    }
-    function arcPath(rIn, rOut, a0, a1) {
-      var large = (a1 - a0) > Math.PI ? 1 : 0;
-      var p0 = [cx + rOut * Math.cos(a0), cy + rOut * Math.sin(a0)];
-      var p1 = [cx + rOut * Math.cos(a1), cy + rOut * Math.sin(a1)];
-      var p2 = [cx + rIn  * Math.cos(a1), cy + rIn  * Math.sin(a1)];
-      var p3 = [cx + rIn  * Math.cos(a0), cy + rIn  * Math.sin(a0)];
-      return 'M ' + p0[0].toFixed(1) + ' ' + p0[1].toFixed(1) +
-             ' A ' + rOut + ' ' + rOut + ' 0 ' + large + ' 1 ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) +
-             ' L ' + p2[0].toFixed(1) + ' ' + p2[1].toFixed(1) +
-             ' A ' + rIn  + ' ' + rIn  + ' 0 ' + large + ' 0 ' + p3[0].toFixed(1) + ' ' + p3[1].toFixed(1) + ' Z';
-    }
-    // Walk + paint per ring.
-    var paletteIdx = 0;
-    function walk(node, d, a0, a1, color) {
-      if (d > 0) {
-        var label = node.label || '';
-        var sharePct = totalValue > 0 ? Math.round((node._value / totalValue) * 100) : 0;
-        var payload = JSON.stringify({
-          label: label,
-          kv: [
-            { kit: 'value', v: fmtReading(node._value) },
-            { kit: 'share', v: sharePct + '%' },
-            { kit: 'depth', v: String(d) }
-          ],
-          footerKit: ['of {0}', fmtReading(totalValue)]
-        });
-        var rIn = rMin + (d - 1) * ringW;
-        var rOut = rIn + ringW;
-        parts.push('<path d="' + arcPath(rIn, rOut, a0, a1) + '" fill="' + color + '" fill-opacity="' + (0.55 + d * 0.07).toFixed(2) + '" stroke="var(--bg)" stroke-width="1" class="okc-sunburst-arc" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(label + ' · ' + fmtReading(node._value) + ' (' + sharePct + '%)') + '</title></path>');
-      }
-      if (!node.children || !node.children.length) return;
-      var span = a1 - a0;
-      var offset = 0;
-      node.children.forEach(function (c, ci) {
-        var frac = node._value > 0 ? (c._value / node._value) : 0;
-        var ca0 = a0 + offset * span;
-        var ca1 = a0 + (offset + frac) * span;
-        var childColor = d === 0 ? palette[paletteIdx++ % palette.length] : color;
-        // A ring-1 branch and every arc under it are one legend entry —
-        // the colour cascades down, so muting the chip has to mute the
-        // whole wedge and not just its innermost ring. One group is
-        // enough because the walk is depth-first, so a branch's arcs are
-        // emitted contiguously.
-        var li = d === 0 ? legendIdxOf[ci] : -1;
-        if (li >= 0) parts.push('<g class="okc-series" data-series-idx="' + li + '">');
-        walk(c, d + 1, ca0, ca1, childColor);
-        if (li >= 0) parts.push('</g>');
-        offset += frac;
+      var a = a0;
+      n.kids.forEach(function (k) {
+        var b = a + (n.v ? k.v / n.v : 0) * (a1 - a0);
+        // A branch and everything under it are one legend entry.
+        var group = d === 0 && k.chip >= 0;
+        if (group) parts.push('<g class="okc-series" data-series-idx="' + k.chip + '">');
+        if (k.v > 0) walk(k, d + 1, a, b, d ? fill : k.fill);
+        if (group) parts.push('</g>');
+        a = b;
       });
     }
-    walk(rootNode, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2, palette[0]);
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    walk(root, 0, -Math.PI / 2, Math.PI * 1.5, '');
+    this._put(parts);
+    __okuInk(this);
   }
 
   /* ---------------- Marimekko (variable-width stacked bar) ----------------
@@ -13961,77 +12901,41 @@ class OkuChart extends HTMLElement {
      proportions and across-column magnitudes in one read. */
   _renderMarimekko() {
     var x = (this._extras && this._extras.marimekko) || {};
-    var categories = x.categories || [];
-    var series = x.series || [];
+    var categories = x.categories || [], series = x.series || [];
     if (!categories.length || !series.length) return;
-    var palette = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)'];
-    // Column totals = sum across series for each category.
-    var colTotals = categories.map(function (_, i) {
-      return series.reduce(function (s, ser) { return s + Math.max(0, +(ser.values && ser.values[i]) || 0); }, 0);
-    });
-    var grandTotal = colTotals.reduce(function (s, v) { return s + v; }, 0) || 1;
-    var legendY = (this._title ? 30 : 12);
-    var W = 640;
-    var pad = { bottom: 36, left: 16, right: 16 };
-    var plotW = W - pad.left - pad.right;
-    // As many rows as the legend paints: a fixed 18 drew every row
-    // after the first over the columns. Extra rows grow the chart
-    // rather than shrinking the plot.
-    var legendH = this._seriesLegendLayout(series, pad.left, plotW).rows * 18;
-    var H = (this._title ? 360 : 320) + Math.max(0, legendH - 18);
-    pad.top = legendY + legendH + 8;
-    var plotH = H - pad.top - pad.bottom;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Marimekko') + '" class="okc-svg okc-marimekko">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    parts.push(this._renderSeriesLegend(series, palette, { x: pad.left, y: legendY, width: plotW, idxAttr: 'series-idx' }));
-    var xCursor = pad.left;
-    // A cell belongs to a column AND to a series, and the paint order is
-    // by column — so the cells of one series are scattered through the
-    // DOM. They are collected per series and emitted as one
-    // `.okc-series` group each, which is what the shared legend wiring
-    // mutes. Without it the chip above takes focus, reads as a button
-    // with a pressed state, and does nothing. Ticks are held back and
-    // emitted after every group so a column label is never inside one:
-    // muting a series must not take its category label with it.
-    var bySeries = series.map(function () { return []; });
-    var tickParts = [];
-    // One fitter for the row; each tick passes its own column width.
-    var mkTickFit = okuFitAxisTicks(categories, { slot: plotW / Math.max(1, categories.length), fontPx: 11 });
+    function at(s, i) { return Math.max(0, +(s.values && s.values[i]) || 0); }
+    var totals = categories.map(function (_, i) { return series.reduce(function (t, s) { return t + at(s, i); }, 0); });
+    var grand = totals.reduce(function (s, v) { return s + v; }, 0) || 1;
+    var palette = series.map(function (s, i) { return __okuPickColor(s.color, i); });
+    var W = this._figW(), lgH = this._seriesLegendLayout(series, 0, W).rows * 22;
+    var top = lgH ? lgH + 10 : 0, plotH = Math.max(200, Math.min(320, W * 0.4)), foot = top + plotH, H = foot + 36;
+    var parts = [this._open(W, H, 'okc-marimekko', 'Marimekko'), this._renderSeriesLegend(series, palette, { x: 0, y: 0, width: W })];
+    // A cell belongs to a column AND to a series, and the paint order is by
+    // column, so the cells of a series are collected and emitted as one
+    // group: that is what its chip mutes. The column names come after every
+    // group, so muting a series never takes a name with it.
+    var bySeries = series.map(function () { return ''; }), ticks = '', cx = 0;
     categories.forEach(function (cat, ci) {
-      var colW = (colTotals[ci] / grandTotal) * plotW;
-      if (colW <= 0) return;
-      var colTotal = colTotals[ci] || 1;
-      var yCursor = pad.top;
-      series.forEach(function (ser, si) {
-        var v = Math.max(0, +(ser.values && ser.values[ci]) || 0);
-        var segH = (v / colTotal) * plotH;
-        var color = palette[si % palette.length];
-        var payload = JSON.stringify({
-          label: (ser.label || '') + ' · ' + cat,
-          kv: [
-            { kit: 'value', v: fmtReading(v) },
-            { kit: '% of col', v: Math.round((v / colTotal) * 100) + '%' }
-          ]
-        });
-        bySeries[si].push('<rect x="' + xCursor.toFixed(1) + '" y="' + yCursor.toFixed(1) + '" width="' + colW.toFixed(1) + '" height="' + segH.toFixed(1) + '" fill="' + color + '" stroke="var(--bg)" stroke-width="1" class="okc-marimekko-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((ser.label || '') + ' · ' + cat + ' · ' + fmtReading(v)) + '</title></rect>');
-        yCursor += segH;
+      var w = totals[ci] / grand * W, y = foot;
+      if (w <= 0) return;
+      series.forEach(function (s, si) {
+        var v = at(s, ci), h = v / (totals[ci] || 1) * plotH, pct = Math.round(v / (totals[ci] || 1) * 100);
+        y -= h;
+        if (h <= 0) return;
+        var name = (s.label || '') + ' · ' + cat, word = pct + '%';
+        bySeries[si] += '<g><rect x="' + (cx + 1).toFixed(1) + '" y="' + (y + 1).toFixed(1) + '" width="' + markSize(w - 2).toFixed(1) + '" height="' + markSize(h - 2).toFixed(1) + '" rx="' + Math.min(4, h / 3, w / 3).toFixed(1) + '" fill="' + palette[si] + '" class="okc-marimekko-cell" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'value', v: fmtReading(v) }, { kit: '% of col', v: word }] })) + '"><title>' + escapeXml(name + ' · ' + fmtReading(v)) + '</title></rect>' +
+          (h > 24 && w > okuTextW(word, 'value') + 14 ? '<text x="' + (cx + 9).toFixed(1) + '" y="' + (y + 19).toFixed(1) + '" class="okc-value okc-ink" pointer-events="none">' + word + '</text>' : '') + '</g>';
       });
-      // Category label at the bottom of the column.
-      var mkTickX = xCursor + colW / 2;
-      // A marimekko sizes each column by its own weight, so the tick's
-      // room is that column, not an equal share of the axis.
-      tickParts.push(mkTickFit.text(mkTickX.toFixed(1), pad.top + plotH + 16, cat,
-                                    'okc-tick', okuTickAnchor(mkTickX, 0, W), colW));
-      xCursor += colW;
+      // A column is as wide as its weight, so a name has that much room.
+      var short = okuTextW('nnn', 'value') <= w - 4 ? okuCut(cat, w - 4, 'value') : '';
+      if (short) ticks += '<text x="' + (cx + 1).toFixed(1) + '" y="' + (foot + 16) + '" class="okc-value">' + escapeXml(short) + (short === cat ? '' : '<title>' + escapeXml(cat) + '</title>') + '</text>' +
+        (okuTextW(fmtNum(totals[ci]), 'tick') <= w - 2 ? '<text x="' + (cx + 1).toFixed(1) + '" y="' + (foot + 31) + '" class="okc-tick">' + escapeXml(fmtNum(totals[ci])) + '</text>' : '');
+      cx += w;
     });
-    bySeries.forEach(function (cells, si) {
-      if (!cells.length) return;
-      parts.push('<g class="okc-series" data-series-idx="' + si + '">' + cells.join('') + '</g>');
-    });
-    parts.push(tickParts.join(''));
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    bySeries.forEach(function (cells, si) { if (cells) parts.push('<g class="okc-series" data-series-idx="' + si + '">' + cells + '</g>'); });
+    parts.push(ticks);
+    this._put(parts);
+    __okuInk(this);
   }
 
   /* ---------------- Stream graph (centered stacked area) ----------------
@@ -14041,90 +12945,44 @@ class OkuChart extends HTMLElement {
      varies. */
   _renderStream() {
     var x = (this._extras && this._extras.stream) || {};
-    var categories = x.categories || [];
-    var series = x.series || [];
-    if (categories.length < 2 || !series.length) return;
-    var palette = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)'];
-    // Per-category total — used to centre each column's stack.
-    var totals = categories.map(function (_, i) {
-      return series.reduce(function (s, ser) { return s + Math.max(0, +(ser.values && ser.values[i]) || 0); }, 0);
-    });
-    var maxTotal = Math.max.apply(null, totals.concat([1]));
-    var legendY = (this._title ? 30 : 12);
-    var W = 640;
-    var pad = { bottom: 30, left: 36, right: 12 };
-    var plotW = W - pad.left - pad.right;
-    // As many rows as the legend paints; see the marimekko above.
-    var legendH = this._seriesLegendLayout(series, pad.left, plotW).rows * 18;
-    var H = (this._title ? 320 : 280) + Math.max(0, legendH - 18);
-    pad.top = legendY + legendH + 8;
-    var plotH = H - pad.top - pad.bottom;
-    function xOf(i) { return pad.left + (i / (categories.length - 1)) * plotW; }
-    function scaleY(v) { return (v / maxTotal) * plotH; }
-    // Per-series, compute the top and bottom edges across categories.
-    var bands = series.map(function () { return { top: [], bottom: [] }; });
-    for (var i = 0; i < categories.length; i++) {
-      var total = totals[i];
-      var halfTotal = scaleY(total) / 2;
-      var midY = pad.top + plotH / 2;
-      var cursor = midY - halfTotal;
-      for (var s = 0; s < series.length; s++) {
-        var v = Math.max(0, +(series[s].values && series[s].values[i]) || 0);
-        var h = scaleY(v);
-        bands[s].top.push({ x: xOf(i), y: cursor });
-        bands[s].bottom.push({ x: xOf(i), y: cursor + h });
-        cursor += h;
-      }
-    }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Stream graph') + '" class="okc-svg okc-stream">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    parts.push(this._renderSeriesLegend(series, palette, { x: pad.left, y: legendY, width: plotW, idxAttr: 'series-idx' }));
-    bands.forEach(function (b, si) {
-      var color = palette[si % palette.length];
-      var d = b.top.map(function (p, j) {
-        return (j === 0 ? 'M ' : 'L ') + p.x.toFixed(1) + ' ' + p.y.toFixed(1);
+    var categories = x.categories || [], series = x.series || [], n = categories.length;
+    if (n < 2 || !series.length) return;
+    function at(s, i) { return Math.max(0, +(s.values && s.values[i]) || 0); }
+    var totals = categories.map(function (_, i) { return series.reduce(function (t, s) { return t + at(s, i); }, 0); });
+    var peak = Math.max.apply(null, totals.concat([1]));
+    var palette = series.map(function (s, i) { return __okuPickColor(s.color, i); });
+    var W = this._figW(), lgH = this._seriesLegendLayout(series, 0, W).rows * 22;
+    var top = lgH ? lgH + 10 : 0, plotH = Math.max(180, Math.min(290, W * 0.36)), foot = top + plotH, H = foot + 24;
+    function sx(i) { return i / (n - 1) * W; }
+    var edge = totals.map(function (t) { return top + plotH / 2 - t / peak * plotH / 2; });
+    var parts = [this._open(W, H, 'okc-stream', 'Stream graph'), this._renderSeriesLegend(series, palette, { x: 0, y: 0, width: W })];
+    // Level tangents at every category: the bands meet exactly, because
+    // the same edge is the top of one and the bottom of the next.
+    function curve(ys, back) {
+      var idx = ys.map(function (_, i) { return i; });
+      if (back) idx.reverse();
+      return idx.map(function (i, k) {
+        if (!k) return (back ? 'L ' : 'M ') + sx(i).toFixed(1) + ' ' + ys[i].toFixed(1);
+        var p = idx[k - 1], m = (sx(p) + sx(i)) / 2;
+        return 'C ' + m.toFixed(1) + ' ' + ys[p].toFixed(1) + ' ' + m.toFixed(1) + ' ' + ys[i].toFixed(1) + ' ' + sx(i).toFixed(1) + ' ' + ys[i].toFixed(1);
       }).join(' ');
-      for (var j = b.bottom.length - 1; j >= 0; j--) {
-        d += ' L ' + b.bottom[j].x.toFixed(1) + ' ' + b.bottom[j].y.toFixed(1);
-      }
-      d += ' Z';
-      var payload = JSON.stringify({ label: series[si].label || '', kv: [{ kit: 'series', v: series[si].label || '' }] });
-      // Wrapped, so the legend chip above has something to mute. The
-      // shared wiring toggles `.okc-series[data-series-idx]`; a band
-      // that is not inside one leaves a chip that takes focus, reads
-      // as a pressed-state button and does nothing.
-      parts.push('<g class="okc-series" data-series-idx="' + si + '">');
-      parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.78" stroke="var(--bg)" stroke-width="0.6" class="okc-stream-band" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(series[si].label || '') + '</title></path>');
-      parts.push('</g>');
+    }
+    series.forEach(function (s, si) {
+      var next = edge.map(function (y, i) { return y + at(s, i) / peak * plotH; });
+      parts.push('<g class="okc-series" data-series-idx="' + si + '"><path d="' + curve(edge) + ' ' + curve(next, true) + ' Z" fill="' + palette[si] + '" class="okc-stream-band" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: s.label || '', kv: categories.length > 12 ? [{ kit: 'max', v: fmtReading(Math.max.apply(null, categories.map(function (_, i) { return at(s, i); }))) }] : categories.map(function (c, i) { return { k: String(c), v: fmtReading(at(s, i)) }; }) })) + '"><title>' + escapeXml(s.label || '') + '</title></path></g>');
+      edge = next;
     });
-    // Category ticks at bottom, fitted to the slot each one has.
-    var tickFit = okuFitAxisTicks(categories, { slot: plotW / Math.max(1, categories.length), fontPx: 11 });
+    var fit = okuFitAxisTicks(categories, { slot: W / n });
     categories.forEach(function (c, i) {
-      if (!tickFit.shows(i)) return;
-      parts.push(tickFit.text(xOf(i).toFixed(1), H - 10, c, 'okc-tick', okuTickAnchor(xOf(i), 0, W)));
+      if (fit.shows(i)) parts.push(fit.text(sx(i).toFixed(1), foot + 18, c, 'okc-tick', i === 0 ? 'start' : i === n - 1 ? 'end' : 'middle'));
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor(
-      { top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right },
-      {
-        seriesLookup: function (svgX) {
-          // Find the nearest category index by inverting xOf.
-          var nearestIdx = 0;
-          var bestDelta = Math.abs(xOf(0) - svgX);
-          for (var i = 1; i < categories.length; i++) {
-            var d = Math.abs(xOf(i) - svgX);
-            if (d < bestDelta) { bestDelta = d; nearestIdx = i; }
-          }
-          var rows = series.map(function (s) {
-            var v = +(s.values && s.values[nearestIdx]) || 0;
-            return { k: s.label || '', v: fmtReading(v) };
-          });
-          return { label: categories[nearestIdx], kv: rows };
-        }
+    this._put(parts);
+    this._wireGenericVerticalCursor({ top: top, bottom: foot, left: 0, right: W }, {
+      seriesLookup: function (svgX) {
+        var i = Math.max(0, Math.min(n - 1, Math.round(svgX / W * (n - 1))));
+        return { label: categories[i], kv: series.map(function (s) { return { k: s.label || '', v: fmtReading(at(s, i)) }; }) };
       }
-    );
+    });
   }
 
   /* ---------------- Violin ----------------
@@ -14132,200 +12990,35 @@ class OkuChart extends HTMLElement {
      Shape: mirrored density curve, with median + IQR marked. */
   _renderViolin() {
     var x = (this._extras && this._extras.violin) || {};
-    var distributions = (x.distributions || []).slice();
-    if (!distributions.length) return;
-    if (this.getAttribute('orientation') === 'vertical' || x.orientation === 'vertical') {
-      return this._renderViolinVertical(distributions);
-    }
-    // Compute global range across all values.
-    var allValues = [];
-    distributions.forEach(function (d) {
-      (d.values || []).forEach(function (v) { if (!isNaN(+v)) allValues.push(+v); });
+    var dists = (x.distributions || []).map(function (d) {
+      return { label: d.label || '', color: d.color, vs: (d.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; }) };
+    }).filter(function (d) { return d.vs.length > 1; });
+    if (!dists.length) return;
+    var vertical = this.getAttribute('orientation') === 'vertical' || x.orientation === 'vertical';
+    var all = [].concat.apply([], dists.map(function (d) { return [d.vs[0], d.vs[d.vs.length - 1]]; }));
+    var names = dists.map(function (d) { return d.label; });
+    var f = vertical ? this._columnFrame(names, { values: all, names: true }) : this._rowFrame(names, { values: all, rowH: 64 });
+    var parts = [this._open(f.W, f.H, 'okc-violin', 'Violin'), f.axis, vertical ? f.names : ''];
+    var pos = vertical ? f.sy : f.sx, half = vertical ? Math.min(f.colW * 0.42, 46) : f.rowH * 0.42;
+    // `along` is the value axis and `across` the shape's thickness, so one
+    // drawing serves both orientations.
+    function p(along, across) { return vertical ? across.toFixed(1) + ' ' + along.toFixed(1) : along.toFixed(1) + ' ' + across.toFixed(1); }
+    dists.forEach(function (d, i) {
+      var mid = f.mid(i), color = __okuPickColor(d.color, 0), pad = (f.hi - f.lo) * 0.02;
+      var s = okuDensity(d.vs, Math.max(f.lo, d.vs[0] - pad), Math.min(f.hi, d.vs[d.vs.length - 1] + pad), 70);
+      var q1 = okuQuantile(d.vs, 0.25), med = okuQuantile(d.vs, 0.5), q3 = okuQuantile(d.vs, 0.75), read = okuDistributionPayload(d.label, d.vs, q1, med, q3);
+      var path = s.map(function (o, k) { return (k ? 'L ' : 'M ') + p(pos(o.x), mid - o.d * half); }).join(' ') + ' ' +
+        s.slice().reverse().map(function (o) { return 'L ' + p(pos(o.x), mid + o.d * half); }).join(' ') + ' Z';
+      var iqr = markSpan(pos(q1), pos(q3), 0), m = pos(med), t = 4;
+      if (!vertical) parts.push(f.name(i, 'okc-violin-label'));
+      parts.push('<g class="okc-hl-group" style="color:' + color + '"><path d="' + path + '" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(read.json) + '">' + read.titleHtml + '</path>' +
+        '<rect ' + (vertical ? 'x="' + (mid - t).toFixed(1) + '" y="' + iqr.start.toFixed(1) + '" width="' + 2 * t + '" height="' + iqr.size.toFixed(1) + '"' : 'x="' + iqr.start.toFixed(1) + '" y="' + (mid - t).toFixed(1) + '" width="' + iqr.size.toFixed(1) + '" height="' + 2 * t + '"') + ' rx="' + t + '" class="okc-violin-iqr" pointer-events="none"/>' +
+        '<circle cx="' + (vertical ? mid : m).toFixed(1) + '" cy="' + (vertical ? m : mid).toFixed(1) + '" r="4.5" class="okc-violin-median" pointer-events="none"/></g>');
     });
-    if (allValues.length < 2) return;
-    var vMin = Math.min.apply(null, allValues);
-    var vMax = Math.max.apply(null, allValues);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var W = 640, H = 80 + distributions.length * 80;
-    var labelFit = okuFitLabelGutter(distributions.map(function (d) { return d.label || ''; }), { width: W, fontPx: 11 });
-    var pad = { top: this._title ? 36 : 16, bottom: 28, left: labelFit.gutter, right: 20 };
-    var plotW = W - pad.left - pad.right;
-    var rowH = (H - pad.top - pad.bottom) / distributions.length;
-    var palette = __okuChartPalette;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Violin') + '" class="okc-svg okc-violin">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    distributions.forEach(function (dist, di) {
-      var values = (dist.values || []).map(Number).filter(function (v) { return !isNaN(v); });
-      if (values.length < 2) return;
-      values.sort(function (a, b) { return a - b; });
-      var color = palette[dist.color] || palette.accent;
-      var rowMid = pad.top + di * rowH + rowH / 2;
-      // KDE setup — Silverman bandwidth per distribution.
-      var mean = values.reduce(function (s, v) { return s + v; }, 0) / values.length;
-      var variance = values.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / values.length;
-      var stdev = Math.sqrt(variance) || 1;
-      var bw = 1.06 * stdev * Math.pow(values.length, -1 / 5);
-      var sampleCount = 80;
-      var samples = [];
-      var maxD = 0;
-      var step = (vMax - vMin) / (sampleCount - 1);
-      for (var i = 0; i < sampleCount; i++) {
-        var xi = vMin + i * step;
-        var sum = 0;
-        for (var k = 0; k < values.length; k++) {
-          var u = (xi - values[k]) / bw;
-          sum += Math.exp(-0.5 * u * u);
-        }
-        var d = sum / (values.length * bw * Math.sqrt(2 * Math.PI));
-        samples.push({ x: xi, d: d });
-        if (d > maxD) maxD = d;
-      }
-      if (maxD === 0) return;
-      var halfH = rowH * 0.4;
-      // Build mirrored violin polygon.
-      var topPath = samples.map(function (s, idx) {
-        var y = rowMid - (s.d / maxD) * halfH;
-        return (idx === 0 ? 'M ' : 'L ') + xOf(s.x).toFixed(1) + ' ' + y.toFixed(1);
-      }).join(' ');
-      var bottomPath = '';
-      for (var j = samples.length - 1; j >= 0; j--) {
-        var y = rowMid + (samples[j].d / maxD) * halfH;
-        bottomPath += ' L ' + xOf(samples[j].x).toFixed(1) + ' ' + y.toFixed(1);
-      }
-      // Quartiles first: the body below carries them as its reading,
-      // so they have to exist before the path string is built.
-      function quantile(p) {
-        var pos = (values.length - 1) * p;
-        var i = Math.floor(pos);
-        var frac = pos - i;
-        return values[i] + frac * ((values[i + 1] || values[i]) - values[i]);
-      }
-      var q1 = quantile(0.25), median = quantile(0.5), q3 = quantile(0.75);
-      // What the shape encodes and never names. The vertical cursor over
-      // these rows is an alignment aid with no reading of its own, so
-      // until this the chart answered the pointer with a line and no
-      // numbers. `tabindex` because the same payload is the keyboard's
-      // only way in — `rich()` binds focus and blur beside the pointer.
-      var vRead = okuDistributionPayload(dist.label || '', values, q1, median, q3);
-      parts.push('<path d="' + topPath + bottomPath + ' Z" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(vRead.json) + '">' + vRead.titleHtml + '</path>');
-      // IQR box.
-      var vIqr = markSpan(xOf(q1), xOf(q3), 0);
-      parts.push('<rect x="' + vIqr.start.toFixed(1) + '" y="' + (rowMid - 5).toFixed(1) + '" width="' + vIqr.size.toFixed(1) + '" height="10" fill="' + color + '" fill-opacity="0.7" stroke="none"/>');
-      // Median line.
-      parts.push('<line x1="' + xOf(median).toFixed(1) + '" y1="' + (rowMid - 10).toFixed(1) + '" x2="' + xOf(median).toFixed(1) + '" y2="' + (rowMid + 10).toFixed(1) + '" stroke="var(--bg)" stroke-width="2"/>');
-      // Label on the left.
-      parts.push('<text x="' + (pad.left - 12) + '" y="' + (rowMid + 4).toFixed(1) + '" text-anchor="end" class="okc-violin-label">' + escapeXml(labelFit.fit(dist.label || '')) + '<title>' + escapeXml(dist.label || '') + '</title></text>');
-    });
-    // Bottom axis ticks at vMin / mid / vMax.
-    var tickVals = [vMin, (vMin + vMax) / 2, vMax], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      parts.push('<text x="' + xOf(v).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: H - pad.bottom, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    if (!vertical) this._wireGenericVerticalCursor(f.band);
   }
 
-  /* Vertical violin — value runs up the Y axis, each distribution
-     gets its own column. The textbook violin shape in statistical
-     contexts. */
-  _renderViolinVertical(distributions) {
-    var allValues = [];
-    distributions.forEach(function (d) {
-      (d.values || []).forEach(function (v) { if (!isNaN(+v)) allValues.push(+v); });
-    });
-    if (allValues.length < 2) return;
-    var vMin = Math.min.apply(null, allValues);
-    var vMax = Math.max.apply(null, allValues);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var W = Math.max(360, 80 + distributions.length * 96);
-    var H = 360;
-    var tickText = fmtTicks(evenTicks(vMin, vMax, 4));
-    var pad = { top: this._title ? 36 : 16, bottom: 40, left: okuTickGutter(tickText, 56), right: 20 };
-    var plotH = H - pad.top - pad.bottom;
-    var colW = (W - pad.left - pad.right) / distributions.length;
-    var palette = __okuChartPalette;
-    function yOf(v) { return pad.top + plotH - (v - vMin) / (vMax - vMin) * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Violin') + '" class="okc-svg okc-violin">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Y axis ticks (5).
-    for (var t = 0; t <= 4; t++) {
-      var v = vMin + (t / 4) * (vMax - vMin);
-      var y = yOf(v);
-      parts.push('<line x1="' + (pad.left - 4) + '" y1="' + y + '" x2="' + pad.left + '" y2="' + y + '" class="okc-axis"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-    }
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    distributions.forEach(function (dist, di) {
-      var values = (dist.values || []).map(Number).filter(function (v) { return !isNaN(v); });
-      if (values.length < 2) return;
-      values.sort(function (a, b) { return a - b; });
-      var color = palette[dist.color] || palette.accent;
-      var colMid = pad.left + colW * (di + 0.5);
-      // KDE on the value axis.
-      var mean = values.reduce(function (s, v) { return s + v; }, 0) / values.length;
-      var variance = values.reduce(function (s, v) { return s + (v - mean) * (v - mean); }, 0) / values.length;
-      var stdev = Math.sqrt(variance) || 1;
-      var bw = 1.06 * stdev * Math.pow(values.length, -1 / 5);
-      var sampleCount = 80;
-      var samples = [];
-      var maxD = 0;
-      var step = (vMax - vMin) / (sampleCount - 1);
-      for (var i = 0; i < sampleCount; i++) {
-        var vi = vMin + i * step;
-        var sum = 0;
-        for (var k = 0; k < values.length; k++) {
-          var u = (vi - values[k]) / bw;
-          sum += Math.exp(-0.5 * u * u);
-        }
-        var d = sum / (values.length * bw * Math.sqrt(2 * Math.PI));
-        samples.push({ v: vi, d: d });
-        if (d > maxD) maxD = d;
-      }
-      if (maxD === 0) return;
-      var halfW = Math.min(colW * 0.4, 32);
-      // Build mirrored violin polygon — left side then right.
-      var leftPath = samples.map(function (s, idx) {
-        var xx = colMid - (s.d / maxD) * halfW;
-        return (idx === 0 ? 'M ' : 'L ') + xx.toFixed(1) + ' ' + yOf(s.v).toFixed(1);
-      }).join(' ');
-      var rightPath = '';
-      for (var j = samples.length - 1; j >= 0; j--) {
-        var xx = colMid + (samples[j].d / maxD) * halfW;
-        rightPath += ' L ' + xx.toFixed(1) + ' ' + yOf(samples[j].v).toFixed(1);
-      }
-      // Quartiles first — the body carries them as its reading.
-      function quantile(p) {
-        var pos = (values.length - 1) * p;
-        var i = Math.floor(pos);
-        var frac = pos - i;
-        return values[i] + frac * ((values[i + 1] || values[i]) - values[i]);
-      }
-      var q1 = quantile(0.25), median = quantile(0.5), q3 = quantile(0.75);
-      // This orientation had no cursor either — see the note at the end
-      // of this method — so before this it answered the pointer with
-      // nothing whatsoever.
-      var vRead = okuDistributionPayload(dist.label || '', values, q1, median, q3);
-      parts.push('<path d="' + leftPath + rightPath + ' Z" fill="' + color + '" fill-opacity="0.32" stroke="' + color + '" stroke-width="1.2" class="okc-violin-body" tabindex="0" data-hover-payload="' + escapeXml(vRead.json) + '">' + vRead.titleHtml + '</path>');
-      // IQR box (vertical).
-      var vIqr = markSpan(yOf(q3), yOf(q1), 0);
-      parts.push('<rect x="' + (colMid - 5).toFixed(1) + '" y="' + vIqr.start.toFixed(1) + '" width="10" height="' + vIqr.size.toFixed(1) + '" fill="' + color + '" fill-opacity="0.7" stroke="none"/>');
-      // Median line.
-      parts.push('<line x1="' + (colMid - 10) + '" y1="' + yOf(median).toFixed(1) + '" x2="' + (colMid + 10) + '" y2="' + yOf(median).toFixed(1) + '" stroke="var(--bg)" stroke-width="2"/>');
-      // Category label at bottom.
-      parts.push('<text x="' + colMid + '" y="' + (H - pad.bottom + 18) + '" text-anchor="middle" class="okc-violin-label">' + escapeXml(dist.label || '') + '</text>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    // A HORIZONTAL cursor would be the right sweep here — value runs up
-    // the y axis in this orientation — and there is no generic helper
-    // for that direction. It is an alignment aid rather than the
-    // chart's reading, which the bodies above now carry, so its absence
-    // no longer leaves the chart silent.
-  }
 
   /* ---------------- Beeswarm ----------------
      One-axis distribution rendered as jittered dots, one per data
@@ -14333,63 +13026,32 @@ class OkuChart extends HTMLElement {
      the dot density at any x-position visually encodes count. */
   _renderBeeswarm() {
     var x = (this._extras && this._extras.beeswarm) || {};
-    var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); });
-    if (values.length < 1) return;
-    var vMin = Math.min.apply(null, values);
-    var vMax = Math.max.apply(null, values);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var W = 640, H = this._title ? 240 : 200;
-    var pad = { top: this._title ? 36 : 16, bottom: 32, left: 24, right: 24 };
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    var dotR = +x.dot_radius || 5;
-    var palette = __okuChartPalette;
-    var color = palette[x.color] || palette.accent;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    // Place dots greedily: for each value, compute its x. Then assign
-    // y by checking existing placed dots in x-neighbourhood and
-    // bumping above/below to avoid overlap. Output y centred around
-    // the row mid.
-    var placed = [];
-    var mid = pad.top + plotH / 2;
-    var sorted = values.slice().sort(function (a, b) { return a - b; });
-    sorted.forEach(function (v) {
-      var cx = xOf(v);
-      var y = mid;
-      var direction = 1; // try alternating up/down
-      var step = 0;
-      var safeIters = 200;
-      while (safeIters-- > 0) {
-        var clash = false;
-        for (var i = 0; i < placed.length; i++) {
-          var dx = placed[i].x - cx;
-          var dy = placed[i].y - y;
-          if (dx * dx + dy * dy < (dotR * 2.1) * (dotR * 2.1)) { clash = true; break; }
-        }
-        if (!clash) break;
-        step++;
-        y = mid + direction * step * (dotR * 1.4);
-        direction *= -1;
-        if (Math.abs(y - mid) > plotH / 2 - dotR) {
-          y = mid + (Math.random() - 0.5) * (plotH - 2 * dotR);
-        }
-      }
-      placed.push({ x: cx, y: y, v: v });
+    var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; });
+    if (!values.length) return;
+    var lo = x.min !== undefined ? +x.min : values[0], hi = x.max !== undefined ? +x.max : values[values.length - 1];
+    if (lo === hi) { lo -= 1; hi += 1; }
+    var W = this._figW(), r = +x.dot_radius || (values.length > 160 || W < 430 ? 4 : 5.5), left = r + 2, right = W - r - 2;
+    function sx(v) { return left + (v - lo) / (hi - lo) * (right - left); }
+    // Each dot goes to the free place nearest the middle line, so the
+    // swarm's thickness is the count there. The figure is as tall as the
+    // swarm needs, rather than dots being thrown back in at random.
+    var placed = [], gap = r * 2 + 1.5, reach = 0;
+    values.forEach(function (v) {
+      var px = sx(v), near = placed.filter(function (q) { return px - q.x < gap; }), spots = [0];
+      near.forEach(function (q) { var h = Math.sqrt(gap * gap - (px - q.x) * (px - q.x)); spots.push(q.y + h, q.y - h); });
+      spots.sort(function (a, b) { return Math.abs(a) - Math.abs(b); });
+      var y = spots.filter(function (s) { return near.every(function (q) { return Math.hypot(q.x - px, q.y - s) >= gap - 0.01; }); })[0] || 0;
+      placed.push({ x: px, y: y, v: v });
+      reach = Math.max(reach, Math.abs(y));
     });
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Beeswarm') + '" class="okc-svg okc-beeswarm">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    var half = Math.max(44, reach + r + 8), top = 2, foot = top + half * 2, mid = top + half, H = foot + 26;
+    var ticks = okuTicks(lo, hi, okuTickCount(right - left, 95)), color = __okuPickColor(x.color, 0);
+    var parts = [this._open(W, H, 'okc-beeswarm', 'Beeswarm'), okuAxisX(ticks, sx, top, foot), okuBaseline(0, W, foot)];
     placed.forEach(function (p) {
-      var payload = JSON.stringify({ label: '', kv: [{ kit: 'value', v: fmtReading(p.v) }] });
-      parts.push('<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="' + dotR + '" fill="' + color + '" fill-opacity="0.78" class="okc-beeswarm-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(fmtReading(p.v)) + '</title></circle>');
+      parts.push('<circle cx="' + p.x.toFixed(1) + '" cy="' + (mid + p.y).toFixed(1) + '" r="' + r + '" fill="' + color + '" class="okc-beeswarm-dot" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: '', kv: [{ kit: 'value', v: fmtReading(p.v) }] })) + '"><title>' + escapeXml(fmtReading(p.v)) + '</title></circle>');
     });
-    // Bottom axis ticks at min / mid / max.
-    var tickVals = [vMin, (vMin + vMax) / 2, vMax], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      parts.push('<text x="' + xOf(v).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    this._wireGenericVerticalCursor({ top: top, bottom: foot, left: left, right: right });
   }
 
   /* ---------------- Waterfall chart ----------------
@@ -14403,88 +13065,33 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.waterfall) || {};
     var steps = x.steps || [];
     if (!steps.length) return;
-    // Pre-compute cumulative + per-step body extent.
-    // step.kind: 'start' | 'plus' | 'minus' | 'end'
+    // Where each step starts and ends on the running total. `start` and
+    // `total` stand on the baseline at their own value, `end` at what the
+    // steps have come to.
     var running = 0;
     var entries = steps.map(function (s) {
-      var v = +s.value || 0;
-      var top, bottom, kind = s.kind || (v >= 0 ? 'plus' : 'minus');
-      if (kind === 'start' || kind === 'total') {
-        top = v; bottom = 0; running = v;
-      } else if (kind === 'end') {
-        top = running; bottom = 0;
-      } else if (kind === 'minus' || v < 0) {
-        bottom = running;
-        top = running + v;
-        running += v;
-      } else {
-        bottom = running;
-        top = running + v;
-        running += v;
-      }
-      return { label: s.label || '', kind: kind, value: v, top: top, bottom: bottom, running: running };
+      var v = +s.value || 0, kind = s.kind || (v >= 0 ? 'plus' : 'minus'), from = running, whole = kind === 'start' || kind === 'total' || kind === 'end';
+      if (kind === 'start' || kind === 'total') running = v; else if (kind !== 'end') running += v;
+      return { label: s.label || '', kind: kind, whole: whole, value: v, from: whole ? 0 : from, to: running };
     });
-    var allValues = entries.flatMap(function (e) { return [e.top, e.bottom, 0]; });
-    var vMin = Math.min.apply(null, allValues);
-    var vMax = Math.max.apply(null, allValues);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var tickText = fmtTicks(evenTicks(vMin, vMax, 4));
-    var pad = { top: this._title ? 36 : 16, bottom: 36, left: okuTickGutter(tickText, 56), right: 16 };
-    var W = 640, H = this._title ? 360 : 320;
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    var step = plotW / entries.length;
-    var bw = Math.min(step * 0.65, 48);
-    var tickFit = okuFitAxisTicks(entries.map(function (e) { return e.label; }),
-                                  { slot: plotW / Math.max(1, entries.length), fontPx: 11 });
-    function yOf(v) { return pad.top + plotH - (v - vMin) / (vMax - vMin) * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Waterfall') + '" class="okc-svg okc-waterfall">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Y-axis ticks (5).
-    for (var t = 0; t <= 4; t++) {
-      var v = vMin + (t / 4) * (vMax - vMin);
-      var ty = yOf(v);
-      parts.push('<line x1="' + pad.left + '" y1="' + ty.toFixed(1) + '" x2="' + (W - pad.right) + '" y2="' + ty.toFixed(1) + '" class="okc-axis" stroke-dasharray="2 3"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (ty + 4).toFixed(1) + '" text-anchor="end" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-    }
-    // Zero baseline.
-    parts.push('<line x1="' + pad.left + '" y1="' + yOf(0).toFixed(1) + '" x2="' + (W - pad.right) + '" y2="' + yOf(0).toFixed(1) + '" class="okc-axis"/>');
-    // Bridges first (under the bars).
+    var vals = [];
+    entries.forEach(function (e) { vals.push(e.from, e.to); });
+    var words = entries.map(function (e) { return e.whole ? fmtNum(e.to) : (e.value >= 0 ? '+' : '−') + fmtNum(Math.abs(e.value)); });
+    var f = this._columnFrame(entries.map(function (e) { return e.label; }), { values: vals, zero: true, names: true, top: 22 });
+    var parts = [this._open(f.W, f.H, 'okc-waterfall', 'Waterfall'), f.axis, f.names], bw = Math.min(f.colW * 0.66, 64);
     entries.forEach(function (e, i) {
-      if (i === 0) return;
-      var prevRight = pad.left + step * i - (step - bw) / 2;
-      var thisLeft  = pad.left + step * i + (step - bw) / 2;
-      var prevRun = entries[i - 1].running;
-      parts.push('<line x1="' + prevRight.toFixed(1) + '" y1="' + yOf(prevRun).toFixed(1) + '" x2="' + thisLeft.toFixed(1) + '" y2="' + yOf(prevRun).toFixed(1) + '" class="okc-waterfall-bridge" stroke-dasharray="2 3"/>');
+      if (!i) return;
+      var y = f.sy(entries[i - 1].to).toFixed(1);
+      parts.push('<line x1="' + (f.mid(i - 1) + bw / 2).toFixed(1) + '" y1="' + y + '" x2="' + (f.mid(i) - bw / 2).toFixed(1) + '" y2="' + y + '" class="okc-waterfall-bridge"/>');
     });
     entries.forEach(function (e, i) {
-      var cx = pad.left + step * (i + 0.5);
-      var color, kindClass;
-      if (e.kind === 'start' || e.kind === 'end' || e.kind === 'total') {
-        color = 'var(--accent)'; kindClass = 'okc-waterfall-total';
-      } else if (e.kind === 'minus' || e.value < 0) {
-        color = 'var(--danger)'; kindClass = 'okc-waterfall-minus';
-      } else {
-        color = 'var(--success)'; kindClass = 'okc-waterfall-plus';
-      }
-      var yT = yOf(Math.max(e.top, e.bottom));
-      var yB = yOf(Math.min(e.top, e.bottom));
-      var h  = Math.max(2, yB - yT);
-      var payload = JSON.stringify({
-        label: e.label,
-        kv: [
-          { kit: 'change',     v: (e.value >= 0 ? '+' : '') + fmtReading(e.value) },
-          { kit: 'cumulative', v: fmtReading(e.running) }
-        ]
-      });
-      parts.push('<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + yT.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="2" fill="' + color + '" class="okc-waterfall-bar ' + kindClass + '" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(e.label + ' · ' + (e.value >= 0 ? '+' : '') + fmtReading(e.value) + ' → ' + fmtReading(e.running)) + '</title></rect>');
-      if (tickFit.shows(i)) {
-        parts.push(tickFit.text(cx.toFixed(1), pad.top + plotH + 16, e.label, 'okc-tick', okuTickAnchor(cx, 0, W)));
-      }
+      var minus = !e.whole && e.value < 0, cx = f.mid(i), s = markSpan(f.sy(e.from), f.sy(e.to), 0), h = Math.max(2, s.size);
+      var payload = JSON.stringify({ label: e.label, kv: [{ kit: 'change', v: (e.value >= 0 ? '+' : '') + fmtReading(e.value) }, { kit: 'cumulative', v: fmtReading(e.to) }] });
+      parts.push('<g class="okc-hl-group"><path d="' + okuBar(cx - bw / 2, s.start, bw, h, e.whole ? (e.to < 0 ? 'bottom' : 'top') : '') + '" fill="' + (e.whole ? 'var(--chart-total)' : minus ? 'var(--chart-neg)' : 'var(--chart-pos)') + '" class="okc-waterfall-bar okc-waterfall-' + (e.whole ? 'total' : minus ? 'minus' : 'plus') + '" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(e.label + ' · ' + (e.value >= 0 ? '+' : '') + fmtReading(e.value) + ' → ' + fmtReading(e.to)) + '</title></path>' +
+        (okuTextW(words[i], 'value') <= f.colW - 4 ? '<text x="' + cx.toFixed(1) + '" y="' + (minus && s.start + h + 16 < f.foot ? s.start + h + 15 : s.start - 7).toFixed(1) + '" text-anchor="middle" class="okc-value" pointer-events="none">' + escapeXml(words[i]) + '</text>' : '') + '</g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    this._wireGenericVerticalCursor(f.band);
   }
 
   /* ---------------- Lollipop chart ----------------
@@ -14495,38 +13102,7 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.lollipop) || {};
     var rows = (x.rows || []).slice();
     if (!rows.length) return;
-    var palette = __okuChartPalette;
-    var vMin = x.min !== undefined ? +x.min : Math.min(0, Math.min.apply(null, rows.map(function (r) { return +r.value || 0; })));
-    var vMax = x.max !== undefined ? +x.max : Math.max.apply(null, rows.map(function (r) { return +r.value || 0; }));
-    if (vMin === vMax) { vMax += 1; }
-    var W = 640, rowH = 28;
-    var labelFit = okuFitLabelGutter(rows.map(function (r) { return r.label || ''; }), { width: W, fontPx: 11 });
-    var pad = { top: this._title ? 36 : 12, bottom: 28, left: labelFit.gutter, right: 24 };
-    var H = pad.top + rows.length * rowH + pad.bottom;
-    var plotW = W - pad.left - pad.right;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    var x0 = xOf(0);
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Lollipop') + '" class="okc-svg okc-lollipop">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    parts.push('<line x1="' + x0.toFixed(1) + '" y1="' + pad.top + '" x2="' + x0.toFixed(1) + '" y2="' + (H - pad.bottom) + '" class="okc-axis"/>');
-    rows.forEach(function (r, i) {
-      var y = pad.top + i * rowH + rowH / 2;
-      var color = palette[r.color] || palette.accent;
-      var cx = xOf(+r.value || 0);
-      parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-lollipop-label">' + escapeXml(labelFit.fit(r.label || '')) + '<title>' + escapeXml(r.label || '') + '</title></text>');
-      parts.push('<line x1="' + x0.toFixed(1) + '" y1="' + y + '" x2="' + cx.toFixed(1) + '" y2="' + y + '" stroke="' + color + '" stroke-width="2" class="okc-lollipop-stem"/>');
-      var payload = JSON.stringify({ label: r.label || '', kv: [{ kit: 'value', v: fmtReading(+r.value || 0) }] });
-      parts.push('<circle cx="' + cx.toFixed(1) + '" cy="' + y + '" r="6" fill="' + color + '" class="okc-lollipop-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((r.label || '') + ' · ' + fmtReading(+r.value || 0)) + '</title></circle>');
-    });
-    // Bottom ticks.
-    var tickVals = [vMin, (vMin + vMax) / 2, vMax], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      parts.push('<text x="' + xOf(v).toFixed(1) + '" y="' + (H - pad.bottom + 18) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: H - pad.bottom, left: pad.left, right: W - pad.right });
+    this._dotRows(rows, x, 'okc-lollipop', 'Lollipop', true);
   }
 
   /* ---------------- Dumbbell / arrow plot ----------------
@@ -14537,61 +13113,31 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.dumbbell) || {};
     var rows = (x.rows || []).slice();
     if (!rows.length) return;
-    var allVals = [];
-    rows.forEach(function (r) { allVals.push(+r.from || 0, +r.to || 0); });
-    var vMin = Math.min.apply(null, allVals);
-    var vMax = Math.max.apply(null, allVals);
-    if (vMin === vMax) { vMin -= 1; vMax += 1; }
-    var palette = __okuChartPalette;
-    var fromColor = palette[x.from_color] || palette.muted;
-    var toColor   = palette[x.to_color]   || palette.accent;
-    var W = 640, rowH = 32;
-    var labelFit = okuFitLabelGutter(rows.map(function (r) { return r.label || ''; }), { width: W, fontPx: 11 });
-    var pad = { top: this._title ? 36 : 12, bottom: 40, left: labelFit.gutter, right: 24 };
-    var H = pad.top + rows.length * rowH + pad.bottom;
-    var plotW = W - pad.left - pad.right;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Dumbbell') + '" class="okc-svg okc-dumbbell">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    var vals = [];
+    rows.forEach(function (r) { vals.push(+r.from || 0, +r.to || 0); });
+    var from = __okuChartPalette[x.from_color] || 'var(--chart-other)', to = __okuPickColor(x.to_color, 0);
+    var W = this._figW(), top = 28;
+    var numW = Math.max.apply(null, vals.map(function (v) { return okuTextW(fmtNum(v), 'value'); }));
+    var f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), { values: vals, rowH: 34, top: top, right: numW + 20, lead: numW + 18 });
+    var parts = [this._open(W, f.H, 'okc-dumbbell', 'Dumbbell')];
+    // What the two dots are, over the plot: the author's names, or the
+    // kit's for a before and an after.
+    var a = x.from_label ? { text: x.from_label, attrs: '' } : okuKitWord('before'), b = x.to_label ? { text: x.to_label, attrs: '' } : okuKitWord('after');
+    var ax = 0, room = W / 2 - 24, aw = okuCut(a.text, room), bx = ax + 15 + okuTextW(aw) + 18;
+    parts.push('<circle cx="' + (ax + 5) + '" cy="10" r="5" fill="' + from + '" class="okc-dumbbell-key"/><text x="' + (ax + 15) + '" y="14" class="okc-legend"' + a.attrs + '>' + escapeXml(aw) + '</text>' +
+      '<circle cx="' + (bx + 5) + '" cy="10" r="5" fill="' + to + '" class="okc-dumbbell-key"/><text x="' + (bx + 15) + '" y="14" class="okc-legend"' + b.attrs + '>' + escapeXml(okuCut(b.text, room)) + '</text>', f.axis);
     rows.forEach(function (r, i) {
-      var y = pad.top + i * rowH + rowH / 2;
-      var fromX = xOf(+r.from || 0);
-      var toX   = xOf(+r.to   || 0);
-      var change = (+r.to || 0) - (+r.from || 0);
-      var connectorColor = change >= 0 ? 'var(--success)' : 'var(--danger)';
-      parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-dumbbell-label">' + escapeXml(labelFit.fit(r.label || '')) + '<title>' + escapeXml(r.label || '') + '</title></text>');
-      parts.push('<line x1="' + fromX.toFixed(1) + '" y1="' + y + '" x2="' + toX.toFixed(1) + '" y2="' + y + '" stroke="' + connectorColor + '" stroke-width="3" stroke-opacity="0.4" class="okc-dumbbell-connector"/>');
-      var fromPayload = JSON.stringify({ label: r.label + ' · ' + (x.from_label || 'from'), kv: [{ kit: 'value', v: fmtReading(+r.from || 0) }] });
-      var toPayload   = JSON.stringify({ label: r.label + ' · ' + (x.to_label || 'to'), kv: [{ kit: 'value', v: fmtReading(+r.to || 0) }, { kit: 'Δ', v: (change >= 0 ? '+' : '') + fmtReading(change) }] });
-      parts.push('<circle cx="' + fromX.toFixed(1) + '" cy="' + y + '" r="5" fill="' + fromColor + '" class="okc-dumbbell-dot okc-dumbbell-from" tabindex="0" data-hover-payload="' + escapeXml(fromPayload) + '"><title>' + escapeXml((x.from_label || 'from') + ': ' + fmtReading(+r.from || 0)) + '</title></circle>');
-      parts.push('<circle cx="' + toX.toFixed(1)   + '" cy="' + y + '" r="6" fill="' + toColor   + '" class="okc-dumbbell-dot okc-dumbbell-to"   tabindex="0" data-hover-payload="' + escapeXml(toPayload)   + '"><title>' + escapeXml((x.to_label   || 'to')   + ': ' + fmtReading(+r.to   || 0)) + '</title></circle>');
+      var y = f.mid(i), v0 = +r.from || 0, v1 = +r.to || 0, x0 = f.sx(v0), x1 = f.sx(v1), change = v1 - v0;
+      var kv = [x.from_label ? { k: x.from_label, v: fmtReading(v0) } : { kit: 'before', v: fmtReading(v0) }, x.to_label ? { k: x.to_label, v: fmtReading(v1) } : { kit: 'after', v: fmtReading(v1) }, { kit: 'Δ', v: (change >= 0 ? '+' : '') + fmtReading(change) }];
+      var read = ' tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: r.label || '', kv: kv })) + '"';
+      parts.push(f.name(i, 'okc-dumbbell-label'), '<g class="okc-hl-group"><line x1="' + x0.toFixed(1) + '" y1="' + y + '" x2="' + x1.toFixed(1) + '" y2="' + y + '" class="okc-dumbbell-connector"/>' +
+        '<circle cx="' + x0.toFixed(1) + '" cy="' + y + '" r="6" fill="' + from + '" class="okc-dumbbell-dot okc-dumbbell-from"' + read + '><title>' + escapeXml(a.text + ': ' + fmtReading(v0)) + '</title></circle>' +
+        '<circle cx="' + x1.toFixed(1) + '" cy="' + y + '" r="7" fill="' + to + '" class="okc-dumbbell-dot okc-dumbbell-to"' + read + '><title>' + escapeXml(b.text + ': ' + fmtReading(v1)) + '</title></circle>' +
+        '<text x="' + (Math.max(x0, x1) + 13).toFixed(1) + '" y="' + (y + 4) + '" class="' + (x1 >= x0 ? 'okc-value' : 'okc-tick') + '" pointer-events="none">' + escapeXml(fmtNum(Math.max(v0, v1))) + '</text>' +
+        (Math.min(x0, x1) - f.left > numW + 12 ? '<text x="' + (Math.min(x0, x1) - 13).toFixed(1) + '" y="' + (y + 4) + '" text-anchor="end" class="' + (x1 < x0 ? 'okc-value' : 'okc-tick') + '" pointer-events="none">' + escapeXml(fmtNum(Math.min(v0, v1))) + '</text>' : '') + '</g>');
     });
-    // Bottom ticks + legend.
-    var tickVals = [vMin, (vMin + vMax) / 2, vMax], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      parts.push('<text x="' + xOf(v).toFixed(1) + '" y="' + (H - pad.bottom + 18) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-    });
-    if (x.from_label || x.to_label) {
-      // Two chips at constant offsets: `to` sat 86 units after `from`
-      // whatever `from` said, so any label past a word was drawn under
-      // the next swatch and through its text. Each chip takes half the
-      // row, and the second one starts where the first one ends.
-      var lyt = H - 10;
-      var lgRoom = Math.max(70, (W - pad.left - 24) / 2);
-      var lgFit = okuFitAxisTicks([x.from_label || 'from', x.to_label || 'to'],
-                                  { slot: lgRoom, gap: 22, minChars: 1 });
-      var chipX = pad.left + 4;
-      [[x.from_label || 'from', fromColor, 4], [x.to_label || 'to', toColor, 5]].forEach(function (chip) {
-        var short = lgFit.fit(chip[0], lgRoom);
-        parts.push('<circle cx="' + chipX.toFixed(1) + '" cy="' + lyt + '" r="' + chip[2] + '" fill="' + chip[1] + '"/>');
-        parts.push(lgFit.text(chipX + 10, lyt + 4, chip[0], 'okc-tick', 'start', lgRoom));
-        chipX += 10 + short.length * 11 * OKU_EM_PER_CHAR + 18;
-      });
-    }
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: H - pad.bottom, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    this._wireGenericVerticalCursor(f.band);
   }
 
   /* ---------------- Polar area / Nightingale rose ----------------
@@ -14602,66 +13148,35 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras['polar-area']) || {};
     var sectors = x.sectors || [];
     if (!sectors.length) return;
-    var palette = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)'];
-    var vMax = Math.max.apply(null, sectors.map(function (s) { return +s.value || 0; }).concat([1]));
-    var totalValue = sectors.reduce(function (s, c) { return s + Math.max(0, +c.value || 0); }, 0) || 1;
-    var W = 420, H = 380;
-    var cx = W / 2, cy = H / 2 + (this._title ? 8 : 0);
-    var rMax = Math.min(W, H) / 2 - 36;
-    var angleStep = (Math.PI * 2) / sectors.length;
-    var startAngle = -Math.PI / 2 - angleStep / 2;
-    /* The perimeter labels get the radar's rule: each may reach as far
-       as the chord to its neighbour, anchored by the side it is on, and
-       where that chord is too short for a readable label the ring is
-       labelled FEWER. They were written unfitted at every sector, so
-       with a dozen sectors the names near the top and bottom ran into
-       each other; every name is still on its sector's reading. */
-    var labelR = rMax + 14;
-    var chord = 2 * labelR * Math.sin(angleStep / 2) * 0.85;
-    var sectorFit = okuFitAxisTicks(sectors.map(function (s) { return s.label || ''; }),
-                                    { slot: chord, fontPx: 11, gap: 4, minChars: OKU_MIN_LABEL_CHARS });
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Polar area') + '" class="okc-svg okc-polar-area">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Reference rings.
-    [0.25, 0.5, 0.75, 1].forEach(function (f) {
-      parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + (rMax * f).toFixed(1) + '" fill="none" stroke="var(--border-soft)" stroke-dasharray="2 3"/>');
-    });
+    function val(s) { return Math.max(0, +s.value || 0); }
+    var top = Math.max.apply(null, sectors.map(val)) || 1, total = sectors.reduce(function (s, c) { return s + val(c); }, 0) || 1;
+    var W = this._figW(), step = Math.PI * 2 / sectors.length;
+    var R = Math.max(70, Math.min(170, W * 0.3)), labelR = R + 14, cx = W / 2, cy = R + 26, H = cy + R + 26;
+    var parts = [this._open(W, H, 'okc-polar-area', 'Polar area')];
+    // A sector's AREA is its value, as the name says; by radius alone,
+    // twice the value was four times the ink.
+    [0.25, 0.5, 0.75, 1].forEach(function (f) { parts.push('<circle cx="' + cx + '" cy="' + cy + '" r="' + (R * Math.sqrt(f)).toFixed(1) + '" fill="none" class="okc-grid"/>'); });
+    // Each name may reach as far as the chord to its neighbour; where that
+    // is too short for a readable name the ring is labelled fewer, and
+    // every name is still on its sector's reading.
+    var chord = sectors.length > 2 ? 2 * labelR * Math.sin(step / 2) * 0.95 : W;
+    var fit = okuFitAxisTicks(sectors.map(function (s) { return s.label || ''; }), { slot: Math.max(chord, sectors.length <= 8 ? 60 : 0), gap: 4, minChars: OKU_MIN_LABEL_CHARS, kind: 'label' });
     sectors.forEach(function (s, i) {
-      var v = Math.max(0, +s.value || 0);
-      var r = (v / vMax) * rMax;
-      var a0 = startAngle + i * angleStep;
-      var a1 = a0 + angleStep;
-      var p0 = [cx + r * Math.cos(a0), cy + r * Math.sin(a0)];
-      var p1 = [cx + r * Math.cos(a1), cy + r * Math.sin(a1)];
-      var large = angleStep > Math.PI ? 1 : 0;
-      var d = 'M ' + cx + ' ' + cy +
-              ' L ' + p0[0].toFixed(1) + ' ' + p0[1].toFixed(1) +
-              ' A ' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 ' + large + ' 1 ' + p1[0].toFixed(1) + ' ' + p1[1].toFixed(1) +
-              ' Z';
-      var color = palette[i % palette.length];
-      var sharePct = Math.round((v / totalValue) * 100);
-      var payload = JSON.stringify({
-        label: s.label || '',
-        kv: [
-          { kit: 'value', v: fmtReading(v) },
-          { kit: 'share', v: sharePct + '%' }
-        ],
-        footerKit: ['of {0}', fmtReading(totalValue)]
-      });
-      parts.push('<path d="' + d + '" fill="' + color + '" fill-opacity="0.72" stroke="var(--bg)" stroke-width="1" class="okc-polar-area-sector" tabindex="0" data-slice-idx="' + i + '" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + fmtReading(v) + ' (' + sharePct + '%)') + '</title></path>');
-      // Label on outer perimeter.
-      if (!sectorFit.shows(i)) return;
-      var labelA = a0 + angleStep / 2;
-      var lx = cx + labelR * Math.cos(labelA);
-      var ly = cy + labelR * Math.sin(labelA);
-      var anchor = Math.cos(labelA) > 0.1 ? 'start' : Math.cos(labelA) < -0.1 ? 'end' : 'middle';
-      var room = Math.min(chord * sectorFit.step,
-        anchor === 'start' ? (W - lx - 6) : anchor === 'end' ? (lx - 6) : (Math.min(lx, W - lx) * 2 - 12));
-      parts.push(sectorFit.text(lx.toFixed(1), (ly + 3).toFixed(1), s.label || '', 'okc-polar-area-label', anchor, room));
+      var v = val(s), r = Math.sqrt(v / top) * R, a0 = -Math.PI / 2 - step / 2 + i * step, a1 = Math.min(a0 + step, a0 + Math.PI * 2 - 1e-3), mid = a0 + step / 2, share = Math.round(v / total * 100);
+      function pt(a, q) { return (cx + q * Math.cos(a)).toFixed(1) + ' ' + (cy + q * Math.sin(a)).toFixed(1); }
+      parts.push('<g><path d="M ' + cx + ' ' + cy + ' L ' + pt(a0, r) + ' A ' + r.toFixed(1) + ' ' + r.toFixed(1) + ' 0 ' + (step > Math.PI ? 1 : 0) + ' 1 ' + pt(a1, r) + ' Z" fill="' + __okuPickColor(s.color, sectors.length <= 10 ? i : 0) + '" class="okc-polar-area-sector" tabindex="0" data-slice-idx="' + i + '" data-hover-payload="' + escapeXml(JSON.stringify({ label: s.label || '', kv: [{ kit: 'value', v: fmtReading(v) }, { kit: 'share', v: share + '%' }], footerKit: ['of {0}', fmtReading(total)] })) + '"><title>' + escapeXml((s.label || '') + ' · ' + fmtReading(v) + ' (' + share + '%)') + '</title></path>');
+      var word = fmtNum(v), at = r * 0.68;
+      if (okuTextW(word, 'value') + 8 < 2 * at * Math.sin(Math.min(step, Math.PI) / 2) && at > 24) parts.push('<text x="' + (cx + at * Math.cos(mid)).toFixed(1) + '" y="' + (cy + at * Math.sin(mid) + 4).toFixed(1) + '" text-anchor="middle" class="okc-value okc-ink" pointer-events="none">' + escapeXml(word) + '</text>');
+      parts.push('</g>');
+      if (!s.label || !fit.shows(i)) return;
+      var lx = cx + labelR * Math.cos(mid), ly = cy + labelR * Math.sin(mid), side = Math.cos(mid) > 0.1 ? 'start' : Math.cos(mid) < -0.1 ? 'end' : 'middle';
+      // Beside the ring only the figure's edge bounds a name; above and
+      // below it the neighbours do.
+      var room = side === 'middle' ? chord * fit.step * 1.6 : side === 'start' ? W - lx : lx;
+      parts.push(fit.text(lx.toFixed(1), (ly + 4).toFixed(1), s.label, 'okc-row-label okc-polar-area-label', side, Math.min(room, W)));
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
+    __okuInk(this);
   }
 
   /* ---------------- Gantt chart ----------------
@@ -14673,47 +13188,22 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.gantt) || {};
     var tasks = (x.tasks || []).slice();
     if (!tasks.length) return;
-    var palette = __okuChartPalette;
-    var vMin = Math.min.apply(null, tasks.map(function (t) { return +t.start || 0; }));
-    var vMax = Math.max.apply(null, tasks.map(function (t) { return +t.end   || 0; }));
-    if (vMin === vMax) { vMax += 1; }
-    var W = 720;
-    var labelFit = okuFitLabelGutter(tasks.map(function (t) { return t.label || ''; }), { width: W, fontPx: 11 });
-    var pad = { top: this._title ? 36 : 16, bottom: 36, left: labelFit.gutter, right: 16 };
-    var rowH = 26;
-    var H = pad.top + tasks.length * rowH + pad.bottom;
-    var plotW = W - pad.left - pad.right;
-    function xOf(v) { return pad.left + (v - vMin) / (vMax - vMin) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Gantt') + '" class="okc-svg okc-gantt">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Vertical grid lines (5).
-    var tickText = fmtTicks(evenTicks(vMin, vMax, 4));
-    for (var t = 0; t <= 4; t++) {
-      var v = vMin + (t / 4) * (vMax - vMin);
-      var gx = xOf(v);
-      parts.push('<line x1="' + gx.toFixed(1) + '" y1="' + pad.top + '" x2="' + gx.toFixed(1) + '" y2="' + (H - pad.bottom) + '" class="okc-axis" stroke-dasharray="2 3"/>');
-      parts.push('<text x="' + gx.toFixed(1) + '" y="' + (H - pad.bottom + 18) + '" text-anchor="middle" class="okc-tick">' + (x.tick_format === 'date' ? new Date(+v).toISOString().slice(0, 10) : escapeXml(tickText[t])) + '</text>');
-    }
-    tasks.forEach(function (task, i) {
-      var y = pad.top + i * rowH + 4;
-      var bx = xOf(+task.start || 0);
-      var bw = Math.max(2, xOf(+task.end || 0) - bx);
-      var color = palette[task.color] || palette.accent;
-      parts.push('<text x="' + (pad.left - 10) + '" y="' + (y + 14) + '" text-anchor="end" class="okc-gantt-label">' + escapeXml(labelFit.fit(task.label || '')) + '<title>' + escapeXml(task.label || '') + '</title></text>');
-      var payload = JSON.stringify({
-        label: task.label || '',
-        kv: [
-          { kit: 'start',    v: x.tick_format === 'date' ? new Date(+task.start).toISOString().slice(0,10) : fmtReading(+task.start || 0) },
-          { kit: 'end',      v: x.tick_format === 'date' ? new Date(+task.end).toISOString().slice(0,10)   : fmtReading(+task.end   || 0) },
-          { kit: 'duration', v: fmtReading((+task.end || 0) - (+task.start || 0)) }
-        ]
-      });
-      parts.push('<rect x="' + bx.toFixed(1) + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="18" rx="3" fill="' + color + '" class="okc-gantt-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((task.label || '') + ' · ' + fmtReading(+task.start || 0) + ' → ' + fmtReading(+task.end || 0)) + '</title></rect>');
+    var dates = x.tick_format === 'date', vals = [];
+    tasks.forEach(function (t) { vals.push(+t.start || 0, +t.end || 0); });
+    var groups = [];
+    tasks.forEach(function (t) { if (t.group && groups.indexOf(t.group) < 0) groups.push(t.group); });
+    function word(v) { return dates ? new Date(v).toISOString().slice(0, 10) : fmtReading(v); }
+    var f = this._rowFrame(tasks.map(function (t) { return t.label || ''; }), { values: vals, rowH: 32, ticks: dates ? okuDateTicks : null, tickText: dates ? okuDateText : null });
+    var parts = [this._open(f.W, f.H, 'okc-gantt', 'Gantt'), f.axis];
+    tasks.forEach(function (t, i) {
+      var a = +t.start || 0, b = +t.end || 0, s = markSpan(f.sx(a), f.sx(b), 0), w = Math.max(3, s.size), y = f.mid(i) - 9;
+      var dur = dates ? fmtNum(Math.round((b - a) / 864e5 * 10) / 10) : fmtReading(b - a);
+      var kv = [{ kit: 'start', v: word(a) }, { kit: 'end', v: word(b) }, { kit: 'duration', v: fmtReading(b - a) }];
+      if (dates) kv[2] = { kit: 'duration', vkit: ['{0} days', dur] };
+      parts.push(f.name(i, 'okc-gantt-label'), '<rect x="' + s.start.toFixed(1) + '" y="' + y + '" width="' + w.toFixed(1) + '" height="18" rx="' + Math.min(5, w / 2).toFixed(1) + '" fill="' + __okuPickColor(t.color, t.group ? groups.indexOf(t.group) : 0) + '" class="okc-gantt-bar" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: t.label || '', kv: kv })) + '"><title>' + escapeXml((t.label || '') + ' · ' + word(a) + ' → ' + word(b)) + '</title></rect>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor({ top: pad.top, bottom: H - pad.bottom, left: pad.left, right: W - pad.right });
+    this._put(parts);
+    this._wireGenericVerticalCursor(f.band);
   }
 
   /* ---------------- Bump chart ----------------
@@ -14723,83 +13213,49 @@ class OkuChart extends HTMLElement {
      year" — leaderboards, popularity drift. */
   _renderBump() {
     var x = (this._extras && this._extras.bump) || {};
-    var categories = x.categories || [];
-    var series = (x.series || []).slice();
-    if (categories.length < 2 || !series.length) return;
-    var palette = ['var(--series-1)', 'var(--series-2)', 'var(--series-3)', 'var(--series-4)', 'var(--series-5)', 'var(--series-6)', 'var(--series-7)', 'var(--series-8)'];
-    // Compute per-category ranks. Rank 1 = highest value at that
-    // category index. Ties get the same rank (stable).
-    var ranks = categories.map(function (_, ci) {
-      var vals = series.map(function (s, si) { return { i: si, v: +(s.values && s.values[ci]) || 0 }; });
-      vals.sort(function (a, b) { return b.v - a.v; });
-      var rankBySeries = {};
-      vals.forEach(function (entry, idx) { rankBySeries[entry.i] = idx + 1; });
-      return rankBySeries;
+    var cats = x.categories || [], series = x.series || [], n = cats.length, S = series.length;
+    if (n < 2 || !S) return;
+    function at(s, i) { return +(s.values && s.values[i]) || 0; }
+    // Rank 1 is the highest value at that category.
+    var ranks = cats.map(function (_, ci) {
+      var by = [];
+      series.map(function (s, si) { return si; }).sort(function (a, b) { return at(series[b], ci) - at(series[a], ci); }).forEach(function (si, r) { by[si] = r + 1; });
+      return by;
     });
-    var nSeries = series.length;
-    var W = 720, H = this._title ? 320 : 280;
-    // Series names are written at BOTH ends, so the two gutters come
-    // out of the same width — hence the tighter cap than the one-sided
-    // charts use. Sized from the names either way; the fixed 110 cut
-    // anything longer than "Krakow" off the viewBox at both ends.
-    var labelFit = okuFitLabelGutter(series.map(function (s) { return s.label || ''; }),
-                                     { width: W, fontPx: 11, maxFrac: 0.3, pad: 12 });
-    var pad = { top: this._title ? 36 : 16, bottom: 28, left: labelFit.gutter, right: labelFit.gutter };
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    function xOf(i) { return pad.left + (i / (categories.length - 1)) * plotW; }
-    function yOf(rank) { return pad.top + ((rank - 1) / Math.max(1, nSeries - 1)) * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Bump') + '" class="okc-svg okc-bump">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Series ranking lines.
+    var W = this._figW(), both = W >= 520, rowH = Math.max(28, Math.min(44, 300 / S)), top = 14, r = Math.min(12, rowH / 2 - 2);
+    var fit = okuFitLabelGutter(series.map(function (s) { return s.label || ''; }), { width: W, maxFrac: both ? 0.2 : 0.32, pad: r + 10 });
+    var left = both ? fit.gutter : r + 2, right = W - fit.gutter, foot = top + (S - 1) * rowH + r + 8, H = foot + 22;
+    function sx(i) { return left + i / (n - 1) * (right - left); }
+    function sy(rank) { return top + (rank - 1) * rowH; }
+    var parts = [this._open(W, H, 'okc-bump', 'Bump')];
     series.forEach(function (s, si) {
-      var color = palette[si % palette.length];
-      var pathD = categories.map(function (_, ci) {
-        return (ci === 0 ? 'M ' : 'L ') + xOf(ci).toFixed(1) + ' ' + yOf(ranks[ci][si]).toFixed(1);
-      }).join(' ');
-      parts.push('<path d="' + pathD + '" stroke="' + color + '" stroke-width="2.5" fill="none" stroke-linejoin="round" class="okc-bump-line"/>');
-      // Dots at each rank.
-      categories.forEach(function (_, ci) {
-        var rank = ranks[ci][si];
-        var payload = JSON.stringify({ label: (s.label || '') + ' · ' + categories[ci], kv: [
-          { kit: 'rank', v: '#' + rank },
-          { kit: 'value', v: fmtReading(+(s.values && s.values[ci]) || 0) }
-        ]});
-        parts.push('<circle cx="' + xOf(ci).toFixed(1) + '" cy="' + yOf(rank).toFixed(1) + '" r="5" fill="' + color + '" class="okc-bump-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + categories[ci] + ' · #' + rank) + '</title></circle>');
+      var color = __okuPickColor(s.color, si), name = s.label || '';
+      parts.push('<g class="okc-series" data-series-idx="' + si + '"><path d="' + cats.map(function (_, ci) {
+        if (!ci) return 'M ' + sx(0).toFixed(1) + ' ' + sy(ranks[0][si]).toFixed(1);
+        var m = (sx(ci - 1) + sx(ci)) / 2, y0 = sy(ranks[ci - 1][si]).toFixed(1), y1 = sy(ranks[ci][si]).toFixed(1);
+        return 'C ' + m.toFixed(1) + ' ' + y0 + ' ' + m.toFixed(1) + ' ' + y1 + ' ' + sx(ci).toFixed(1) + ' ' + y1;
+      }).join(' ') + '" stroke="' + color + '" class="okc-bump-line"/>');
+      cats.forEach(function (c, ci) {
+        var rank = ranks[ci][si], cx = sx(ci).toFixed(1), cy = sy(rank);
+        parts.push('<g><circle cx="' + cx + '" cy="' + cy.toFixed(1) + '" r="' + r + '" fill="' + color + '" class="okc-bump-dot" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name + ' · ' + c, kv: [{ kit: 'rank', v: '#' + rank }, { kit: 'value', v: fmtReading(at(s, ci)) }] })) + '"><title>' + escapeXml(name + ' · ' + c + ' · #' + rank) + '</title></circle>' +
+          '<text x="' + cx + '" y="' + (cy + 4).toFixed(1) + '" text-anchor="middle" class="okc-value okc-ink" pointer-events="none">' + rank + '</text></g>');
       });
-      // Series label at each end.
-      var firstRank = ranks[0][si];
-      var lastRank  = ranks[categories.length - 1][si];
-      var endLabel = escapeXml(labelFit.fit(s.label || '')) + '<title>' + escapeXml(s.label || '') + '</title>';
-      parts.push('<text x="' + (pad.left - 8) + '" y="' + (yOf(firstRank) + 4) + '" text-anchor="end" class="okc-bump-end-label" fill="' + color + '">' + endLabel + '</text>');
-      parts.push('<text x="' + (W - pad.right + 8) + '" y="' + (yOf(lastRank) + 4) + '" text-anchor="start" class="okc-bump-end-label" fill="' + color + '">' + endLabel + '</text>');
+      if (both) parts.push(fit.text((left - r - 8).toFixed(1), sy(ranks[0][si]), 'okc-bump-end-label', name));
+      parts.push(fit.text((right + r + 8).toFixed(1), sy(ranks[n - 1][si]), 'okc-bump-end-label', name, 'start'), '</g>');
     });
-    // Category ticks at bottom, fitted to the slot each one has.
-    var tickFit = okuFitAxisTicks(categories, { slot: plotW / Math.max(1, categories.length), fontPx: 11 });
-    categories.forEach(function (c, i) {
-      if (!tickFit.shows(i)) return;
-      parts.push(tickFit.text(xOf(i).toFixed(1), H - 10, c, 'okc-tick', okuTickAnchor(xOf(i), 0, W)));
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor(
-      { top: pad.top, bottom: pad.top + plotH, left: pad.left, right: W - pad.right },
-      {
-        seriesLookup: function (svgX) {
-          var nearestIdx = 0;
-          var bestDelta = Math.abs(xOf(0) - svgX);
-          for (var i = 1; i < categories.length; i++) {
-            var d = Math.abs(xOf(i) - svgX);
-            if (d < bestDelta) { bestDelta = d; nearestIdx = i; }
-          }
-          var rows = series.map(function (s, si) {
-            var rv = '#' + ranks[nearestIdx][si] + ' (' + fmtReading(+(s.values && s.values[nearestIdx]) || 0) + ')';
-            return s.label ? { k: s.label, v: rv } : { kit: ['series {0}', si + 1], v: rv };
-          });
-          return { label: categories[nearestIdx], kv: rows };
-        }
+    var tick = okuFitAxisTicks(cats, { slot: (right - left) / (n - 1) });
+    cats.forEach(function (c, i) { if (tick.shows(i)) parts.push(tick.text(sx(i).toFixed(1), H - 4, c, 'okc-tick', okuTickAnchor(sx(i), 0, W))); });
+    this._put(parts);
+    __okuInk(this);
+    this._wireGenericVerticalCursor({ top: 0, bottom: foot, left: left, right: right }, {
+      seriesLookup: function (svgX) {
+        var i = Math.max(0, Math.min(n - 1, Math.round((svgX - left) / (right - left) * (n - 1))));
+        return { label: cats[i], kv: series.map(function (s, si) {
+          var v = '#' + ranks[i][si] + ' (' + fmtReading(at(s, i)) + ')';
+          return s.label ? { k: s.label, v: v } : { kit: ['series {0}', si + 1], v: v };
+        }) };
       }
-    );
+    });
   }
 
   /* ---------------- Population pyramid ----------------
@@ -14818,59 +13274,50 @@ class OkuChart extends HTMLElement {
      so authors who already use that pattern feel at home. */
   _renderPopulationPyramid() {
     var x = (this._extras && this._extras['population-pyramid']) || {};
-    var categories = x.categories || [];
-    var left = x.left || {};
-    var right = x.right || {};
-    var leftVals = (left.values || []).map(Number);
-    var rightVals = (right.values || []).map(Number);
-    if (!categories.length || !leftVals.length || !rightVals.length) return;
-    var palette = __okuChartPalette;
-    var W = 640, H = Math.max(280, 60 + categories.length * 26);
-    var pad = { top: this._title ? 50 : 24, bottom: 36, left: 24, right: 24 };
-    var centerLabelW = 76;
-    var sideW = ((W - pad.left - pad.right) - centerLabelW) / 2;
-    var maxAbs = Math.max.apply(null, leftVals.concat(rightVals).map(Math.abs));
-    if (maxAbs <= 0) maxAbs = 1;
-    var rowH = (H - pad.top - pad.bottom) / categories.length;
-    var barH = Math.min(rowH * 0.7, 22);
-    var leftColor = palette[left.color] || palette.accent;
-    var rightColor = palette[right.color] || palette.success;
-    var centerX = pad.left + sideW + centerLabelW / 2;
-    var leftStart = pad.left + sideW; // bars grow LEFTWARD from here
-    var rightStart = centerX + centerLabelW / 2; // bars grow RIGHTWARD from here
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Population pyramid') + '" class="okc-svg okc-pop-pyramid">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Legend chips at the top: left label on the left side, right label on the right.
-    if (left.label) parts.push('<g><rect x="' + (pad.left) + '" y="' + (this._title ? 32 : 6) + '" width="11" height="11" rx="2" fill="' + leftColor + '"/><text x="' + (pad.left + 16) + '" y="' + (this._title ? 41 : 15) + '" class="okc-legend">' + escapeXml(left.label) + '</text></g>');
-    if (right.label) parts.push('<g><rect x="' + (W - pad.right - 11 - 6 * (right.label.length || 1) - 16) + '" y="' + (this._title ? 32 : 6) + '" width="11" height="11" rx="2" fill="' + rightColor + '"/><text x="' + (W - pad.right) + '" y="' + (this._title ? 41 : 15) + '" text-anchor="end" class="okc-legend">' + escapeXml(right.label) + '</text></g>');
-    // Center axis line.
-    parts.push('<line x1="' + centerX + '" y1="' + pad.top + '" x2="' + centerX + '" y2="' + (H - pad.bottom) + '" class="okc-axis"/>');
-    categories.forEach(function (cat, i) {
-      var rowY = pad.top + i * rowH + rowH / 2;
-      var lv = Math.abs(leftVals[i] || 0);
-      var rv = Math.abs(rightVals[i] || 0);
-      var lw = (lv / maxAbs) * sideW;
-      var rw = (rv / maxAbs) * sideW;
-      var leftPayload = JSON.stringify({ label: (left.label || 'Left') + ' · ' + cat, kv: [{ kit: 'value', v: fmtReading(lv) }] });
-      var rightPayload = JSON.stringify({ label: (right.label || 'Right') + ' · ' + cat, kv: [{ kit: 'value', v: fmtReading(rv) }] });
-      // Left bar — extends leftward from leftStart.
-      parts.push('<rect x="' + (leftStart - lw) + '" y="' + (rowY - barH / 2) + '" width="' + lw + '" height="' + barH + '" rx="2" fill="' + leftColor + '" fill-opacity="0.78" class="okc-pop-bar" tabindex="0" data-hover-payload="' + escapeXml(leftPayload) + '"><title>' + escapeXml((left.label || 'left') + ' · ' + cat + ' · ' + fmtReading(lv)) + '</title></rect>');
-      // Right bar — extends rightward from rightStart.
-      parts.push('<rect x="' + rightStart + '" y="' + (rowY - barH / 2) + '" width="' + rw + '" height="' + barH + '" rx="2" fill="' + rightColor + '" fill-opacity="0.78" class="okc-pop-bar" tabindex="0" data-hover-payload="' + escapeXml(rightPayload) + '"><title>' + escapeXml((right.label || 'right') + ' · ' + cat + ' · ' + fmtReading(rv)) + '</title></rect>');
-      // Category label in the centre.
-      parts.push('<text x="' + centerX + '" y="' + (rowY + 4) + '" text-anchor="middle" class="okc-pop-cat">' + escapeXml(cat) + '</text>');
+    var cats = x.categories || [], sides = [x.left || {}, x.right || {}];
+    var vals = sides.map(function (s) { return (s.values || []).map(function (v) { return Math.abs(+v || 0); }); });
+    if (!cats.length || !vals[0].length || !vals[1].length) return;
+    var W = this._figW(), top = 28, rowH = Math.max(20, Math.min(30, 420 / cats.length)), foot = top + cats.length * rowH, H = foot + 24;
+    var fit = okuFitLabelGutter(cats, { width: W, maxFrac: 0.24, pad: 20, kind: 'tick' }), mid = W / 2, half = fit.gutter / 2, room = W / 2 - half;
+    var most = Math.max.apply(null, vals[0].concat(vals[1])) || 1, dom = okuNice(0, most, okuTickCount(room, 80)), ticks = okuTicks(0, dom[1], okuTickCount(room, 80)), text = fmtTicks(ticks);
+    var parts = [this._open(W, H, 'okc-pop-pyramid', 'Population pyramid')];
+    sides.forEach(function (s, si) {
+      var dir = si ? 1 : -1, base = mid + dir * half, color = __okuPickColor(s.color, si);
+      function sx(v) { return base + dir * v / dom[1] * room; }
+      ticks.forEach(function (v, i) {
+        parts.push('<line x1="' + sx(v).toFixed(1) + '" y1="' + top + '" x2="' + sx(v).toFixed(1) + '" y2="' + foot + '" class="' + (v ? 'okc-grid' : 'okc-axis') + '"/>' +
+          '<text x="' + sx(v).toFixed(1) + '" y="' + (foot + 17) + '" text-anchor="' + (i === ticks.length - 1 ? (si ? 'end' : 'start') : 'middle') + '" class="okc-tick">' + escapeXml(text[i]) + '</text>');
+      });
+      // Each side is named over its own bars.
+      if (s.label) parts.push('<rect x="' + (si ? base : base - 10) + '" y="5" width="10" height="10" rx="3" fill="' + color + '" class="okc-legend-swatch"/><text x="' + (base + dir * 16) + '" y="14" text-anchor="' + (si ? 'start' : 'end') + '" class="okc-legend">' + escapeXml(okuCut(s.label, room - 18)) + '<title>' + escapeXml(s.label) + '</title></text>');
+      cats.forEach(function (cat, i) {
+        var v = vals[si][i] || 0, w = Math.max(v ? 1 : 0, v / dom[1] * room), h = Math.max(6, rowH - 5);
+        parts.push('<path d="' + okuBar(si ? base : base - w, top + i * rowH + (rowH - h) / 2, w, h, si ? 'right' : 'left') + '" fill="' + color + '" class="okc-pop-bar" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: String(cat), kv: [s.label ? { k: s.label, v: fmtReading(v) } : si ? { kit: 'right', v: fmtReading(v) } : { kit: 'left', v: fmtReading(v) }] })) + '"><title>' + escapeXml((s.label ? s.label + ' · ' : '') + cat + ' · ' + fmtReading(v)) + '</title></path>');
+      });
     });
-    // Bottom axis ticks (max & 0 on each side).
-    var tickText = fmtTicks([0, maxAbs]);
-    [0, maxAbs].forEach(function (v, ti) {
-      var lx = leftStart - (v / maxAbs) * sideW;
-      var rx = rightStart + (v / maxAbs) * sideW;
-      parts.push('<text x="' + lx + '" y="' + (H - pad.bottom + 14) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-      parts.push('<text x="' + rx + '" y="' + (H - pad.bottom + 14) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    cats.forEach(function (cat, i) { parts.push(fit.text(mid.toFixed(1), top + i * rowH + rowH / 2, 'okc-pop-cat', cat, 'middle').replace('okc-row-label', 'okc-tick')); });
+    this._put(parts);
+  }
+
+/* Two value axes: the frame of the connected scatter and the hexbin.
+   Named the way the line and scatter family names them. */
+  _planeFrame(pts, o) {
+    var W = this._figW(), H = Math.round(Math.max(230, Math.min(400, W * 0.52))) + (o.extra || 0);
+    var top = (o.above || 0) + (this._yLabel ? 27 : 8), foot = H - (o.extra || 0) - 26 - (this._xLabel ? 20 : 0);
+    function range(key, px, each) {
+      var v = pts.map(function (p) { return +p[key]; }), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
+      if (lo === hi) { lo -= 1; hi += 1; }
+      var air = (hi - lo) * 0.04, n = okuTickCount(px, each);
+      return { lo: lo, hi: hi, dom: each === 65 ? okuNice(lo >= 0 && lo - air < 0 ? 0 : lo - air, hi + air, n) : [lo - air, hi + air], n: n };
+    }
+    var ry = range('y', foot - top, 65), yT = okuTicks(ry.dom[0], ry.dom[1], ry.n), yText = fmtTicks(yT), left = okuTickGutter(yText), right = W - 14;
+    var rx = range('x', right - left, 95), xT = okuTicks(rx.dom[0], rx.dom[1], rx.n);
+    function sx(v) { return left + (v - rx.dom[0]) / (rx.dom[1] - rx.dom[0]) * (right - left); }
+    function sy(v) { return foot - (v - ry.dom[0]) / (ry.dom[1] - ry.dom[0]) * (foot - top); }
+    return { W: W, H: H, left: left, right: right, top: top, foot: foot, sx: sx, sy: sy,
+      axis: okuAxisX(xT, sx, top, foot) + okuAxisY(yT, sy, left, right, yText) + okuBaseline(left, right, foot) +
+        (this._yLabel ? '<text x="0" y="' + ((o.above || 0) + 11) + '" class="okc-axis-label">' + escapeXml(okuCut(this._yLabel, W, 'tick')) + '</text>' : '') +
+        (this._xLabel ? '<text x="' + right + '" y="' + (foot + 37) + '" text-anchor="end" class="okc-axis-label">' + escapeXml(okuCut(this._xLabel, W, 'tick')) + '</text>' : '') };
   }
 
   /* ---------------- Connected scatter ----------------
@@ -14882,109 +13329,37 @@ class OkuChart extends HTMLElement {
      Same series-of-points payload as scatter/line; the renderer
      uses series order as the connection sequence. */
   _renderConnectedScatter() {
-    var series = this._series || [];
-    if (!series.length) return;
-    var allPts = [];
-    series.forEach(function (s) {
-      (s.data || []).forEach(function (p) {
-        if (!isNaN(+p.x) && !isNaN(+p.y)) allPts.push({x: +p.x, y: +p.y});
-      });
+    var self = this, series = (this._series || []).map(function (s, i) {
+      return { label: s.label, i: i, color: __okuPickColor(s.color, i), pts: (s.data || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); }) };
     });
-    if (allPts.length < 2) return;
-    var xMin = Math.min.apply(null, allPts.map(function (p) { return p.x; }));
-    var xMax = Math.max.apply(null, allPts.map(function (p) { return p.x; }));
-    var yMin = Math.min.apply(null, allPts.map(function (p) { return p.y; }));
-    var yMax = Math.max.apply(null, allPts.map(function (p) { return p.y; }));
-    if (xMin === xMax) { xMin -= 1; xMax += 1; }
-    if (yMin === yMax) { yMin -= 1; yMax += 1; }
-    var W = 640, H = 360;
-    var yText = fmtTicks(evenTicks(yMin, yMax, 4)), xText = fmtTicks(evenTicks(xMin, xMax, 4));
-    var pad = { top: this._title ? 36 : 16, bottom: 36, left: okuTickGutter(yText, 48), right: 16 };
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    function sx(v) { return pad.left + ((v - xMin) / (xMax - xMin)) * plotW; }
-    function sy(v) { return pad.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Connected scatter') + '" class="okc-svg okc-conn-scatter">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Axes.
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    // Y ticks (5).
-    for (var t = 0; t <= 4; t++) {
-      var vy = yMin + (t / 4) * (yMax - yMin);
-      var ty = sy(vy);
-      parts.push('<line x1="' + (pad.left - 4) + '" y1="' + ty + '" x2="' + pad.left + '" y2="' + ty + '" class="okc-axis"/>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (ty + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(yText[t]) + '</text>');
-    }
-    // X ticks (5).
-    for (var u = 0; u <= 4; u++) {
-      var vx = xMin + (u / 4) * (xMax - xMin);
-      var tx = sx(vx);
-      parts.push('<line x1="' + tx + '" y1="' + (pad.top + plotH) + '" x2="' + tx + '" y2="' + (pad.top + plotH + 4) + '" class="okc-axis"/>');
-      parts.push('<text x="' + tx + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(xText[u]) + '</text>');
-    }
-    var labelParts = [];
+    var all = [].concat.apply([], series.map(function (s) { return s.pts; }));
+    if (all.length < 2) return;
+    var many = series.length > 1, rows = many ? this._seriesLegendLayout(series, 0, this._figW()).rows : 0;
+    var f = this._planeFrame(all, { above: rows ? rows * 22 + 8 : 0 }), labels = [];
+    var parts = [this._open(f.W, f.H, 'okc-conn-scatter', 'Connected scatter'), many ? this._renderSeriesLegend(series, series.map(function (s) { return s.color; }), { x: 0, y: 0, width: f.W }) : '', f.axis];
     series.forEach(function (s, si) {
-      var color = __okuPickColor(s.color, si);
-      var pts = (s.data || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); });
-      if (pts.length < 2) return;
-      // Connecting polyline — series order IS the sequence.
-      var dPath = pts.map(function (p, i) {
-        return (i === 0 ? 'M ' : 'L ') + sx(+p.x).toFixed(1) + ' ' + sy(+p.y).toFixed(1);
-      }).join(' ');
-      parts.push('<path d="' + dPath + '" fill="none" stroke="' + color + '" stroke-width="2" stroke-linejoin="round" class="okc-conn-line"/>');
-      // Dots at each point. First point gets a hollow ring, last gets an arrowhead-ish square.
-      pts.forEach(function (p, i) {
-        var px = sx(+p.x), py = sy(+p.y);
-        var isFirst = i === 0;
-        var isLast = i === pts.length - 1;
-        var payload = JSON.stringify({
-          label: (s.label || ('series ' + (si + 1))) + (p.label ? ' · ' + p.label : ''),
-          kv: [{ kit: 'x', v: fmtReading(+p.x) }, { kit: 'y', v: fmtReading(+p.y) }, { kit: 'step', v: String(i + 1) + '/' + pts.length }]
-        });
-        if (isFirst) {
-          parts.push('<circle cx="' + px + '" cy="' + py + '" r="5" fill="var(--bg)" stroke="' + color + '" stroke-width="2" class="okc-conn-dot okc-conn-start" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>start: (' + fmtReading(+p.x) + ', ' + fmtReading(+p.y) + ')</title></circle>');
-        } else if (isLast) {
-          parts.push('<rect x="' + (px - 4) + '" y="' + (py - 4) + '" width="8" height="8" fill="' + color + '" class="okc-conn-dot okc-conn-end" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>end: (' + fmtReading(+p.x) + ', ' + fmtReading(+p.y) + ')</title></rect>');
-        } else {
-          parts.push('<circle cx="' + px + '" cy="' + py + '" r="4" fill="' + color + '" class="okc-conn-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>(' + fmtReading(+p.x) + ', ' + fmtReading(+p.y) + ')</title></circle>');
-        }
-        if (p.label) {
-          // The label sits to the RIGHT of its dot, which puts the last
-          // point's label past the right edge — the trailing point is
-          // the one the reader looks for, and "v5" arrived as "v". Past
-          // the halfway mark, hang the label off the left of the dot
-          // instead; the anchor then walks inward as the dot walks out.
-          var onRight = px > pad.left + plotW * 0.55;
-          // And the same one axis over: a dot at the top of the plot
-          // has no room above it, so the label rises out of the plot
-          // and lands on the title. Below the dot it is still that
-          // dot's label; over the title it is nobody's.
-          var lblY = (py - 14 < pad.top) ? (py + 16) : (py - 6);
-          // A point label, so it goes through the same stagger as the
-          // Cartesian ones (_deconflictLabels): with dense data the
-          // labels were written where each dot put them and nothing
-          // looked at their neighbours, so a path that doubles back drew
-          // its names over each other.
-          labelParts.push('<text x="' + (onRight ? px - 8 : px + 8) + '" y="' + lblY + '" text-anchor="' + (onRight ? 'end' : 'start') + '"' +
-                     ' class="okc-point-label okc-conn-label" data-point-key="cs' + si + '-' + i + '"' +
-                     ' data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="8">' + escapeXml(String(p.label)) + '</text>');
-        }
+      if (s.pts.length < 2) return;
+      parts.push('<g class="okc-series" data-series-idx="' + si + '"><path d="' + s.pts.map(function (p, i) { return (i ? 'L ' : 'M ') + f.sx(+p.x).toFixed(1) + ' ' + f.sy(+p.y).toFixed(1); }).join(' ') + '" stroke="' + s.color + '" class="okc-conn-line"/>');
+      s.pts.forEach(function (p, i) {
+        var px = f.sx(+p.x), py = f.sy(+p.y), first = i === 0, last = i === s.pts.length - 1;
+        var name = [s.label, p.label].filter(Boolean).join(' · ');
+        var payload = Object.assign(name ? { label: name } : { labelKit: ['series {0}', si + 1] }, { kv: [{ kit: 'x', v: fmtReading(+p.x) }, { kit: 'y', v: fmtReading(+p.y) }, { kit: 'step', v: (i + 1) + '/' + s.pts.length }] });
+        // The path has a direction: it opens with a ring and ends on the
+        // largest dot.
+        parts.push('<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + (last ? 8 : 5.5) + '" ' + (first ? 'stroke="' + s.color + '"' : 'fill="' + s.color + '"') + ' class="okc-conn-dot' + (first ? ' okc-conn-start' : last ? ' okc-conn-end' : '') + '" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify(payload)) + '"><title>' + escapeXml((p.label ? p.label + ' · ' : '') + '(' + fmtReading(+p.x) + ', ' + fmtReading(+p.y) + ')') + '</title></circle>');
+        if (!p.label) return;
+        var goLeft = px > f.left + (f.right - f.left) * 0.55, off = last ? 13 : 11;
+        labels.push('<text x="' + (goLeft ? px - off : px + off).toFixed(1) + '" y="' + (py - 12 < f.top ? py + 15 : py - 7).toFixed(1) + '" text-anchor="' + (goLeft ? 'end' : 'start') + '" class="okc-point-label okc-conn-label" data-point-key="cs' + si + '-' + i + '" data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="' + off + '">' + escapeXml(String(p.label)) + '</text>');
       });
+      parts.push('</g>');
     });
-    // The labels, and only the labels, sit under a clip of the plot — the
-    // shape the Cartesian charts have, so the stagger reads its band from
-    // it and the post-paint fit shortens a long label to the plot. Without
-    // it a moved label left the plot for the tick row and its leader ran
-    // past the viewBox. The dots are not clipped: an extreme point sits ON
-    // the plot's edge and would lose half its mark.
-    var csClip = 'okc-clip-' + (++__okuClipSeq);
-    parts.push('<defs><clipPath id="' + csClip + '"><rect x="' + pad.left + '" y="' + pad.top + '" width="' + plotW + '" height="' + plotH + '"/></clipPath></defs>');
-    parts.push('<g clip-path="url(#' + csClip + ')">' + labelParts.join('') + '</g>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    var selfCS = this;
-    requestAnimationFrame(function () { selfCS._deconflictLabels(); });
+    // The names, and only the names, sit under a clip of the plot: the
+    // stagger reads its band from it and the post-paint fit shortens a long
+    // one to it. A dot on the plot's edge stays whole.
+    var clip = 'okc-clip-' + (++__okuClipSeq);
+    parts.push('<defs><clipPath id="' + clip + '"><rect x="' + f.left + '" y="' + f.top + '" width="' + (f.right - f.left) + '" height="' + (f.foot - f.top) + '"/></clipPath></defs><g clip-path="url(#' + clip + ')">' + labels.join('') + '</g>');
+    this._put(parts);
+    requestAnimationFrame(function () { self._deconflictLabels(); });
   }
 
   /* ---------------- Horizon chart ----------------
@@ -15010,109 +13385,61 @@ class OkuChart extends HTMLElement {
      hue. */
   _renderHorizon() {
     var x = (this._extras && this._extras.horizon) || {};
-    var categories = x.categories || [];
-    var series = x.series || [];
-    var bandCount = +x.bands || 3;
-    if (categories.length < 2 || !series.length) return;
-    var palette = __okuChartPalette;
-    var W = 640, laneH = 36;
-    var labelFit = okuFitLabelGutter(series.map(function (s, si) { return s.label || ('series ' + (si + 1)); }), { width: W, fontPx: 11 });
-    var pad = { top: this._title ? 36 : 16, bottom: 28, left: labelFit.gutter, right: 16 };
-    var H = pad.top + series.length * laneH + pad.bottom;
-    var plotW = W - pad.left - pad.right;
-    // Determine max abs value across all series for shared scale.
-    var maxAbs = 0;
-    series.forEach(function (s) {
-      (s.values || []).forEach(function (v) {
-        var n = Math.abs(+v) || 0;
-        if (n > maxAbs) maxAbs = n;
-      });
-    });
-    if (maxAbs <= 0) maxAbs = 1;
-    var bandSize = maxAbs / bandCount;
-    function xOf(i) {
-      if (categories.length <= 1) return pad.left + plotW / 2;
-      return pad.left + (i / (categories.length - 1)) * plotW;
+    var cats = x.categories || [], series = x.series || [], n = cats.length, bands = Math.max(1, Math.min(6, Math.round(+x.bands) || 3));
+    if (n < 2 || !series.length) return;
+    function at(s, i) { return +(s.values && s.values[i]) || 0; }
+    var most = 0, low = 0;
+    series.forEach(function (s) { cats.forEach(function (_, i) { most = Math.max(most, Math.abs(at(s, i))); low = Math.min(low, at(s, i)); }); });
+    most = okuNice(0, most || 1, bands)[1];
+    var size = most / bands, W = this._figW(), laneH = 38, top = 30;
+    var fit = okuFitLabelGutter(series.map(function (s) { return s.label || ''; }), { width: W, maxFrac: 0.3 }), left = fit.gutter, right = W;
+    var foot = top + series.length * laneH, H = foot + 22;
+    function sx(i) { return left + i / (n - 1) * (right - left); }
+    function shade(b, sign, color) { return (color || okuDiv(sign * (b + 1) / bands)) + '" fill-opacity="' + (color ? 0.3 + 0.6 * b / Math.max(1, bands - 1) : 1).toFixed(2); }
+    var parts = [this._open(W, H, 'okc-horizon', 'Horizon')];
+    // The key: what each shade adds. Without it the folding is a pattern.
+    var ends = fmtTicks([0].concat(Array.from({ length: bands }, function (_, b) { return (b + 1) * size; }))), kx = 0;
+    for (var kb = 0; kb < bands; kb++) {
+      var word = ends[kb] + '–' + ends[kb + 1], kw = 14 + okuTextW(word, 'tick') + 14;
+      if (kx + kw > W) break;
+      parts.push('<rect x="' + kx.toFixed(1) + '" y="3" width="10" height="10" rx="3" fill="' + shade(kb, 1) + '" class="okc-scale-step"/><text x="' + (kx + 15).toFixed(1) + '" y="12" class="okc-tick">' + escapeXml(word) + '</text>');
+      kx += kw;
     }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Horizon') + '" class="okc-svg okc-horizon">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
+    if (low < 0 && kx + 60 < W) parts.push('<rect x="' + kx.toFixed(1) + '" y="3" width="10" height="10" rx="3" fill="' + shade(bands - 1, -1) + '" class="okc-scale-step"/><text x="' + (kx + 15).toFixed(1) + '" y="12" class="okc-tick">&lt; 0</text>');
     series.forEach(function (s, si) {
-      var laneTop = pad.top + si * laneH;
-      var laneMid = laneTop + laneH / 2;
-      var color = palette[s.color] || palette.accent;
-      // A lane is a series: the hover highlight quietens the other
-      // lanes as a whole, since its own marks are transparent slices.
-      parts.push('<g class="okc-series" data-series-idx="' + si + '">');
-      // Background bg lane stripe so blank periods read as a row.
-      parts.push('<rect x="' + pad.left + '" y="' + laneTop + '" width="' + plotW + '" height="' + markSize(laneH - 2) + '" fill="var(--surface-soft, rgba(127,127,127,0.06))" class="okc-horizon-lane"/>');
-      // Label.
-      parts.push('<text x="' + (pad.left - 8) + '" y="' + (laneMid + 4) + '" text-anchor="end" class="okc-horizon-label">' + escapeXml(labelFit.fit(s.label || ('series ' + (si + 1)))) + '<title>' + escapeXml(s.label || ('series ' + (si + 1))) + '</title></text>');
-      var values = (s.values || []).map(Number);
-      // For each band, draw a path with values clipped to that band's range.
-      for (var b = 0; b < bandCount; b++) {
-        var bandFloor = b * bandSize;
-        var pathPts = ['M ' + xOf(0) + ' ' + (laneTop + laneH - 2)];
-        values.forEach(function (v, i) {
-          var abs = Math.abs(v) || 0;
-          var clip = Math.max(0, Math.min(bandSize, abs - bandFloor));
-          var frac = clip / bandSize;
-          var y = (laneTop + laneH - 2) - frac * markSize(laneH - 2);
-          pathPts.push('L ' + xOf(i) + ' ' + y.toFixed(1));
-        });
-        pathPts.push('L ' + xOf(categories.length - 1) + ' ' + (laneTop + laneH - 2) + ' Z');
-        // Deeper bands → higher opacity for the same fill color.
-        var opacity = (0.32 + b * 0.22).toFixed(2);
-        parts.push('<path d="' + pathPts.join(' ') + '" fill="' + color + '" fill-opacity="' + opacity + '" class="okc-horizon-band"/>');
-      }
-      // Hover-payload rects sit on top of each x slice so the cursor
-      // tooltip pulls the right value per category.
-      // Each slice runs halfway to its neighbours and stops at the plot's
-      // edges. A slice `plotW / n` wide centred on every point hung half
-      // a slice past both ends — over the lane labels on the left and
-      // past the viewBox on the right, 33.7px at 1440 on the shipped
-      // example.
-      values.forEach(function (v, i) {
-        var x0 = i === 0 ? pad.left : (xOf(i - 1) + xOf(i)) / 2;
-        var x1 = i === categories.length - 1 ? W - pad.right : (xOf(i) + xOf(i + 1)) / 2;
-        var rectX = x0, w = markSize(x1 - x0);
-        var payload = JSON.stringify({
-          label: (s.label || '') + ' · ' + categories[i],
-          kv: [{ kit: 'value', v: fmtReading(v) }]
-        });
-        parts.push('<rect x="' + rectX + '" y="' + laneTop + '" width="' + w + '" height="' + markSize(laneH - 2) + '" fill="transparent" class="okc-horizon-hit" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml((s.label || '') + ' · ' + categories[i] + ' · ' + fmtReading(v)) + '</title></rect>');
+      var laneTop = top + si * laneH, base = laneTop + laneH - 4, h = laneH - 4, color = s.color ? __okuPickColor(s.color, si) : '', kit = s.label ? null : okuKitWord(['series {0}', si + 1]);
+      // A lane is a series: the highlight quietens the others as a whole,
+      // since its own marks are transparent slices.
+      parts.push('<g class="okc-series" data-series-idx="' + si + '"><rect x="' + left + '" y="' + laneTop + '" width="' + (right - left) + '" height="' + h + '" class="okc-horizon-lane"/>');
+      parts.push(kit ? '<text x="' + (left - 12) + '" y="' + (laneTop + h / 2 + 4) + '" text-anchor="end" class="okc-row-label"' + kit.attrs + '>' + escapeXml(kit.text) + '</text>' : fit.text(left - 12, laneTop + h / 2, 'okc-horizon-label', s.label));
+      [1, -1].forEach(function (sign) {
+        if (sign < 0 && low >= 0) return;
+        for (var b = 0; b < bands; b++) {
+          var any = false, path = cats.map(function (_, i) {
+            var part = Math.max(0, Math.min(1, (at(s, i) * sign - b * size) / size));
+            if (part > 0) any = true;
+            return 'L ' + sx(i).toFixed(1) + ' ' + (base - part * h).toFixed(1);
+          }).join(' ');
+          if (any) parts.push('<path d="M ' + left + ' ' + base + ' ' + path + ' L ' + right + ' ' + base + ' Z" fill="' + shade(b, sign, sign > 0 ? color : '') + '" class="okc-horizon-band"/>');
+        }
+      });
+      // One transparent slice per value, halfway to its neighbours and
+      // stopping at the plot's edges.
+      cats.forEach(function (c, i) {
+        var a = i ? (sx(i - 1) + sx(i)) / 2 : left, z = i < n - 1 ? (sx(i) + sx(i + 1)) / 2 : right, name = (s.label ? s.label + ' · ' : '') + c;
+        parts.push('<rect x="' + a.toFixed(1) + '" y="' + laneTop + '" width="' + markSize(z - a).toFixed(1) + '" height="' + h + '" fill="transparent" class="okc-horizon-hit" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [{ kit: 'value', v: fmtReading(at(s, i)) }] })) + '"><title>' + escapeXml(name + ' · ' + fmtReading(at(s, i))) + '</title></rect>');
       });
       parts.push('</g>');
     });
-    // X-axis category ticks at the bottom, sampled (≤6).
-    var stride = Math.max(1, Math.floor(categories.length / 6));
-    // The stride thinned the ticks by COUNT; the fitter thins by the
-    // room each label actually has, and shortens what is left.
-    var tickFit = okuFitAxisTicks(categories, { slot: plotW / Math.max(1, categories.length), fontPx: 11 });
-    categories.forEach(function (c, i) {
-      if (!tickFit.shows(i)) return;
-      if (i % stride !== 0 && i !== categories.length - 1) return;
-      parts.push(tickFit.text(xOf(i), H - 10, c, 'okc-tick', okuTickAnchor(xOf(i), 0, W)));
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
-    this._wireGenericVerticalCursor(
-      { top: pad.top, bottom: pad.top + series.length * laneH, left: pad.left, right: W - pad.right },
-      {
-        seriesLookup: function (svgX) {
-          var nearest = 0;
-          var bestDelta = Math.abs(xOf(0) - svgX);
-          for (var i = 1; i < categories.length; i++) {
-            var d = Math.abs(xOf(i) - svgX);
-            if (d < bestDelta) { bestDelta = d; nearest = i; }
-          }
-          var rows = series.map(function (s) {
-            return { k: s.label || '', v: fmtReading(+(s.values && s.values[nearest]) || 0) };
-          });
-          return { label: categories[nearest], kv: rows };
-        }
+    var tick = okuFitAxisTicks(cats, { slot: (right - left) / (n - 1), gap: 22 });
+    cats.forEach(function (c, i) { if (tick.shows(i)) parts.push(tick.text(sx(i).toFixed(1), H - 5, c, 'okc-tick', okuTickAnchor(sx(i), left, W))); });
+    this._put(parts);
+    this._wireGenericVerticalCursor({ top: top, bottom: foot, left: left, right: right }, {
+      seriesLookup: function (svgX) {
+        var i = Math.max(0, Math.min(n - 1, Math.round((svgX - left) / (right - left) * (n - 1))));
+        return { label: cats[i], kv: series.map(function (s, si) { return s.label ? { k: s.label, v: fmtReading(at(s, i)) } : { kit: ['series {0}', si + 1], v: fmtReading(at(s, i)) }; }) };
       }
-    );
+    });
   }
 
   /* ---------------- Hexbin ----------------
@@ -15133,87 +13460,30 @@ class OkuChart extends HTMLElement {
   _renderHexbin() {
     var x = (this._extras && this._extras.hexbin) || {};
     var points = (x.points || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); });
-    if (points.length < 1) return;
-    var radius = +x.radius || 14;
-    var xMin = Math.min.apply(null, points.map(function (p) { return +p.x; }));
-    var xMax = Math.max.apply(null, points.map(function (p) { return +p.x; }));
-    var yMin = Math.min.apply(null, points.map(function (p) { return +p.y; }));
-    var yMax = Math.max.apply(null, points.map(function (p) { return +p.y; }));
-    if (xMin === xMax) { xMin -= 1; xMax += 1; }
-    if (yMin === yMax) { yMin -= 1; yMax += 1; }
-    var W = 640, H = 360;
-    var xText = fmtTicks(evenTicks(xMin, xMax, 4)), yText = fmtTicks(evenTicks(yMin, yMax, 4));
-    var pad = { top: this._title ? 36 : 16, bottom: 36, left: okuTickGutter(yText, 48), right: 16 };
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    function sx(v) { return pad.left + ((v - xMin) / (xMax - xMin)) * plotW; }
-    function sy(v) { return pad.top + plotH - ((v - yMin) / (yMax - yMin)) * plotH; }
-    // Hex geometry — pointy-top.
-    var hexW = Math.sqrt(3) * radius;
-    var hexH = 2 * radius;
-    // The grid starts half a cell in, and a point is binned into the
-    // nearest cell that lies WHOLLY inside the plot. A grid anchored on the
-    // plot's corner put every edge cell's centre on the edge, so a point at
-    // the extreme of its range drew a hexagon reaching a radius past the
-    // axis, over the tick labels and past the viewBox. Clamping moves an
-    // edge point by less than one cell, which is the resolution a hexbin
-    // claims anyway.
-    var ox = pad.left + hexW / 2, oy = pad.top + radius;
-    var rowMax = Math.max(0, Math.floor((plotH - hexH) / (hexH * 0.75)));
-    function colMax(row) {
-      return Math.max(0, Math.floor((plotW - hexW - (row % 2 ? hexW / 2 : 0)) / hexW));
-    }
-    function hexAt(col, row) {
-      var hx = ox + col * hexW + (row % 2 ? hexW / 2 : 0);
-      var hy = oy + row * (hexH * 0.75);
-      return {hx: hx, hy: hy};
-    }
-    // Map each point to its containing hex by inverse transform.
-    var bins = {};
+    if (!points.length) return;
+    var f = this._planeFrame(points, { extra: 26 });
+    // The size asked for is in a 640-wide drawing; a phone gets it smaller.
+    var R = Math.max(7, (+x.radius || 14) * Math.min(1.2, f.W / 700)), hw = Math.sqrt(3) * R;
+    // The grid starts half a cell in and a point goes to the nearest cell
+    // WHOLLY inside the plot, so no edge cell reaches over the ticks. That
+    // moves an edge point by less than one cell, which is the resolution a
+    // hexbin claims.
+    var ox = f.left + hw / 2, oy = f.top + R, rowMax = Math.max(0, Math.floor((f.foot - f.top - 2 * R) / (R * 1.5))), bins = {}, most = 1;
     points.forEach(function (p) {
-      var px = sx(+p.x), py = sy(+p.y);
-      var row = Math.min(rowMax, Math.max(0, Math.round((py - oy) / (hexH * 0.75))));
-      var rowOffset = row % 2 ? hexW / 2 : 0;
-      var col = Math.min(colMax(row), Math.max(0, Math.round((px - ox - rowOffset) / hexW)));
+      var row = Math.min(rowMax, Math.max(0, Math.round((f.sy(+p.y) - oy) / (R * 1.5)))), shift = row % 2 ? hw / 2 : 0;
+      var col = Math.min(Math.max(0, Math.floor((f.right - f.left - hw - shift) / hw)), Math.max(0, Math.round((f.sx(+p.x) - ox - shift) / hw)));
       var key = col + '|' + row;
       bins[key] = (bins[key] || 0) + 1;
+      most = Math.max(most, bins[key]);
     });
-    var maxCount = 0;
-    Object.keys(bins).forEach(function (k) { if (bins[k] > maxCount) maxCount = bins[k]; });
-    if (maxCount === 0) maxCount = 1;
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Hexbin') + '" class="okc-svg okc-hexbin">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Axes.
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    // Axis ticks (5 each).
-    for (var t = 0; t <= 4; t++) {
-      var vx = xMin + (t / 4) * (xMax - xMin);
-      var vy = yMin + (t / 4) * (yMax - yMin);
-      var tx = sx(vx), ty = sy(vy);
-      parts.push('<text x="' + tx + '" y="' + (pad.top + plotH + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(xText[t]) + '</text>');
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (ty + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(yText[t]) + '</text>');
-    }
-    // Build hex path once.
-    function hexPath(cx, cy) {
-      var pts = [];
-      for (var i = 0; i < 6; i++) {
-        var ang = (Math.PI / 3) * i + Math.PI / 6;
-        pts.push((cx + radius * Math.cos(ang)).toFixed(1) + ',' + (cy + radius * Math.sin(ang)).toFixed(1));
-      }
-      return 'M ' + pts.join(' L ') + ' Z';
-    }
+    var hex = 'M' + [0, 1, 2, 3, 4, 5].map(function (i) { var a = Math.PI / 3 * i + Math.PI / 6, q = R - 0.8; return (q * Math.cos(a)).toFixed(2) + ' ' + (q * Math.sin(a)).toFixed(2); }).join('L') + 'Z';
+    var parts = [this._open(f.W, f.H, 'okc-hexbin', 'Hexbin'), f.axis];
     Object.keys(bins).forEach(function (key) {
-      var parts2 = key.split('|');
-      var col = +parts2[0], row = +parts2[1];
-      var h = hexAt(col, row);
-      var count = bins[key];
-      var alpha = (0.25 + (count / maxCount) * 0.7).toFixed(2);
-      var payload = JSON.stringify({ label: 'cell', kv: [{ kit: 'count', v: String(count) }] });
-      parts.push('<path d="' + hexPath(h.hx, h.hy) + '" fill="var(--accent)" fill-opacity="' + alpha + '" stroke="var(--bg)" stroke-width="0.6" class="okc-hex-cell" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>count: ' + count + '</title></path>');
+      var c = key.split('|'), cx = ox + +c[0] * hw + (+c[1] % 2 ? hw / 2 : 0), cy = oy + +c[1] * R * 1.5;
+      parts.push('<path d="' + hex + '" transform="translate(' + cx.toFixed(1) + ' ' + cy.toFixed(1) + ')" fill="' + okuSeq(most > 1 ? (bins[key] - 1) / (most - 1) : 1) + '" class="okc-hex-cell" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: '', labelKit: 'cell', kv: [{ kit: 'count', v: String(bins[key]) }] })) + '">' + okuReadingTitle('count {0}', bins[key]) + '</path>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    parts.push(okuScaleLegend(f.left, f.H - 14, Math.min(200, f.W * 0.5), 1, Math.max(2, most)));
+    this._put(parts);
   }
 
   /* ---------------- Arc diagram ----------------
@@ -15229,60 +13499,32 @@ class OkuChart extends HTMLElement {
      and a force-relaxed network would obscure that order. */
   _renderArcDiagram() {
     var x = (this._extras && this._extras['arc-diagram']) || {};
-    var nodes = x.nodes || [];
-    var links = x.links || [];
-    if (nodes.length < 2 || !links.length) return;
-    var palette = __okuChartPalette;
-    var W = 640, H = 320;
-    var pad = { top: this._title ? 32 : 12, bottom: 64, left: 32, right: 32 };
-    var baselineY = H - pad.bottom;
-    var nodeSpacingW = W - pad.left - pad.right;
-    var idIndex = {};
-    nodes.forEach(function (n, i) { idIndex[n.id] = i; });
-    function xOf(i) {
-      if (nodes.length <= 1) return pad.left + nodeSpacingW / 2;
-      return pad.left + (i / (nodes.length - 1)) * nodeSpacingW;
-    }
-    // Stroke width = 1.5 + 4.5 * (val/maxVal); if no values given, use 2.
-    var maxVal = 0;
-    links.forEach(function (l) { var v = +l.value || 0; if (v > maxVal) maxVal = v; });
-    function strokeOf(v) {
-      if (!maxVal) return 2;
-      return (1.5 + ((+v || 0) / maxVal) * 4.5).toFixed(1);
-    }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Arc diagram') + '" class="okc-svg okc-arc-diagram">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="20" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Draw arcs first so node markers render on top.
-    links.forEach(function (l) {
-      var si = idIndex[l.source], ti = idIndex[l.target];
-      if (si == null || ti == null) return;
-      var sx = xOf(si), tx = xOf(ti);
-      var x1 = Math.min(sx, tx), x2 = Math.max(sx, tx);
-      var rx = (x2 - x1) / 2;
-      var srcNode = nodes[si];
-      var color = palette[srcNode && srcNode.color] || palette.accent;
-      // SVG arc — sweep above the baseline. A is elliptical with rx,ry,
-      // x-axis-rotation, large-arc-flag, sweep-flag, x, y.
-      var d = 'M ' + x1.toFixed(1) + ' ' + baselineY + ' A ' + rx.toFixed(1) + ' ' + rx.toFixed(1) + ' 0 0 1 ' + x2.toFixed(1) + ' ' + baselineY;
-      var label = (srcNode.label || l.source) + ' → ' + ((nodes[ti] && nodes[ti].label) || l.target);
-      var v = +l.value || 0;
-      var payload = JSON.stringify({ label: label, kv: v ? [{ kit: 'value', v: fmtReading(v) }] : [] });
-      parts.push('<path d="' + d + '" fill="none" stroke="' + color + '" stroke-width="' + strokeOf(v) + '" stroke-opacity="0.62" class="okc-arc-link" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(label + (v ? ' · ' + fmtReading(v) : '')) + '</title></path>');
+    var nodes = x.nodes || [], at = {}, N = nodes.length;
+    nodes.forEach(function (n, i) { at[n.id] = i; });
+    var links = (x.links || []).filter(function (l) { return at[l.source] !== undefined && at[l.target] !== undefined && l.source !== l.target; });
+    if (N < 2 || !links.length) return;
+    var W = this._figW(), slot = W / N;
+    function sx(i) { return slot * (i + 0.5); }
+    function span(l) { return Math.abs(at[l.source] - at[l.target]) * slot / 2; }
+    // Half circles, flattened together when the widest would make the
+    // figure taller than it is worth.
+    var wide = Math.max.apply(null, links.map(span)), flat = Math.min(1, Math.max(120, Math.min(260, W * 0.34)) / wide);
+    var most = Math.max.apply(null, links.map(function (l) { return +l.value || 0; })), foot = wide * flat + 8;
+    var names = okuNames(nodes.map(function (n) { return n.label || String(n.id); }), slot, sx, foot + 10, 'label'), H = foot + 10 + names.h;
+    // Ten hues tell ten nodes apart; past that they repeat, and one says
+    // so honestly.
+    function color(n, i) { return __okuPickColor(n.color, N <= 10 ? i : 0); }
+    var parts = [this._open(W, H, 'okc-arc-diagram', 'Arc diagram'), okuBaseline(sx(0), sx(N - 1), foot)];
+    links.slice().sort(function (a, b) { return span(b) - span(a); }).forEach(function (l) {
+      var s = at[l.source], t = at[l.target], a = Math.min(s, t), b = Math.max(s, t), v = +l.value || 0, name = (nodes[s].label || l.source) + ' → ' + (nodes[t].label || l.target);
+      parts.push('<path d="M ' + sx(a).toFixed(1) + ' ' + foot.toFixed(1) + ' A ' + span(l).toFixed(1) + ' ' + (span(l) * flat).toFixed(1) + ' 0 0 1 ' + sx(b).toFixed(1) + ' ' + foot.toFixed(1) + '" stroke="' + color(nodes[s], s) + '" stroke-width="' + (most ? 2 + v / most * 7 : 3).toFixed(1) + '" class="okc-arc-link" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: v ? [{ kit: 'value', v: fmtReading(v) }] : [] })) + '"><title>' + escapeXml(name + (v ? ' · ' + fmtReading(v) : '')) + '</title></path>');
     });
-    // Node markers + labels (rotated 35° so long labels do not collide).
     nodes.forEach(function (n, i) {
-      var nx = xOf(i);
-      var color = palette[n.color] || palette.accent;
-      var label = n.label || n.id;
-      var payload = JSON.stringify({ label: label, kv: [] });
-      parts.push('<circle cx="' + nx.toFixed(1) + '" cy="' + baselineY + '" r="5" fill="' + color + '" stroke="var(--bg)" stroke-width="1.5" class="okc-arc-node" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>' + escapeXml(label) + '</title></circle>');
-      parts.push('<text x="' + nx.toFixed(1) + '" y="' + (baselineY + 16) + '" text-anchor="end" transform="rotate(-35 ' + nx.toFixed(1) + ' ' + (baselineY + 16) + ')" class="okc-arc-label">' + escapeXml(label) + '</text>');
+      var name = n.label || String(n.id);
+      parts.push('<circle cx="' + sx(i).toFixed(1) + '" cy="' + foot.toFixed(1) + '" r="7" fill="' + color(n, i) + '" class="okc-arc-node" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: name, kv: [] })) + '"><title>' + escapeXml(name) + '</title></circle>');
     });
-    // Baseline.
-    parts.push('<line x1="' + pad.left + '" y1="' + baselineY + '" x2="' + (W - pad.right) + '" y2="' + baselineY + '" class="okc-axis"/>');
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    parts.push(names.svg);
+    this._put(parts);
   }
 
   /* ---------------- Range bar ----------------
@@ -15301,202 +13543,54 @@ class OkuChart extends HTMLElement {
      next to other bar charts on the same page. */
   _renderRangeBar() {
     var x = (this._extras && this._extras['range-bar']) || {};
-    var rows = x.ranges || [];
+    var rows = (x.ranges || []).filter(function (r) { return !isNaN(+r.low) && !isNaN(+r.high); });
     if (!rows.length) return;
-    var palette = __okuChartPalette;
-    var W = 640, H = Math.max(180, 60 + rows.length * 32);
-    var labelFit = okuFitLabelGutter(rows.map(function (r) { return r.label || ''; }),
-                                     { width: W, fontPx: 11.5 });
-    // The endpoint readout is anchored end, so its glyphs sit INSIDE the
-    // plot area, and the widest bar always reaches them — one row's two
-    // numbers were drawn across its own band. Reserve the column instead.
-    var readoutFit = okuFitLabelGutter(rows.map(function (r) {
-      return fmtNum(+r.low) + '\u2013' + fmtNum(+r.high);
-    }), { width: W, fontPx: 11.5, maxFrac: 0.28, minW: 32, pad: 16 });
-    var pad = { top: this._title ? 40 : 16, bottom: 32, left: labelFit.gutter, right: readoutFit.gutter };
-    var plotW = W - pad.left - pad.right;
-    var rowH = (H - pad.top - pad.bottom) / rows.length;
-    var bandH = Math.min(rowH * 0.55, 18);
-    // Derive domain.
-    var lo = Infinity, hi = -Infinity;
-    rows.forEach(function (r) {
-      var rl = +r.low, rh = +r.high;
-      if (!isNaN(rl)) { if (rl < lo) lo = rl; if (rl > hi) hi = rl; }
-      if (!isNaN(rh)) { if (rh < lo) lo = rh; if (rh > hi) hi = rh; }
-    });
-    if (!isFinite(lo) || !isFinite(hi) || lo === hi) {
-      lo = isFinite(lo) ? lo - 1 : 0;
-      hi = isFinite(hi) ? hi + 1 : 1;
-    }
-    function sx(v) { return pad.left + ((v - lo) / (hi - lo)) * plotW; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Range bar') + '" class="okc-svg okc-range-bar">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // X-axis baseline at top of plot area.
-    parts.push('<line x1="' + pad.left + '" y1="' + (H - pad.bottom) + '" x2="' + (W - pad.right) + '" y2="' + (H - pad.bottom) + '" class="okc-axis"/>');
-    // Ticks at lo, mid, hi.
-    var tickVals = [lo, (lo + hi) / 2, hi], tickText = fmtTicks(tickVals);
-    tickVals.forEach(function (v, ti) {
-      var tx = sx(v);
-      parts.push('<line x1="' + tx + '" y1="' + (H - pad.bottom) + '" x2="' + tx + '" y2="' + (H - pad.bottom + 4) + '" class="okc-axis"/>');
-      parts.push('<text x="' + tx + '" y="' + (H - pad.bottom + 16) + '" text-anchor="middle" class="okc-tick">' + escapeXml(tickText[ti]) + '</text>');
-    });
+    var vals = [];
+    rows.forEach(function (r) { vals.push(+r.low, +r.high); if (r.mid != null && !isNaN(+r.mid)) vals.push(+r.mid); });
+    var words = rows.map(function (r) { return fmtNum(+r.low) + '–' + fmtNum(+r.high); });
+    var readW = Math.max.apply(null, words.map(function (w) { return okuTextW(w, 'value'); })), W = this._figW(), f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), { values: vals, rowH: 34, right: readW + 14 });
+    var parts = [this._open(W, f.H, 'okc-range-bar', 'Range bar'), f.axis];
     rows.forEach(function (r, i) {
-      var rowY = pad.top + i * rowH + rowH / 2;
-      var color = palette[r.color] || palette.accent;
-      var rl = +r.low, rh = +r.high;
-      if (isNaN(rl) || isNaN(rh)) return;
-      var xLo = sx(rl), xHi = sx(rh);
-      var band = markSpan(xLo, xHi, 0);
-      var label = r.label || ('row ' + (i + 1));
-      var midDisplay = r.mid != null ? fmtReading(+r.mid) : '';
-      var payload = JSON.stringify({
-        label: label,
-        kv: [
-          { kit: 'low', v: fmtReading(rl) },
-          { kit: 'high', v: fmtReading(rh) }
-        ].concat(midDisplay ? [{ kit: 'mid', v: midDisplay }] : [])
-      });
-      // Row label on the left.
-      parts.push('<text x="' + (pad.left - 8) + '" y="' + (rowY + 4) + '" text-anchor="end" class="okc-range-row-label">' + escapeXml(labelFit.fit(label)) + '<title>' + escapeXml(label) + '</title></text>');
-      // Range band — filled rect.
-      parts.push('<rect x="' + band.start.toFixed(1) + '" y="' + (rowY - bandH / 2) + '" width="' + band.size.toFixed(1) + '" height="' + bandH + '" rx="3" fill="' + color + '" fill-opacity="0.45" stroke="' + color + '" stroke-opacity="0.85" class="okc-range-band" tabindex="0" data-hover-payload="' + escapeXml(payload) + '">' + (midDisplay
-        ? okuReadingTitle('{0} · [{1}, {2}] · mid {3}', label, fmtReading(rl), fmtReading(rh), midDisplay)
-        : '<title>' + escapeXml(label + ' · [' + fmtReading(rl) + ', ' + fmtReading(rh) + ']') + '</title>') + '</rect>');
-      // Optional midpoint tick.
-      if (r.mid != null && !isNaN(+r.mid)) {
-        var mx = sx(+r.mid);
-        parts.push('<line x1="' + mx.toFixed(1) + '" y1="' + (rowY - bandH / 2 - 3) + '" x2="' + mx.toFixed(1) + '" y2="' + (rowY + bandH / 2 + 3) + '" stroke="' + color + '" stroke-width="2" class="okc-range-mid"/>');
-      }
-      // Endpoint readout on the right.
-      parts.push('<text x="' + (W - 6) + '" y="' + (rowY + 4) + '" text-anchor="end" class="okc-range-readout">' + escapeXml(fmtNum(rl) + '–' + fmtNum(rh)) + '</text>');
+      var lo = +r.low, hi = +r.high, y = f.mid(i), color = __okuPickColor(r.color, 0), s = markSpan(f.sx(lo), f.sx(hi), 0), mid = r.mid != null && !isNaN(+r.mid) ? fmtReading(+r.mid) : '';
+      var payload = Object.assign(r.label ? { label: r.label } : { labelKit: ['row {0}', i + 1] }, { kv: [{ kit: 'low', v: fmtReading(lo) }, { kit: 'high', v: fmtReading(hi) }].concat(mid ? [{ kit: 'mid', v: mid }] : []) });
+      var kit = r.label ? null : okuKitWord(['row {0}', i + 1]);
+      parts.push(kit ? '<text x="' + (f.left - 12) + '" y="' + (y + 4) + '" text-anchor="end" class="okc-row-label"' + kit.attrs + '>' + escapeXml(kit.text) + '</text>' : f.name(i, 'okc-range-row-label'));
+      parts.push('<g class="okc-hl-group"><rect x="' + s.start.toFixed(1) + '" y="' + (y - 7) + '" width="' + s.size.toFixed(1) + '" height="14" rx="' + Math.min(7, s.size / 2).toFixed(1) + '" fill="' + color + '" class="okc-range-band" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify(payload)) + '">' + (mid
+        ? okuReadingTitle('{0} · [{1}, {2}] · mid {3}', r.label || '', fmtReading(lo), fmtReading(hi), mid)
+        : '<title>' + escapeXml((r.label ? r.label + ' · ' : '') + '[' + fmtReading(lo) + ', ' + fmtReading(hi) + ']') + '</title>') + '</rect>' +
+        (mid ? '<circle cx="' + f.sx(+r.mid).toFixed(1) + '" cy="' + y + '" r="6.5" stroke="' + color + '" class="okc-range-mid" pointer-events="none"/>' : '') +
+        '<text x="' + W + '" y="' + (y + 4) + '" text-anchor="end" class="okc-value okc-range-readout" pointer-events="none">' + escapeXml(words[i]) + '</text></g>');
     });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
   }
 
-  /* ---------------- Pareto chart ----------------
-     Bars sorted descending by value + a cumulative-percentage line
-     on a secondary axis. Classic 80/20 reading shape — "the top N
-     causes account for X% of issues" in operations, defect-cause
-     audits, support-ticket triage.
-
-     Payload:
-       extras.pareto = { rows: [{ label, value, color? }, ...] }
-     Sort is enforced by the renderer (caller can pass any order;
-     descending by value is computed here). The cumulative line
-     rides over the bars touching each bar's top-right corner. */
+/* One axis. The bars and the running total are both shares of the whole,
+   so a bar's height and the line's rise over it are the same length; two
+   scales side by side let the crossing point be wherever they were set. */
   _renderPareto() {
     var x = (this._extras && this._extras.pareto) || {};
-    var rows = (x.rows || []).filter(function (r) { return !isNaN(+r.value); });
-    if (!rows.length) return;
-    rows = rows.slice().sort(function (a, b) { return (+b.value || 0) - (+a.value || 0); });
-    var palette = __okuChartPalette;
-    var total = rows.reduce(function (s, r) { return s + Math.max(0, +r.value || 0); }, 0);
-    if (total <= 0) return;
-    // Cumulative % per row.
-    var cum = 0;
-    var cumPct = rows.map(function (r) { cum += Math.max(0, +r.value || 0); return cum / total; });
-    var W = 640, H = 320;
-    var pad = { top: this._title ? 40 : 16, bottom: 56, left: 56, right: 56 };
-    var plotW = W - pad.left - pad.right, plotH = H - pad.top - pad.bottom;
-    var maxVal = +rows[0].value || 1;
-    // The gap shrinks with the cell, or past ~131 rows it ate the whole
-    // cell and the bar width went negative (see markSize).
-    var barGap = Math.min(4, plotW / rows.length / 4);
-    var barW = markSize((plotW - barGap * (rows.length + 1)) / rows.length);
-    function barTop(v) { return pad.top + plotH - (v / maxVal) * plotH; }
-    function cumY(p) { return pad.top + plotH - p * plotH; }
-    var parts = [];
-    parts.push('<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escapeXml(this._title || 'Pareto') + '" class="okc-svg okc-pareto">');
-    if (this._title) parts.push('<text x="' + (W / 2) + '" y="22" text-anchor="middle" class="okc-title">' + escapeXml(this._title) + '</text>');
-    // Axes.
-    parts.push('<line x1="' + pad.left + '" y1="' + pad.top + '" x2="' + pad.left + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + (W - pad.right) + '" y1="' + pad.top + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    parts.push('<line x1="' + pad.left + '" y1="' + (pad.top + plotH) + '" x2="' + (W - pad.right) + '" y2="' + (pad.top + plotH) + '" class="okc-axis"/>');
-    // Y ticks (left = absolute value, right = cumulative %).
-    var tickText = fmtTicks(evenTicks(0, maxVal, 4));
-    for (var t = 0; t <= 4; t++) {
-      var v = (maxVal * t) / 4;
-      var ty = barTop(v);
-      parts.push('<text x="' + (pad.left - 6) + '" y="' + (ty + 4) + '" text-anchor="end" class="okc-tick">' + escapeXml(tickText[t]) + '</text>');
-      parts.push('<line x1="' + pad.left + '" y1="' + ty + '" x2="' + (pad.left + 4) + '" y2="' + ty + '" class="okc-axis"/>');
-      var pctY = cumY(t / 4);
-      parts.push('<text x="' + (W - pad.right + 6) + '" y="' + (pctY + 4) + '" class="okc-tick">' + escapeXml(Math.round((t / 4) * 100) + '%') + '</text>');
-      parts.push('<line x1="' + (W - pad.right - 4) + '" y1="' + pctY + '" x2="' + (W - pad.right) + '" y2="' + pctY + '" class="okc-axis"/>');
-    }
-    // 80% guide.
-    var y80 = cumY(0.8);
-    parts.push('<line x1="' + pad.left + '" y1="' + y80.toFixed(1) + '" x2="' + (W - pad.right) + '" y2="' + y80.toFixed(1) + '" stroke="var(--text-soft)" stroke-width="1" stroke-dasharray="3 4" class="okc-pareto-80"/>');
-    parts.push('<text x="' + (W - pad.right - 6) + '" y="' + (y80 - 4) + '" text-anchor="end" class="okc-pareto-80-label" fill="var(--text-soft)">80%</text>');
-    /* Category labels past six rows are turned -30 degrees, and a turned
-       label has two limits a level one does not. Neighbours: parallel
-       slanted lines sit `step * sin 30` apart, so once that is under a
-       line of text they are drawn through each other — with two dozen
-       rows every name crossed the next. Length: the label runs down and
-       to the left from its bar, so it ends at the foot of the figure or
-       at its left edge, whichever comes first. Rotated labels sit out
-       the post-paint fit (their box is not their row), so both are
-       decided here: every `catEvery`-th category is labelled, each cut
-       to its own diagonal, and one with no room for a readable prefix is
-       left to its bar's reading. */
-    var catRotated = rows.length > 6;
-    var CAT_ANGLE = Math.PI / 6, CAT_LINE = 11 * 1.3;
-    var catStep = barW + barGap;
-    var catEvery = catRotated ? Math.max(1, Math.ceil(CAT_LINE / (catStep * Math.sin(CAT_ANGLE)))) : 1;
-    var catChW = 11 * OKU_EM_PER_CHAR;
-    function catText(full, labelX, labelY) {
-      if (!catRotated) return { text: full, cut: false };
-      var room = Math.min((H - labelY - 2) / Math.sin(CAT_ANGLE), (labelX - 2) / Math.cos(CAT_ANGLE));
-      var max = Math.floor(room / catChW);
-      if (full.length <= max) return { text: full, cut: false };
-      if (max < OKU_MIN_LABEL_CHARS + 1) return null;
-      return { text: full.slice(0, max - 1).replace(/\s+$/, '') + '…', cut: true };
-    }
-    // Bars + cumulative line points.
-    var lineCoords = [];
+    var rows = (x.rows || []).filter(function (r) { return !isNaN(+r.value); }).sort(function (a, b) { return +b.value - +a.value; });
+    function val(r) { return Math.max(0, +r.value || 0); }
+    var total = rows.reduce(function (s, r) { return s + val(r); }, 0), sum = 0;
+    if (!(total > 0)) return;
+    var cum = rows.map(function (r) { sum += val(r); return sum / total * 100; });
+    var names = rows.map(function (r, i) { return r.label || '#' + (i + 1); });
+    var f = this._columnFrame(names, { values: [0, 100], zero: true, names: true, ticks: [0, 20, 40, 60, 80, 100], tickText: function (v) { return v + '%'; }, top: 12 });
+    var parts = [this._open(f.W, f.H, 'okc-pareto', 'Pareto'), f.axis, f.names], bw = markSize(Math.min(f.colW - Math.min(6, f.colW / 4), 84));
+    parts.push('<line x1="' + f.left + '" y1="' + f.sy(80).toFixed(1) + '" x2="' + f.right + '" y2="' + f.sy(80).toFixed(1) + '" class="okc-pareto-80"/>');
     rows.forEach(function (r, i) {
-      var v = Math.max(0, +r.value || 0);
-      var color = palette[r.color] || palette.accent;
-      var bx = pad.left + barGap + i * (barW + barGap);
-      var by = barTop(v);
-      var bh = pad.top + plotH - by;
-      var payload = JSON.stringify({
-        label: r.label || ('row ' + (i + 1)),
-        kv: [
-          { kit: 'value', v: fmtReading(v) },
-          { kit: 'cumulative', v: Math.round(cumPct[i] * 100) + '%' }
-        ]
-      });
-      parts.push('<rect x="' + bx.toFixed(1) + '" y="' + by.toFixed(1) + '" width="' + barW.toFixed(1) + '" height="' + bh.toFixed(1) + '" rx="2" fill="' + color + '" fill-opacity="0.78" class="okc-pareto-bar" tabindex="0" data-hover-payload="' + escapeXml(payload) + '">' + okuReadingTitle('{0} · {1} · cum {2}%', r.label || '', fmtReading(v), Math.round(cumPct[i] * 100)) + '</rect>');
-      // Category label below the bar (rotated -30° if many rows).
-      var labelX = bx + barW / 2;
-      var labelY = pad.top + plotH + 14;
-      var labelText = r.label || ('row ' + (i + 1));
-      var labelRotate = catRotated ? ' transform="rotate(-30 ' + labelX.toFixed(1) + ' ' + labelY + ')"' : '';
-      var labelAnchor = catRotated ? 'end' : 'middle';
-      var cat = i % catEvery === 0 ? catText(labelText, labelX, labelY) : null;
-      if (cat) {
-        parts.push('<text x="' + labelX.toFixed(1) + '" y="' + labelY + '" text-anchor="' + labelAnchor + '"' + labelRotate + ' class="okc-pareto-cat-label">' + escapeXml(cat.text) +
-                   (cat.cut ? '<title>' + escapeXml(labelText) + '</title>' : '') + '</text>');
-      }
-      lineCoords.push({ x: bx + barW, y: cumY(cumPct[i]) });
+      var v = val(r), h = markSize(f.foot - f.sy(v / total * 100)), cx = f.mid(i), word = fmtNum(v), y = f.foot - h;
+      // Its number over the bar, unless the line passes there.
+      var clear = i > 0 && f.sy(cum[i]) < y - 26;
+      parts.push('<g class="okc-hl-group"><path d="' + okuBar(cx - bw / 2, y, bw, h, 'top') + '" fill="' + __okuPickColor(r.color, 0) + '" class="okc-pareto-bar" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: names[i], kv: [{ kit: 'value', v: fmtReading(v) }, { kit: 'cumulative', v: Math.round(cum[i]) + '%' }] })) + '">' + okuReadingTitle('{0} · {1} · cum {2}%', names[i], fmtReading(v), Math.round(cum[i])) + '</path>' +
+        (okuTextW(word, 'value') <= (clear ? f.colW - 2 : bw - 6) && (clear || h > 34) ? '<text x="' + cx.toFixed(1) + '" y="' + (clear ? y - 7 : y + 24).toFixed(1) + '" text-anchor="middle" class="okc-value' + (clear ? '' : ' okc-ink') + '" pointer-events="none">' + escapeXml(word) + '</text>' : '') + '</g>');
     });
-    // Cumulative line — starts at the baseline (0%) on the left edge.
-    var pathParts = ['M ' + (pad.left).toFixed(1) + ' ' + (pad.top + plotH).toFixed(1)];
-    lineCoords.forEach(function (p) {
-      pathParts.push('L ' + p.x.toFixed(1) + ' ' + p.y.toFixed(1));
+    parts.push('<path d="' + cum.map(function (c, i) { return (i ? 'L ' : 'M ') + f.mid(i).toFixed(1) + ' ' + f.sy(c).toFixed(1); }).join(' ') + '" class="okc-pareto-line"/>');
+    cum.forEach(function (c, i) {
+      parts.push('<circle cx="' + f.mid(i).toFixed(1) + '" cy="' + f.sy(c).toFixed(1) + '" r="4.5" class="okc-pareto-line-dot" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: names[i], kv: [{ kit: 'cumulative', v: Math.round(c) + '%' }] })) + '">' + okuReadingTitle('{0} · cum {1}%', names[i], Math.round(c)) + '</circle>');
     });
-    parts.push('<path d="' + pathParts.join(' ') + '" fill="none" stroke="var(--danger)" stroke-width="2" class="okc-pareto-line"/>');
-    lineCoords.forEach(function (p, i) {
-      var payload = JSON.stringify({
-        label: rows[i].label || '',
-        kv: [{ kit: 'cumulative', v: Math.round(cumPct[i] * 100) + '%' }]
-      });
-      parts.push('<circle cx="' + p.x.toFixed(1) + '" cy="' + p.y.toFixed(1) + '" r="3" fill="var(--bg)" stroke="var(--danger)" stroke-width="2" class="okc-pareto-line-dot" tabindex="0" data-hover-payload="' + escapeXml(payload) + '"><title>cum ' + Math.round(cumPct[i] * 100) + '%</title></circle>');
-    });
-    parts.push('</svg>');
-    this.appendChild(document.createRange().createContextualFragment(parts.join('')));
+    this._put(parts);
+    __okuInk(this);
   }
 
   _attachToolbar() {
@@ -15536,7 +13630,7 @@ class OkuChart extends HTMLElement {
         icon: ICON_CAMERA,
         run: function (btn) {
           var svg = self.querySelector('.okc-svg');
-          __okuVisualTools.svgToPng(svg, chartTitle)
+          __okuVisualTools.svgToPng(svg, chartTitle, self.querySelector(':scope > .okc-title'))
             .then(function () { __okuVisualTools.flash(btn, 'ok', ICON_CAMERA); })
             .catch(function () { __okuVisualTools.flash(btn, 'fail', ICON_CAMERA); });
         }
@@ -15671,22 +13765,24 @@ class OkuChart extends HTMLElement {
       var dxPx = e.clientX - drag.startClientX;
       var dyPx = e.clientY - drag.startClientY;
       var v0 = drag.startView, v = self._view;
+      // A pointer moves across the plot, not the figure round it.
+      var wide = drag.rect.width * self._plotW / self._W, tall = drag.rect.height * self._plotH / self._H;
       var xLog = self._xScale === 'log', yLog = self._yScale === 'log';
       // Convert pixel delta to data delta using the original view range.
       if (xLog) {
-        var fx = -dxPx / drag.rect.width;
+        var fx = -dxPx / wide;
         var rx = Math.pow(v0.xMax / v0.xMin, fx);
         v.xMin = v0.xMin * rx; v.xMax = v0.xMax * rx;
       } else {
-        var dxData = (dxPx / drag.rect.width) * (v0.xMax - v0.xMin);
+        var dxData = (dxPx / wide) * (v0.xMax - v0.xMin);
         v.xMin = v0.xMin - dxData; v.xMax = v0.xMax - dxData;
       }
       if (yLog) {
-        var fy = dyPx / drag.rect.height;
+        var fy = dyPx / tall;
         var ry = Math.pow(v0.yMax / v0.yMin, fy);
         v.yMin = v0.yMin * ry; v.yMax = v0.yMax * ry;
       } else {
-        var dyData = (dyPx / drag.rect.height) * (v0.yMax - v0.yMin);
+        var dyData = (dyPx / tall) * (v0.yMax - v0.yMin);
         v.yMin = v0.yMin + dyData; v.yMax = v0.yMax + dyData;
       }
       self._render();
@@ -15764,6 +13860,11 @@ class OkuChart extends HTMLElement {
 
   _wireInteractivity() {
     var self = this;
+    // A figure laid out again wires its new marks and hands the host's own
+    // two listeners over: the old ones hold the old marks' pin.
+    if (this._wired) this._wired.abort();
+    this._wired = new AbortController();
+    var once = { signal: this._wired.signal };
 
     /* Hover tooltip — one shared element per chart, lazily created.
        The persistent close button sits in the top-right; CSS hides
@@ -16011,14 +14112,19 @@ class OkuChart extends HTMLElement {
         setSeriesDim(i, alreadySolo ? false : i !== idx);
       });
     }
-    /* Hover highlight — putting a pointer on a legend entry
-       emphasizes the matching series. (Earlier behaviour dimmed
-       the rest, which made the reader's eye track the change-points
-       instead of the target; flipped to emphasis-only via CSS in
-       chrome.css's `.okc-legend-hovering` rules.) */
-    function setHoverHighlight(idx) {
+    function setHoverHighlight(idx, attr) {
       self.classList.toggle('okc-legend-hovering', idx != null);
       self.setAttribute('data-legend-hover', idx == null ? '' : String(idx));
+      // The same light as pointing at the mark itself (_wireMarkHighlight):
+      // the entry's marks keep their ink and the rest quieten.
+      self.classList.toggle('okc-hl-on', idx != null);
+      self.querySelectorAll('.okc-hl').forEach(function (e) { e.classList.remove('okc-hl'); });
+      if (idx == null) return;
+      self.querySelectorAll('[' + (attr || 'data-series-idx') + '="' + CSS.escape(idx) + '"]').forEach(function (e) {
+        var group = e.closest('.okc-hl-group');
+        e.classList.add('okc-hl');
+        if (group) group.classList.add('okc-hl');
+      });
     }
     this.querySelectorAll('.okc-legend-chip').forEach(function (chip) {
       chip.setAttribute('aria-pressed', 'false');
@@ -16094,9 +14200,8 @@ class OkuChart extends HTMLElement {
         }
         function setHover(on) {
           var idx = legendItem.getAttribute(idxAttr);
-          self.classList.toggle('okc-legend-hovering', on);
           self.setAttribute('data-legend-hover-attr', idxAttr);
-          self.setAttribute('data-legend-hover', on ? (idx || '') : '');
+          setHoverHighlight(on ? idx : null, idxAttr);
         }
         legendItem.addEventListener('click', function (e) {
           if (e.metaKey || e.ctrlKey) { e.preventDefault(); solo(getIdx(legendItem)); }
@@ -16117,7 +14222,7 @@ class OkuChart extends HTMLElement {
     }
     wireNonCartesianLegend('.okc-donut-legend',  'data-slice-idx',   '.okc-slice');
     wireNonCartesianLegend('.okc-waffle-legend', 'data-segment-idx', '.okc-waffle-cell');
-    wireNonCartesianLegend('.okc-radar-legend',  'data-series-idx',  '.okc-radar-series');
+    wireNonCartesianLegend('.okc-radar-legend',  'data-series-idx',  '.okc-radar-part');
 
     /* Rich-tooltip wiring for non-dot chart shapes. Reads the data
        payload from the element's own attributes (label, value, share,
@@ -16333,10 +14438,10 @@ class OkuChart extends HTMLElement {
       // so a click on empty plot does not pin a reading an anchor put
       // there and the pointer has since left.
       if (tipOwner === 'dot' || (tipOwner === 'cursor' && cursorReading)) pinFree();
-    });
+    }, once);
     self.addEventListener('keydown', function (ev) {
       if (ev.key === 'Escape') unpinAny();
-    });
+    }, once);
     // Donut slices — label, value, share-of-total.
     rich('.okc-slice', function (el) {
       var label = el.getAttribute('data-slice-label') || '';
@@ -16402,8 +14507,8 @@ class OkuChart extends HTMLElement {
      highlight would stay behind. Focus highlights only when it is
      :focus-visible, since a click focuses a mark too. And a pinned
      reading keeps its mark highlighted after the pointer leaves, until
-     it is unpinned. The change is instant: there is no transition, so
-     there is no motion for reduced-motion to take away. */
+     it is unpinned. The change is a short fade of opacity, which moves
+     nothing and stands down under reduced motion with every other. */
   _wireMarkHighlight() {
     var host = this;
     host._okuHlMark = null;
@@ -16490,6 +14595,189 @@ class OkuChart extends HTMLElement {
     function settle() { setTimeout(function () { show(host._okuHlMark); }, 0); }
     host.addEventListener('click', settle, true);
     host.addEventListener('keydown', function (e) { if (e.key === 'Escape') settle(); });
+  }
+
+/* Everything between the parsed payload and the drawn figure. Run on
+   the first draw, and again when the card's width or the text faces
+   change; the toolbar, the title and the reader's state outlive it. */
+  _paint() {
+    this._drawnW = this._figW();
+    var nonCartesian = OKU_RENDERERS[this._type];
+    if (nonCartesian) {
+      this[nonCartesian]();
+      // Every type answers the pointer through one controller: hover, pin,
+      // click-outside and Escape. Each renderer tags its marks with
+      // `data-hover-payload` (or the older `.okc-slice`,
+      // `.okc-treemap-cell rect`, `.okc-funnel-band` shapes).
+      this._wireInteractivity();
+      var self = this;
+      __okuScheduleFit(function () { self._fitTextToViewBox(); });
+      return true;
+    }
+    return this._paintCartesian();
+  }
+
+/* The width the figure is laid out at: the card's own content width, so
+   one unit of the drawing is one CSS px. Bounded below, where a layout
+   stops making sense and a thumbnail is scaled instead, and above, where
+   lines get too long to compare. A card with no box yet (a closed fold)
+   is drawn at a default and laid out again when it opens. */
+  _figW() {
+    if (this.closest('.okt-lightbox') && this._drawnW) return this._drawnW;
+    var w = __okuHostWidth(this);
+    return w < 1 ? 680 : Math.max(200, Math.min(1180, Math.round(w)));
+  }
+
+/* Lay the figure out again when its card is shown at another width, or
+   when the text faces it was measured without arrive. Not while a reading
+   is pinned (its mark would go from under it) and not in the lightbox,
+   where the whole drawing is scaled. */
+  _watch() {
+    var self = this, queued = false;
+    function again() {
+      if (queued) return;
+      queued = true;
+      __okuWork.track(new Promise(function (resolve) {
+        requestAnimationFrame(function () {
+          queued = false;
+          try { self._repaint(); } finally { resolve(); }
+        });
+      }));
+    }
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(function () {
+        if (self.isConnected && self.clientWidth && Math.abs(self._figW() - self._drawnW) > 6) again();
+      }).observe(this);
+    }
+    if (!__okuFacesReady() && document.fonts.ready) document.fonts.ready.then(function () { if (__okuFacesReady()) again(); });
+  }
+
+  _repaint() {
+    if (!this.isConnected || this._tipPinned || this.closest('.okt-lightbox')) return;
+    // The reader's muted series and hidden parts come back with the marks.
+    var muted = [];
+    this.querySelectorAll('.okc-series.dim, .okc-legend-chip.off, .okc-hidden, .okc-legend-off').forEach(function (e) {
+      ['data-series-idx', 'data-slice-idx', 'data-segment-idx'].forEach(function (a) {
+        if (e.hasAttribute(a)) muted.push([a, e.getAttribute(a)]);
+      });
+    });
+    this.querySelectorAll(':scope > .okc-svg, :scope > .okc-sparkline-row').forEach(function (e) { e.remove(); });
+    var tip = this.querySelector(':scope > .okc-tooltip');
+    if (tip) tip.classList.remove('visible');
+    this._paint();
+    var self = this;
+    muted.forEach(function (m) {
+      self.querySelectorAll('[' + m[0] + '="' + CSS.escape(m[1]) + '"]').forEach(function (e) {
+        var chip = e.matches('.okc-legend-chip'), key = e.matches('[class*="-legend"]');
+        e.classList.add(chip ? 'off' : key ? 'okc-legend-off' : e.matches('.okc-series') ? 'dim' : 'okc-hidden');
+        if (key) e.setAttribute('aria-pressed', 'true');
+      });
+    });
+  }
+
+/* The opening tag every type shares. The title is HTML above the drawing;
+   here it names the figure for a screen reader. */
+  _open(W, H, cls, fallback) {
+    return '<svg viewBox="0 0 ' + W + ' ' + Math.round(H) + '" role="img" aria-label="' + escapeXml(this._title || fallback) + '" class="okc-svg ' + (cls || '') + '">';
+  }
+
+  /* The drawing goes above the toolbar, which outlives it. */
+  _add(node) { this.insertBefore(node, this.querySelector(':scope > .okt-bar')); }
+  _put(parts) {
+    this._add(document.createRange().createContextualFragment(parts.join('') + '</svg>'));
+  }
+
+  _paintCartesian() {
+    var series = this._series, t = this._type;
+    var allPoints = [];
+    series.forEach(function (s) { (s.data || []).forEach(function (p) { allPoints.push(p); }); });
+    if (allPoints.length === 0) return false;
+    var lines = t === 'line' || t === 'area';
+    var W = this._drawnW;
+    this._W = W;
+    this._H = Math.round(Math.max(230, Math.min(400, W * (lines ? 0.46 : 0.52))));
+    // A bubble's area is its size, against the largest one in the chart.
+    var sizes = t === 'bubble' ? allPoints.map(function (p) { return Math.abs(+p.size) || 0; }) : [];
+    this._sizeMax = Math.max.apply(null, sizes.concat([0]));
+    this._rMax = this._sizeMax ? Math.max(14, Math.min(38, W * 0.045)) : 0;
+    var xs = allPoints.map(function (p) { return p.x; });
+    var ys = allPoints.map(function (p) { return p.y; });
+    var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
+    var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
+    if (xMin === xMax) { xMin -= 1; xMax += 1; }
+    if (yMin === yMax) { yMin -= 1; yMax += 1; }
+    // A log axis needs a positive domain of some width: the bounds come
+    // from the SMALLEST positive value (the first one put x=1 at
+    // -Infinity behind a 100), and an axis with nothing positive on it
+    // is drawn linear rather than as log(negative), which is NaN.
+    if (this._xScale === 'log' && !__okuLogDomainFits(xs)) this._xScale = 'linear';
+    if (this._yScale === 'log' && !__okuLogDomainFits(ys)) this._yScale = 'linear';
+    if (this._xScale === 'log') { var lx = __okuLogDomain(xs); xMin = lx[0]; xMax = lx[1]; }
+    else if (!lines) {
+      // Room for the outermost marks, whatever their radius. A line runs
+      // edge to edge instead: a gap before its first point says nothing.
+      var fx = Math.max(0.04, (this._rMax + 4) / Math.max(80, W - 90)), rx = xMax - xMin;
+      xMin -= rx * fx; xMax += rx * fx;
+    }
+    var isQuadrant = t === 'quadrant';
+    this._pad = {
+      top: (this._yLabel ? 27 : 8) + (isQuadrant ? 20 : 0),
+      right: 14,
+      bottom: 26 + (this._xLabel ? 20 : 0) + (isQuadrant ? 20 : 0),
+      left: 0,
+    };
+    this._plotW = W - this._pad.right;
+    this._plotH = this._H - this._pad.top - this._pad.bottom;
+    // The same count here and in _render, so the frame ends on a gridline.
+    var ny = okuTickCount(this._plotH, 65);
+    if (this._yScale === 'log') { var ly = __okuLogDomain(ys); yMin = ly[0]; yMax = ly[1]; }
+    else {
+      var fy = lines ? 0 : Math.max(0.05, (this._rMax + 4) / Math.max(80, this._H - 80)), ry = yMax - yMin;
+      // An area is a length from its baseline, so the baseline is zero.
+      var nice = okuNice(t === 'area' && yMin > 0 ? 0 : yMin - ry * fy, yMax + ry * fy, ny);
+      yMin = nice[0]; yMax = nice[1];
+      if (!lines && ys.every(function (v) { return v >= 0; }) && yMin < 0 && !this._rMax) yMin = 0;
+    }
+    // A fresh layout takes the legend's row afresh (see _render).
+    this._legend = null;
+    var before = this._view && JSON.stringify(this._view) !== JSON.stringify(this._origView) ? this._view : null;
+    this._origView = { xMin: xMin, xMax: xMax, yMin: yMin, yMax: yMax };
+    this._view = before || Object.assign({}, this._origView);
+    this._render();
+    return true;
+  }
+
+/* The frame of every chart with one row per item: names in a gutter
+   sized to them, a value axis with its gridlines, and the rows between.
+   `o.values` are what the axis has to hold; `o.zero` makes it start at
+   zero; `o.right` is room for a readout past the plot. */
+  _rowFrame(labels, o) {
+    var W = this._figW(), rowH = o.rowH || 32;
+    var fit = okuFitLabelGutter(labels, { width: W, maxFrac: W < 430 ? 0.34 : 0.32, maxLines: rowH > 34 ? 2 : 1 });
+    var left = fit.gutter, right = W - (o.right || 14), top = o.top === undefined ? 6 : o.top;
+    var lo = Math.min.apply(null, o.values), hi = Math.max.apply(null, o.values);
+    if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }
+    if (o.zero) { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+    if (lo === hi) { lo = o.zero ? Math.min(0, lo) : lo - 1; hi += 1; }
+    var n = okuTickCount(right - left, 105);
+    var dom = o.min !== undefined || o.max !== undefined ? [o.min !== undefined ? o.min : lo, o.max !== undefined ? o.max : hi] : (o.zero ? okuNice(lo, hi, n) : (function () {
+      // Off zero, half a step of air is enough: whole steps either side
+      // would squeeze a narrow range into the middle.
+      var pad = (hi - lo) * 0.04; return [lo - pad, hi + pad];
+    })());
+    if (!(dom[1] > dom[0])) dom = [dom[0] - 1, dom[0] + 1];
+    // Room before the first mark, for a readout on its left.
+    if (o.lead) dom[0] -= (dom[1] - dom[0]) * o.lead / Math.max(60, right - left - o.lead);
+    var foot = top + labels.length * rowH;
+    function sx(v) { return left + (v - dom[0]) / (dom[1] - dom[0]) * (right - left); }
+    var ticks = (o.ticks || okuTicks)(dom[0], dom[1], n);
+    return {
+      W: W, H: foot + 26, left: left, right: right, top: top, foot: foot, rowH: rowH, sx: sx, lo: dom[0], hi: dom[1], fit: fit,
+      mid: function (i) { return top + i * rowH + rowH / 2; },
+      axis: okuAxisX(ticks, sx, top, foot, o.tickText && ticks.map(o.tickText)),
+      name: function (i, cls) { return fit.text(left - 12, top + i * rowH + rowH / 2, cls, labels[i] || ''); },
+      band: { top: top, bottom: foot, left: left, right: right }
+    };
   }
 }
 /* What `_wireMarkHighlight` counts as a mark: every selector the chart
@@ -16654,8 +14942,7 @@ function __okuEnhanceBarCharts(root) {
     // DIV-based bars used to have no controls at all; the user
     // explicitly flagged that (Q14). Add a thin .okt-bar with three
     // affordances: Copy data (TSV), Configure (gear → popover), and
-    // Expand (lightbox). The toolbar is the host's first row, as on
-    // SVG charts.
+    // Expand (lightbox), placed as on SVG charts.
     if (!host.querySelector(':scope > .okt-bar')) {
       // .okt-host is the class the shared `.okt-host:hover .okt-bar`
       // CSS rule keys off — without it the toolbar stays at opacity 0
@@ -16672,7 +14959,7 @@ function __okuEnhanceBarCharts(root) {
         '<button type="button" title="Expand to fullscreen" aria-label="Expand to fullscreen">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 4 20 10 20"/><polyline points="20 10 20 4 14 4"/><line x1="14" y1="10" x2="20" y2="4"/><line x1="10" y1="14" x2="4" y2="20"/></svg>' +
         '</button>';
-      host.prepend(bar);
+      host.appendChild(bar);
       var btns = bar.querySelectorAll('button');
       // Copy data (TSV) — walk .bar-row to emit label \t value per row.
       // For .bar-chart-multi (stacked / grouped), emit one column per
@@ -17016,178 +15303,92 @@ function __okuSafeUrl(u) {
   if (/^[a-z][a-z0-9+.-]*:/i.test(probe) && !/^(https?|mailto):/i.test(probe)) return '';
   return escapeXml(raw);
 }
-/* Size a left label gutter to the labels it must hold.
-   Renderers that put row labels in a left gutter used a FIXED pad
-   (gantt: 160). Any label wider than that was clipped at the SVG's
-   left edge — silently, and worse on narrow viewports. Callers pass
-   their label set and the chart width; they get back a gutter width
-   plus a `fit()` that ellipsises anything still too long, so text is
-   never cut mid-glyph.
-
-   Width is estimated, not measured: the SVG string is built before it
-   is in the DOM, so getComputedTextLength() is unavailable. 0.66em per
-   character is the observed mean for Inter at mixed-case Latin +
-   Turkish; capitals and CJK run wider, which the maxFrac clamp and
-   fit() absorb. The estimate errs HIGH on purpose — too wide costs a
-   few pixels of plot, too narrow costs the end of a label, and the
-   measured pass that runs after paint can only take characters away. */
 function okuFitLabelGutter(labels, opts) {
   var o = opts || {};
-  var fontPx = o.fontPx || 11;
-  var chW = fontPx * (o.emPerChar || OKU_EM_PER_CHAR);
-  var pad = o.pad === undefined ? 10 : o.pad;
-  var maxW = Math.max(40, (o.width || 720) * (o.maxFrac || 0.42));
-  var minW = o.minW || 60;
+  var kind = o.kind || 'label';
+  var pad = o.pad === undefined ? 12 : o.pad;
+  var maxW = Math.max(40, (o.width || 720) * (o.maxFrac || 0.4));
   var widest = 0;
-  (labels || []).forEach(function (l) {
-    widest = Math.max(widest, String(l == null ? '' : l).length * chW);
-  });
-  var gutter = Math.min(maxW, Math.max(minW, widest + pad));
-  // Never fewer than OKU_MIN_LABEL_CHARS kept in front of the ellipsis:
-  // a stub names nothing, and what still does not fit after paint is
-  // hidden by the post-paint fit rather than drawn as one.
-  var maxChars = Math.max(OKU_MIN_LABEL_CHARS + 1, Math.floor((gutter - pad) / chW));
+  (labels || []).forEach(function (l) { widest = Math.max(widest, okuTextW(l, kind)); });
+  var gutter = Math.ceil(Math.min(maxW, Math.max(o.minW || 0, widest + pad)));
+  var room = gutter - pad;
   /* How many lines the caller's rows have room for. One by default:
-     a chart with 20px rows cannot take a second line without the
-     labels colliding. Charts with tall rows (bullet 42px, box-plot
-     56px) pass 2, and a label the cap would have cut keeps its tail. */
+     a chart with short rows cannot take a second line without the
+     labels colliding. Charts with tall rows (bullet, box-plot) pass 2,
+     and a label the cap would have cut keeps its tail. */
   var maxLines = Math.max(1, o.maxLines || 1);
-  var lineH = o.lineH || (fontPx + 2);
+  var lineH = o.lineH || 15;
   function wrap(l) {
-    var s = String(l == null ? '' : l).trim();
-    if (s.length <= maxChars) return [s];
-    var words = s.split(/\s+/), out = [], cur = '';
-    for (var i = 0; i < words.length && out.length < maxLines; i++) {
-      var w = words[i];
-      var next = cur ? cur + ' ' + w : w;
-      if (next.length <= maxChars) { cur = next; continue; }
-      if (cur) { out.push(cur); cur = w; }
-      else { out.push(w.slice(0, maxChars)); cur = w.slice(maxChars); }
-      // A single word longer than the gutter keeps spilling; break it
-      // across the remaining lines rather than dropping the tail.
-      while (cur.length > maxChars && out.length < maxLines) {
-        out.push(cur.slice(0, maxChars));
-        cur = cur.slice(maxChars);
-      }
+    var s = String(l == null ? '' : l).trim().replace(/\s+/g, ' ');
+    if (maxLines === 1 || okuTextW(s, kind) <= room) return [okuCut(s, room, kind)];
+    var words = s.split(' '), out = [], cur = '';
+    for (var i = 0; i < words.length; i++) {
+      var next = cur ? cur + ' ' + words[i] : words[i];
+      if (!cur || okuTextW(next, kind) <= room) { cur = next; continue; }
+      if (out.length === maxLines - 1) { cur = next; continue; }
+      out.push(cur); cur = words[i];
     }
-    if (cur && out.length < maxLines) out.push(cur);
-    var used = out.join(' ').length;
-    if (used < s.replace(/\s+/g, ' ').length) {
-      var last = out[out.length - 1] || '';
-      out[out.length - 1] = last.slice(0, Math.max(1, maxChars - 1)).replace(/\s+$/, '') + '…';
-    }
-    return out;
+    out.push(cur);
+    return out.map(function (line) { return okuCut(line, room, kind); });
   }
   return {
-    gutter: Math.round(gutter),
+    gutter: gutter,
     lineH: lineH,
-    /* Returns the label unchanged when it fits, else clipped to
-       maxChars-1 plus an ellipsis. Callers keep the full string in a
-       <title> so the hidden tail stays reachable. */
-    fit: function (l) {
-      var s = String(l == null ? '' : l);
-      return s.length <= maxChars ? s : s.slice(0, maxChars - 1).trimEnd() + '…';
-    },
+    /* The label unchanged when it fits, else cut with an ellipsis.
+       Callers keep the full string in a <title> so the hidden tail stays
+       reachable. */
+    fit: function (l) { return okuCut(l, room, kind); },
     lines: wrap,
     /* The whole gutter label as markup: one line when it fits, tspans
        when it wraps, centred on `cy` either way, full string in a
-       <title>. Callers that build the <text> themselves get `fit()`
-       instead — this exists so the multi-line arithmetic is written
-       once rather than at each of the row-label renderers. */
-    text: function (x, cy, cls, l) {
+       <title>. */
+    text: function (x, cy, cls, l, anchor) {
       var rows = wrap(l);
-      var full = String(l == null ? '' : l);
-      var head = '<text x="' + x + '" y="' + (cy + 4 - (rows.length - 1) * lineH / 2).toFixed(1) +
-                 '" text-anchor="end" class="' + cls + '">';
-      var body = rows.length === 1
-        ? escapeXml(rows[0])
-        : rows.map(function (line, i) {
-            return '<tspan x="' + x + '"' + (i ? ' dy="' + lineH + '"' : '') + '>' + escapeXml(line) + '</tspan>';
-          }).join('');
-      return head + body + '<title>' + escapeXml(full) + '</title></text>';
+      return '<text x="' + x + '" y="' + (cy + 4 - (rows.length - 1) * lineH / 2).toFixed(1) +
+        '" text-anchor="' + (anchor || 'end') + '" class="okc-row-label ' + cls + '">' +
+        (rows.length === 1 ? escapeXml(rows[0]) : rows.map(function (line, i) {
+          return '<tspan x="' + x + '"' + (i ? ' dy="' + lineH + '"' : '') + '>' + escapeXml(line) + '</tspan>';
+        }).join('')) + '<title>' + escapeXml(l == null ? '' : l) + '</title></text>';
     }
   };
 }
-/* One character-width estimate, for everything that has to guess.
-
-   An SVG string is built before it is in the DOM, where nothing can
-   measure it, so every renderer that reserves room for text estimates
-   from the character count. There were three estimates: 0.66em in
-   okuFitLabelGutter, 0.62em in the tick fitter, and 5.6px at 11px —
-   0.51em — in the series legend. The legend's is the one that showed:
-   it packs chips left to right and wraps when the next one will not
-   fit, so an 18% under-estimate is chips drawn over each other, which
-   is what a reader saw on a radar legend with real series names.
-
-   0.66em, measured as the mean advance for Inter at mixed-case Latin
-   plus Turkish. It errs HIGH on purpose, in the direction every caller
-   wants: too wide costs a few pixels of plot, too narrow costs the end
-   of a label or one chip painted over another. Capitals and CJK run
-   wider still, which the post-paint fit absorbs. */
-var OKU_EM_PER_CHAR = 0.66;
-
-/* Fit a row of category ticks to the slots they actually have.
-
-   A gutter label has okuFitLabelGutter; a tick along an x axis had
-   nothing. Every renderer drawing author text under an axis emitted
-   `<text>` at the category's centre and hoped: measured with real
-   labels, a stream chart's ticks overlapped 19 times, horizon 14,
-   bump 10, waterfall 11. Overlapping text is worse than shortened
-   text — two labels crossing are both unreadable, and the reader
-   cannot tell there were two.
-
-   Two moves, in this order. Shorten to the slot, keeping the whole
-   string in a <title>. And when even a shortened label would be
-   narrower than `minChars`, label FEWER categories rather than drawing
-   a row of stubs: `k…` under every column says nothing at all, where
-   every third label under a dense axis still says what the axis is.
-
-   The index set is computed up front so the last category — the end of
-   the range, which a reader looks for — is always labelled, and the
-   one before it is dropped when including both would put them closer
-   than 0.6 of a step. */
 function okuFitAxisTicks(labels, opts) {
   var o = opts || {};
+  var kind = o.kind || 'tick';
   var list = (labels || []).map(function (l) { return String(l == null ? '' : l); });
-  var fontPx = o.fontPx || 11;
-  var chW = fontPx * (o.emPerChar || OKU_EM_PER_CHAR);
   var gap = o.gap === undefined ? 12 : o.gap;
-  var minChars = Math.max(2, o.minChars || 4);
   var slot = Math.max(1, o.slot || ((o.width || 640) / Math.max(1, list.length)));
+  var widest = 0, longest = 0;
+  list.forEach(function (l) { widest = Math.max(widest, okuTextW(l, kind)); longest = Math.max(longest, l.length); });
+  // Short labels (a month, a date, a version) are drawn whole and thinned:
+  // `2026…` under every column is one label many times. Longer ones are
+  // names, and a name shortened still tells itself apart.
+  var need = longest <= 12 ? widest : Math.min(widest, okuTextW('nnnnnnnn', kind));
+  if (o.minChars) need = Math.min(widest, okuTextW(new Array(o.minChars + 2).join('n'), kind));
   var step = 1;
-  var chars = Math.floor((slot - gap) / chW);
-  while (chars < minChars && step < list.length) {
-    step++;
-    chars = Math.floor((slot * step - gap) / chW);
-  }
+  while (slot * step - gap < need && step < list.length) step++;
   var shown = [];
   for (var i = 0; i < list.length; i += step) shown.push(i);
   var last = list.length - 1;
   if (shown.length && shown[shown.length - 1] !== last) {
-    if (last - shown[shown.length - 1] < step * 0.6) shown.pop();
+    // The end of the range is the one a reader looks for, so it is always
+    // labelled, and the one before it goes when the two would touch.
+    if ((last - shown[shown.length - 1]) * slot - gap < need) shown.pop();
     shown.push(last);
   }
   var isShown = {};
   shown.forEach(function (i) { isShown[i] = true; });
-  function cut(sTxt, room) {
-    var max = room === undefined ? chars : Math.floor((room - gap) / chW);
-    // A cut keeps at least OKU_MIN_LABEL_CHARS in front of its ellipsis.
-    // `k…` is a stub, not a label; a label that still overflows at that
-    // length is hidden by the post-paint fit, its words on the reading.
-    if (max < OKU_MIN_LABEL_CHARS + 1) max = OKU_MIN_LABEL_CHARS + 1;
-    return sTxt.length <= max ? sTxt : sTxt.slice(0, max - 1).replace(/\s+$/, '') + '…';
-  }
+  function cut(l, room) { return okuCut(l, Math.max(8, (room === undefined ? slot * step : room) - gap), kind); }
   return {
     step: step,
-    maxChars: chars,
+    width: Math.min(widest, Math.max(8, slot * step - gap)),
     shows: function (i) { return !!isShown[i]; },
     /* `room` overrides the shared slot for an axis whose columns are
        not equal — a marimekko sizes each column by its own weight. */
-    fit: function (l, room) { return cut(String(l == null ? '' : l), room); },
+    fit: cut,
     /* The tick as markup: shortened text, full string in a <title>. */
     text: function (xPos, yPos, l, cls, anchorAttr, room) {
-      var full = String(l == null ? '' : l);
-      var short = cut(full, room);
+      var full = String(l == null ? '' : l), short = cut(full, room);
       return '<text x="' + xPos + '" y="' + yPos + '" text-anchor="' + (anchorAttr || 'middle') +
              '" class="' + (cls || 'okc-tick') + '">' + escapeXml(short) +
              (short === full ? '' : '<title>' + escapeXml(full) + '</title>') + '</text>';
@@ -17197,10 +15398,10 @@ function okuFitAxisTicks(labels, opts) {
 /* Shorten any SVG text that still leaves its viewBox.
 
    Every gutter in this file is sized before the string is in the DOM,
-   where nothing can measure it — okuFitLabelGutter estimates from the
-   character count, the rest guess a constant. Both are wrong for some
-   label: a wide font, CJK, an author writing a sentence where the
-   renderer expected a word. An <svg> clips at the viewBox, so the miss
+   from a canvas measurement of the same face (okuTextW), and capped at a
+   share of the figure. Both can be wrong for some label: a face that
+   landed late, a script it falls back for, an author writing a sentence
+   where the renderer expected a word. An <svg> clips at the viewBox, so the miss
    arrives as text cut mid-glyph with no ellipsis, no scrollbar and
    nothing to hover — the reader cannot tell there is more.
 
@@ -17330,10 +15531,9 @@ function __okuClipBoxFor(el, svg, outer) {
 
 /* How far along its own row each label may reach.
 
-   Every gutter and tick in this file is sized from a character count,
-   which is the only thing available before the string is in the
-   document — and a character count cannot see what CSS does to the
-   glyphs. `.okc-parcoord-label` was set with
+   Every gutter and tick in this file is sized before the string is in
+   the document, and a measurement made there cannot see what CSS does to
+   the glyphs. `.okc-parcoord-label` was set with
    `text-transform: uppercase` and `letter-spacing: 0.06em`, so a
    lowercase label was drawn in capitals about 40% wider than the count
    predicted, and four axis names ran 279 units into each other with the
@@ -17501,6 +15701,13 @@ function __okuFitSvgTextToViewBox(svg) {
       el.removeAttribute('data-oku-fit-hidden');
     }
   });
+  // A chart's drawing may run over its own edge: the card's padding is
+  // there. So a label sitting ON the edge is whole, and only one that would
+  // reach further is shortened.
+  if (getComputedStyle(svg).overflow === 'visible') {
+    var give = 4 * (outer.right - outer.left) / vb.width;
+    outer = { left: outer.left - give, right: outer.right + give, top: outer.top - give, bottom: outer.bottom + give };
+  }
   var slack = __okuFitSlack(svg, outer);
   var rows = __okuTextRowBounds(svg);
   Array.prototype.forEach.call(svg.querySelectorAll('text'), function (el) {
@@ -17598,25 +15805,10 @@ function okuTickAnchor(x, left, right) {
   return 'middle';
 }
 
-/* The gutter a y axis needs for its own tick labels.
-
-   The labels are numbers in the tick face, right-anchored a few units
-   left of the plot, so the room they take is known before anything is
-   drawn. Each renderer's old constant is the floor: it was sized for
-   fmtNum's compact labels, which never ran past five characters, and a
-   chart whose labels fit keeps exactly the layout it had. A label
-   fmtTicks had to spell out — `2002.53` — widens the gutter instead of
-   being cut to `2002.…` beside four more of the same, which is an axis
-   saying nothing by another road.
-
-   `lead` is room the gutter also holds to the LEFT of the labels — the
-   column a rotated y-axis title stands in. The floor counted it and the
-   widened gutter did not, so a zoom that made the labels finer grew the
-   gutter by exactly the labels and ran them into the title. */
-function okuTickGutter(labels, floor, lead) {
+function okuTickGutter(labels) {
   var widest = 0;
-  labels.forEach(function (s) { widest = Math.max(widest, String(s).length); });
-  return Math.max(floor, Math.ceil(widest * 10.5 * OKU_EM_PER_CHAR) + 10 + (lead || 0));
+  labels.forEach(function (s) { widest = Math.max(widest, okuTextW(s, 'tick')); });
+  return Math.ceil(widest) + 10;
 }
 
 /* The smallest extent a mark is drawn at. Sub-pixel, because at 900
@@ -17676,10 +15868,12 @@ function fmtNum(n) {
   var abs = Math.abs(n);
   if (abs >= 1e9) return (n / 1e9).toFixed(1).replace(/\.0$/, '') + 'B';
   if (abs >= 1e6) return (n / 1e6).toFixed(1).replace(/\.0$/, '') + 'M';
-  if (abs >= 1000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  // Four figures are short enough to say in full, and `1.3k` beside an
+  // `840` loses the comparison the two are drawn for.
+  if (abs >= 10000) return (n / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
   if (abs >= 10) return n.toFixed(0);
   if (abs >= 1) return n.toFixed(1).replace(/\.0$/, '');
-  return n.toFixed(2);
+  return abs ? n.toFixed(2) : '0';
 }
 
 /* A reading says the value, not a rounded stand-in for it.
@@ -17750,17 +15944,12 @@ function fmtTicks(values) {
   var got = null;
   if (maxAbs >= 1e9) got = spell(1e9, 0, 'B') || spell(1e9, 1, 'B');
   if (!got && maxAbs >= 1e6) got = spell(1e6, 0, 'M') || spell(1e6, 1, 'M');
-  if (!got && maxAbs >= 1000) got = spell(1000, 0, 'k') || spell(1000, 1, 'k');
+  if (!got && maxAbs >= 10000) got = spell(1000, 0, 'k') || spell(1000, 1, 'k');
   for (var dp = 0; !got && dp <= 6; dp++) got = spell(1, dp, '');
   return got || values.map(String);
 }
 
 /* The n + 1 values an axis split evenly into n steps puts gridlines at. */
-function evenTicks(lo, hi, n) {
-  var out = [];
-  for (var t = 0; t <= n; t++) out.push(lo + (t / n) * (hi - lo));
-  return out;
-}
 
 /* The five-number summary a violin's shape encodes and never names.
  *
@@ -17825,7 +16014,7 @@ var __okuVisualTools = (function () {
      CSS variables don't survive serialization (they resolve against
      the document, not the cloned SVG), so we inline currentColor and
      a fixed --bg fallback. 2× DPR for crisp output. */
-  function svgToPng(svgEl, filename) {
+  function svgToPng(svgEl, filename, title) {
     if (!svgEl) { return Promise.reject(new Error('no svg')); }
     return new Promise(function (resolve, reject) {
       try {
@@ -17845,20 +16034,43 @@ var __okuVisualTools = (function () {
         inlineComputedStyles(svgEl, clone);
 
         var xml = new XMLSerializer().serializeToString(clone);
-        var bg  = getComputedStyle(document.body).backgroundColor || '#ffffff';
+        // What the figure stands on: the card's own colour where it has one.
+        var bg = '';
+        for (var on = svgEl.parentElement; on && !bg; on = on.parentElement) {
+          var c = getComputedStyle(on).backgroundColor;
+          if (c && c !== 'transparent' && !/, 0\)$/.test(c)) bg = c;
+        }
+        bg = bg || '#ffffff';
         var blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
         var url = URL.createObjectURL(blob);
         var img = new Image();
         img.onload = function () {
           var scale = Math.max(window.devicePixelRatio || 1, 2);
           var canvas = document.createElement('canvas');
-          canvas.width  = Math.round(w * scale);
-          canvas.height = Math.round(h * scale);
+          // The title is not part of the drawing, so it is written over it
+          // here: a picture sent alone still says what it shows.
+          var M = 20, ts = title && getComputedStyle(title), lines = [], lh = ts ? parseFloat(ts.lineHeight) || 22 : 0;
           var ctx = canvas.getContext('2d');
+          if (ts) {
+            ctx.font = ts.fontWeight + ' ' + ts.fontSize + ' ' + ts.fontFamily;
+            title.textContent.trim().split(/\s+/).forEach(function (word) {
+              var last = lines[lines.length - 1];
+              if (last && ctx.measureText(last + ' ' + word).width <= w) lines[lines.length - 1] = last + ' ' + word;
+              else lines.push(word);
+            });
+          }
+          var top = M + (lines.length ? lines.length * lh + 10 : 0);
+          canvas.width  = Math.round((w + M * 2) * scale);
+          canvas.height = Math.round((h + top + M) * scale);
           ctx.fillStyle = bg;
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.setTransform(scale, 0, 0, scale, 0, 0);
-          ctx.drawImage(img, 0, 0, w, h);
+          if (ts) {
+            ctx.font = ts.fontWeight + ' ' + ts.fontSize + ' ' + ts.fontFamily;
+            ctx.fillStyle = ts.color;
+            lines.forEach(function (line, i) { ctx.fillText(line, M, M + (i + 0.78) * lh); });
+          }
+          ctx.drawImage(img, M, top, w, h);
           URL.revokeObjectURL(url);
           canvas.toBlob(function (pngBlob) {
             if (!pngBlob) { reject(new Error('toBlob failed')); return; }
@@ -17882,7 +16094,7 @@ var __okuVisualTools = (function () {
      CSS-variable-driven colors survive serialization. Walks both trees
      in lockstep. Property list kept short; pulling all of getComputedStyle
      bloats the SVG and slows large diagrams. */
-  var STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'color', 'opacity'];
+  var STYLE_PROPS = ['fill', 'stroke', 'stroke-width', 'stroke-linecap', 'stroke-linejoin', 'stroke-dasharray', 'font-family', 'font-size', 'font-weight', 'text-anchor', 'color', 'opacity', 'fill-opacity', 'stroke-opacity', 'stop-color', 'stop-opacity', 'paint-order', 'dominant-baseline', 'visibility', 'font-variant-numeric'];
   function inlineComputedStyles(live, clone) {
     if (!live || !clone) return;
     if (live.nodeType === 1 && clone.nodeType === 1) {
@@ -17933,7 +16145,9 @@ var __okuVisualTools = (function () {
       });
       bar.appendChild(btn);
     });
-    host.prepend(bar);
+    // Last, so the reading order is title, figure, controls; where it is
+    // drawn is the stylesheet's.
+    host.appendChild(bar);
     return bar;
   }
 

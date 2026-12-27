@@ -3599,6 +3599,7 @@
         const slot = (idx % 10) + 1;
         return { className: '', inlineBackground: 'var(--series-' + slot + ')' };
       }
+      wrap.style.setProperty('--bars', String(categories.length || 1));
       if (series.some(s => s.label)) {
         const legend = document.createElement('div');
         legend.className = 'bar-chart-legend';
@@ -3657,6 +3658,7 @@
           fill.className = 'bar-fill ' + (colorInfo.className || '');
           if (colorInfo.inlineBackground) fill.style.background = colorInfo.inlineBackground;
           fill.setAttribute('data-series', String(si));
+          fill.setAttribute('data-value', numText(v));
           const pct = Math.max(0, Math.min(100, (v / scaleMax) * 100));
           fill.style.setProperty('--bar-pct', String(pct));
           fill.style.width = pct + '%';
@@ -3685,10 +3687,41 @@
         val.className = 'bar-value';
         val.textContent = mode === 'stacked-bar' ? numText(rowTotal)
           : series.map(s => numText((s.values && s.values[ci]) || 0)).join(' · ');
+        row.style.setProperty('--bar-pct', String(Math.max(0, Math.min(100, rowTotal / scaleMax * 100))));
         row.appendChild(val);
         wrap.appendChild(row);
       });
+      this._barValues(wrap, mode === 'stacked-bar' ? rowTotals : [].concat(...series.map(s => s.values || [])), scaleMax,
+        mode === 'grouped-bar', categories.length * series.length);
       return wrap;
+    }
+
+    /* Room for the values and, for grouped columns too many to number,
+       the gridlines a reader measures them against. A value longer than a
+       number (a display string with words in it) keeps to the same place
+       and simply takes more of the row. */
+    _barValues(wrap, values, max, each, marks) {
+      const words = values.map(v => (typeof v === 'string' ? v : numText(+v || 0)));
+      const longest = words.reduce((m, w) => Math.max(m, w.length), 1);
+      wrap.style.setProperty('--val-room', 'min(' + (longest * 0.62 + 1).toFixed(1) + 'em, 45%)');
+      if (!each) return;
+      if (!wrap.classList.contains('bar-chart-vertical') || marks <= 9) { wrap.classList.add('bar-values-each'); return; }
+      wrap.classList.add('bar-has-scale');
+      const raw = max / 4, mag = Math.pow(10, Math.floor(Math.log10(raw))), f = raw / mag;
+      const step = (f < 1.5 ? 1 : f < 3 ? 2 : f < 7 ? 5 : 10) * mag;
+      wrap.style.setProperty('--bar-step', String(step / max * 100));
+      const track = wrap.querySelector('.bar-track');
+      if (!track) return;
+      const scale = document.createElement('div');
+      scale.className = 'bar-scale';
+      scale.setAttribute('aria-hidden', 'true');
+      for (let v = 0; v <= max * 1.0001; v += step) {
+        const tick = document.createElement('span');
+        tick.style.setProperty('--at', String(v / max * 100));
+        tick.textContent = numText(v);
+        scale.appendChild(tick);
+      }
+      track.appendChild(scale);
     }
 
     _renderBars(block) {
@@ -3704,6 +3737,7 @@
         h.textContent = block.title;
         wrap.appendChild(h);
       }
+      wrap.style.setProperty('--bars', String(rows.length || 1));
       const total = rows.reduce((s, r) => s + (+r.value || 0), 0);
       // What the total is a total OF. Row values may be written for
       // display ("26.9 GB"), and a bare "of 62.3" beside them reads as a
@@ -3722,10 +3756,11 @@
         const track = document.createElement('div');
         track.className = 'bar-track';
         const fill = document.createElement('div');
-        fill.className = 'bar-fill ' + (r.color || 'accent');
+        fill.className = 'bar-fill' + (r.color ? ' ' + r.color : '');
         const pct = max > 0 ? Math.max(2, Math.min(100, (r.value / max) * 100)) : 0;
         fill.style.setProperty('--bar-pct', String(pct));
         fill.style.width = pct + '%';
+        row.style.setProperty('--bar-pct', String(pct));
         const share = total > 0 ? r.value / total : 0;
         fill.setAttribute('data-hover-payload', JSON.stringify({
           label: r.label || '',
@@ -3744,6 +3779,7 @@
         row.appendChild(val);
         wrap.appendChild(row);
       }
+      this._barValues(wrap, rows.map(r => (r.display !== undefined ? String(r.display) : r.value)), max, false);
       // The unit the numbers are in. `x_label` is declared on `chart` in
       // the schema, which means the validator accepts it on a bar chart
       // and says nothing — and this renderer used to drop it, so the
