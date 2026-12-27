@@ -34,6 +34,7 @@ import http.server
 import io
 import ipaddress
 import json
+import math
 import mimetypes
 import os
 import posixpath
@@ -1125,6 +1126,27 @@ _FENCE_KINDS = {
 }
 
 
+def _browser_json(text: str) -> object:
+    """`json.loads`, refusing what a browser's `JSON.parse` refuses.
+
+    Python reads `NaN`, `Infinity` and a number too large for a float, and
+    `json.dumps` writes them back as `NaN` and `Infinity`. A page reaches
+    the reader as JSON, so one such value in one chart left the whole page
+    blank, past a clean check. Raised as the parse error it is for the
+    reader, so every caller's own handler reports it."""
+
+    def refuse(token: str) -> float:
+        raise json.JSONDecodeError(
+            f"`{token}` is not a number JSON can carry", text, max(text.find(token), 0)
+        )
+
+    def number(token: str) -> float:
+        value = float(token)
+        return value if math.isfinite(value) else refuse(token)
+
+    return json.loads(text, parse_constant=refuse, parse_float=number)
+
+
 def _lift_fence_block(lang: str, body: str) -> dict | None:
     """Map a typed fence to its v2 block, or None when not liftable.
 
@@ -1141,7 +1163,7 @@ def _lift_fence_block(lang: str, body: str) -> dict | None:
     if kind not in _FENCE_KINDS:
         return None
     try:
-        payload = json.loads(body)
+        payload = _browser_json(body)
     except json.JSONDecodeError:
         return None
     if not isinstance(payload, dict):
@@ -1607,6 +1629,10 @@ _DATA_SUFFIXES = (".csv", ".tsv", ".json")
 _DATA_NUMBER_RE = re.compile(r"-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?")
 
 
+def _is_data_number(cell: str) -> bool:
+    return bool(_DATA_NUMBER_RE.fullmatch(cell)) and math.isfinite(float(cell))
+
+
 def _data_target(src: str, p: Path) -> Path:
     return (p.parent / unquote(src)).resolve()
 
@@ -1618,9 +1644,15 @@ def _data_chart_field(blk: dict) -> str:
     return "data" if ("marks" in blk or "encoding" in blk) else "rows"
 
 
-def _read_data_file(target: Path) -> list:
-    """The file's rows: a list of lists for CSV/TSV, the parsed value for
-    JSON. Raises ValueError with a sentence an author can act on."""
+def _read_data_file(target: Path) -> tuple[object, list[str]]:
+    """The file's rows, and where each one is in it for a message.
+
+    A list of lists for CSV/TSV, the parsed value for JSON. Raises
+    ValueError with a sentence an author can act on.
+
+    A `.csv` whose header holds `;` and no `,` is separated by `;`: that is
+    what a spreadsheet saves where the comma is the decimal mark. Read as
+    commas it was one column named `Ay;Tutar`, and `2,5` was cut in two."""
     import csv
 
     try:
@@ -1629,15 +1661,37 @@ def _read_data_file(target: Path) -> list:
         raise ValueError("it is not UTF-8 text") from err
     if target.suffix.lower() == ".json":
         try:
-            return json.loads(text)
+            value = _browser_json(text)
         except json.JSONDecodeError as err:
             raise ValueError(f"it is not JSON ({err.msg} at line {err.lineno})") from err
-    delimiter = "\t" if target.suffix.lower() == ".tsv" else ","
+        count = len(value) if isinstance(value, list) else 0
+        return value, [f"item {i + 1}" for i in range(count)]
+    header = next((line for line in text.split("\n") if line.strip()), "")
+    if target.suffix.lower() == ".tsv":
+        delimiter = "\t"
+    else:
+        delimiter = ";" if ";" in header and "," not in header else ","
+    rows: list[list[str]] = []
+    places: list[str] = []
+    reader = csv.reader(io.StringIO(text), delimiter=delimiter, strict=True)
+    start = 1
     try:
-        rows = list(csv.reader(io.StringIO(text), delimiter=delimiter, strict=True))
+        for row in reader:
+            if any(c.strip() for c in row):
+                rows.append(row)
+                places.append(f"line {start}")
+            start = reader.line_num + 1
     except csv.Error as err:
         raise ValueError(f"it does not parse as {target.suffix[1:].upper()} ({err})") from err
-    return [r for r in rows if any(c.strip() for c in r)]
+    return rows, places
+
+
+def _data_cell(value: object) -> str:
+    """A JSON value as the text of a table cell: a string as it is, null as
+    an empty cell, anything else as JSON writes it."""
+    if value is None:
+        return ""
+    return value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
 
 
 def _data_string_fields(field: str) -> set[str]:
@@ -1694,17 +1748,20 @@ def load_block_data(blk: dict, p: Path) -> tuple[dict, list[tuple[str, str, str]
             )
         ]
     try:
-        raw = _read_data_file(target)
+        raw, places = _read_data_file(target)
     except (OSError, ValueError) as err:
         return {}, [("error", "data-unreadable", f"'{src}' could not be read: {err}.")]
     issues: list[tuple[str, str, str]] = []
     is_json = target.suffix.lower() == ".json"
     if kind == "table":
         if is_json and isinstance(raw, list) and raw and all(isinstance(r, dict) for r in raw):
-            head = list(raw[0])
-            grid = [head, *([str(r.get(h, "")) for h in head] for r in raw)]
+            # Every key any record has, in the order they first appear: the
+            # first record alone lost a column that starts further down.
+            head = list(dict.fromkeys(k for r in raw for k in r))
+            grid = [head, *([_data_cell(r.get(h)) for h in head] for r in raw)]
+            places = ["", *places]
         elif isinstance(raw, list) and all(isinstance(r, list) for r in raw):
-            grid = [[c if isinstance(c, str) else json.dumps(c, ensure_ascii=False) for c in r] for r in raw]
+            grid = [[_data_cell(c) for c in r] for r in raw]
         else:
             return {}, [
                 (
@@ -1726,13 +1783,13 @@ def load_block_data(blk: dict, p: Path) -> tuple[dict, list[tuple[str, str, str]
                     "column(s); the payload's headers are drawn over the file's columns.",
                 )
             )
-        ragged = [i + 2 for i, r in enumerate(body) if len(r) != width]
+        ragged = [place for place, r in zip(places[1:], body, strict=True) if len(r) != width]
         if ragged:
             issues.append(
                 (
                     "warning",
                     "data-shape",
-                    f"{len(ragged)} row(s) of '{src}' do not have {width} cell(s), first at file row "
+                    f"{len(ragged)} row(s) of '{src}' do not have {width} cell(s), first at "
                     f"{ragged[0]}; a short row draws empty cells and a long one loses its tail.",
                 )
             )
@@ -1760,7 +1817,7 @@ def load_block_data(blk: dict, p: Path) -> tuple[dict, list[tuple[str, str, str]
         for i, name in enumerate(head)
         if name not in keep
         and any(i < len(r) and r[i].strip() for r in body)
-        and all(_DATA_NUMBER_RE.fullmatch(r[i].strip()) for r in body if i < len(r) and r[i].strip())
+        and all(_is_data_number(r[i].strip()) for r in body if i < len(r) and r[i].strip())
     }
     records = []
     for r in body:
@@ -1793,6 +1850,16 @@ def _data_blocks(node):
     elif isinstance(node, list):
         for item in node:
             yield from _data_blocks(item)
+
+
+def _page_carries(page: dict) -> bool:
+    """Whether a JSON page holds something its file on disk does not: the
+    files its chips name, or the rows of a table or chart that names one.
+    Asked where the file itself could be handed over instead."""
+    meta = _page_meta(page)
+    return (
+        any(meta.get(k) for k in _CARRIED_KEYS) or next(_data_blocks(page.get("b") or []), None) is not None
+    )
 
 
 def carry_data_files(page: dict, p: Path) -> None:
@@ -2878,7 +2945,7 @@ def find_json_pages(root: Path, *, carry: bool = True):
         if p.name in ("kit.json", "site-manifest.json", "package.json", "tsconfig.json"):
             continue
         try:
-            data = json.loads(p.read_text(encoding="utf-8"))
+            data = _browser_json(p.read_text(encoding="utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError, OSError):
             continue
         if _is_page(data):
@@ -3710,6 +3777,11 @@ def _lint_md_string(
                 if instead
                 else f" The body must be a single JSON object and the kind one of {sorted(_FENCE_KINDS)}."
             )
+            if kind in _FENCE_KINDS:
+                try:
+                    _browser_json(_body)
+                except json.JSONDecodeError as err:
+                    detail += f" {err.msg}, at line {err.lineno} column {err.colno} of the fence."
             issues.append(
                 (
                     "error",
@@ -6291,7 +6363,7 @@ def find_unparseable_json(root: Path) -> list[tuple[Path, str]]:
         if p.name in ("site-manifest.json", "package.json", "tsconfig.json"):
             continue
         try:
-            json.loads(p.read_text(encoding="utf-8"))
+            _browser_json(p.read_text(encoding="utf-8"))
         except json.JSONDecodeError as err:
             bad.append((p, f"{err.msg} at line {err.lineno} col {err.colno}"))
         except UnicodeDecodeError as err:
@@ -7346,12 +7418,12 @@ def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = N
             json_rel = json_sibling.relative_to(src_root)
             dest_json = out_dir / json_rel
             dest_json.parent.mkdir(parents=True, exist_ok=True)
-            if json_sibling.exists() and not _page_meta(page).get("_files"):
+            if json_sibling.exists() and not _page_carries(page):
                 shutil.copy(json_sibling, dest_json)
             else:
                 # Synthesized from .md, or a JSON page carrying the files
-                # its #f/ references name — a copy of the file on disk
-                # would drop them. Write the page dict, with the carried
+                # its #f/ references name or its tables' rows — a copy of
+                # the file on disk would drop them. Write the page dict, with the carried
                 # bytes beside it (externalize_carried).
                 shipped, _ = externalize_carried(page, PurePosixPath(json_rel.parent.as_posix()), out_dir)
                 dest_json.write_text(
@@ -9099,6 +9171,9 @@ _WATCH_SKIP_NAMES = {".DS_Store", "site-manifest.json", "llms.txt"}  # avoid fee
 # refresh / flicker."
 _WATCH_INCLUDE_SUFFIX = {
     ".json",
+    # A table's or chart's rows (`src`).
+    ".csv",
+    ".tsv",
     ".html",
     ".htm",
     ".md",
@@ -9356,7 +9431,7 @@ def _make_serve_handler(root: Path, *, local_only: bool = True):
                     page = json.loads(fs.read_text(encoding="utf-8"))
                 except (json.JSONDecodeError, UnicodeDecodeError, OSError):
                     return False
-                if not _is_page(page) or not _page_meta(carry_file_refs(page, fs)).get("_files"):
+                if not _is_page(page) or not _page_carries(carry_file_refs(page, fs)):
                     return False
                 return self._send_bytes(
                     json.dumps(page, ensure_ascii=False, indent=2).encode("utf-8"),
