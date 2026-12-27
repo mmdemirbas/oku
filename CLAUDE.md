@@ -261,8 +261,8 @@ whole below.
 - **A card that promises a picture shows the picture, and the picture is a clone.** Held by `test_compare_previews`. → [why](PRESENTATION-RULES.md#a-card-that-promises-a-picture-shows-the-picture)
 - **A wide flowchart turns on a phone.** An LR or RL flowchart whose words
   would fall under `oku verify`'s 7px floor on a screen up to 768px wide
-  is drawn top-down at the hand-off to Mermaid; the source keeps the
-  author's direction. Held by `browser/test_phone_flowcharts.py`. → [why](PRESENTATION-RULES.md#a-wide-flowchart-turns-on-a-phone)
+  is drawn top-down at the hand-off to Mermaid, and so are the sideways
+  subgraphs of a TB one; the source keeps the author's direction. Held by `browser/test_phone_flowcharts.py`. → [why](PRESENTATION-RULES.md#a-wide-flowchart-turns-on-a-phone)
 - **A label is fitted to the space it has, and measured after the font
   lands.** A chart's gutter is sized from its own labels, never from a
   constant; anything still too wide is shortened after paint with the

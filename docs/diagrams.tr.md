@@ -20,6 +20,8 @@ Mermaid ile çizilir. Sayfada karşılaşılan ilk `<diagram>` öğesinde Mermai
 
 Genişliği 768 px'e kadar olan ekranlarda, yönü `LR` ya da `RL` olan bir akış şeması, yazıları okunamayacak kadar küçülüyorsa yukarıdan aşağıya çizilir. Kit önce şemayı yazdığınız gibi ölçer. Ortanca yazı boyu 7 px'in altındaysa şemayı yukarıdan aşağıya çizer; yazılar en az 1 px büyümüyorsa özgün yönünde bırakır. Bir alt grubun içindeki `direction LR` de şemayla birlikte döner.
 
+Aynı kural, `TB` yazılmış ama alt grupları yana doğru uzanan şemalar için de geçerlidir. Kendi `direction` satırı olmayan ve içindeki düğümlerden dışarıya bağlantı çıkmayan bir alt grubu Mermaid yan yana dizer. Bu sıra yazıları fazla küçültüyorsa alt grup da yukarıdan aşağıya çizilir.
+
 - Zaten rahat okunan şema yönünü korur; öteki şema türlerinin hiçbiri dönmez.
 - Dönen şema daha uzundur; öteki şemalara uygulanan yükseklik sınırı ona uygulanmaz.
 - Kaynak görünümü ve kopyalama düğmesi, kaynağı yazdığınız biçimiyle verir.

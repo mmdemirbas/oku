@@ -52,13 +52,25 @@ CHARTS = {
     "island": "flowchart LR\n  subgraph S[The bakery]\n"
     + BREAD
     + "\n  end\n  S --> X[Pack every loaf in paper] --> Y[Load the morning van] --> Z[Sell at the market]",
+    # Written top-down, and still wide: a subgraph with no direction and no
+    # edge from inside it is laid out across the chart, and one may say so.
+    "chains": "flowchart TB\n  subgraph S[At night]\n"
+    "    A[Weigh the flour] --- B[Mix with water] --- C[Leave to rise] --- D[Shape the loaves] --- E[Rest]\n"
+    "  end\n  subgraph H[In the morning]\n"
+    "    F[Heat the oven] --- G[Score the crust] --- I[Bake until brown] --- J[Cool on a rack]\n"
+    "  end\n  S ==> H",
+    "rows": "graph TD\n  subgraph S[The bakery]\n    direction LR\n" + BREAD + "\n  end\n  S --> Z[Shop]",
+    # Written top-down with a subgraph and merely tall: it reads, so it stays.
+    "tall": "flowchart TB\n  subgraph S[The bakery]\n    direction TB\n"
+    + "\n".join(f"    {a} --> {b}" for a, b in zip("ABCDEFGIJ", "BCDEFGIJK"))
+    + "\n  end\n  S --> Z[Shop]",
     "tb": "flowchart TB\n  A[Root] --> B[One branch of it] & C[Another branch] & D[A third branch] & E[A fourth one] & F[A fifth one]",
     # Turned, its eight leaves stand side by side: no better, so it stays.
     "fan": "flowchart LR\n  A[A very long name for the one thing they all come from] --> B0[Leaf] --> C0[Leaf] --> D0[Leaf] --> E0[Leaf]\n"
     + "\n".join(f"  A --> L{i}[A leaf with a long name {i}]" for i in range(9)),
 }
-TURNED = ["wide", "comment", "init", "matter", "elk", "arrow", "inner", "island"]
-KEPT = ["small", "tb", "fan"]
+TURNED = ["wide", "comment", "init", "matter", "elk", "arrow", "inner", "island", "chains", "rows"]
+KEPT = ["small", "tb", "fan", "tall"]
 
 # How a diagram reads: its text's median size on the screen, which way the
 # first two linked nodes run, and the drawing's own box.
@@ -144,6 +156,10 @@ def test_a_wide_chart_turns_on_a_phone_and_the_rest_stay(built, page):
         assert not read[n]["turned"], (n, read[n])
     assert not read["small"]["down"], read["small"]
     assert read["small"]["px"] >= FLOOR, read["small"]
+    assert read["tall"]["h"] <= 0.7 * PHONE["height"] + 1, (
+        "a chart left as written keeps its height limit",
+        read["tall"],
+    )
     assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
     assert page.evaluate(cli._VERIFY_PROBE) == []
 
@@ -269,3 +285,17 @@ def test_the_fullscreen_view_shows_the_same_drawing_and_gives_it_back(built, pag
     page_quiet(page)
     assert page.evaluate(READ, "wide") == pytest.approx(before, abs=1)
     assert page.evaluate("() => window.__renders") == drawn, "opening and closing draws nothing"
+
+
+def test_a_finger_opens_a_turned_chart_fullscreen(built, browser):
+    """A real tap on a touch phone, where the row of buttons is drawn at
+    rest: nothing over the button may take it."""
+    phone = browser.new_page(viewport=PHONE, has_touch=True, is_mobile=True, device_scale_factor=2)
+    try:
+        phone.goto((built / "one.html").as_uri())
+        page_quiet(phone, timeout=60000)
+        assert phone.evaluate(READ, "wide")["turned"]
+        phone.locator('oku-diagram button[title="Expand to fullscreen"]').first.tap(timeout=5000)
+        phone.wait_for_selector(".okt-lightbox.open oku-diagram[data-okd-turned] svg")
+    finally:
+        phone.close()

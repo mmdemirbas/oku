@@ -20,6 +20,8 @@ Mermaid-rendered. Lazy-loads Mermaid 12.4.1 on the first `<diagram>` encountered
 
 On a screen up to 768 px wide, a flowchart whose direction is `LR` or `RL` is drawn top-down when its words would be too small to read. The kit measures the chart as you wrote it. If the median text size is under 7 px, it draws the chart top-down, and keeps that drawing only when the words come out at least 1 px larger. A `direction LR` inside a subgraph turns with the chart.
 
+The same rule covers a chart written `TB` whose subgraphs run sideways. Mermaid draws a subgraph as a row when it has no `direction` of its own and no node inside it links to a node outside. When that row makes the words too small, the subgraph is drawn top-down too.
+
 - A chart that already reads well keeps its direction, and so does every other diagram type.
 - A turned chart is taller. It is not held to the height limit other diagrams have.
 - The source view and the copy button show the source as you wrote it.
