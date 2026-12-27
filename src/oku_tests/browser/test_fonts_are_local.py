@@ -32,6 +32,8 @@ import pytest
 
 from oku import cli
 
+from ._wait import page_quiet
+
 pytestmark = pytest.mark.browser
 
 KIT = Path(cli.KIT_DIR)
@@ -45,7 +47,7 @@ summary: A page in two alphabets, so both subsets are exercised.
 
 The quick brown fox jumps over the lazy dog.
 
-## Türkçe {#turkce}
+## Şu ağacın gölgesi {#turkce}
 
 Şu ağacın gölgesinde iğne aradık; çilingir çıkageldi.
 
@@ -83,17 +85,26 @@ def built(tmp_path_factory):
 
 
 # `check(font, text)` answers "is a loaded face available that can render
-# this text" — which is the reader's question, not "did a file arrive".
+# this text", and on a machine with the family INSTALLED it answers yes
+# for a file the page never loaded: both kit faces on one Mac, so the
+# latin-ext half passed there with that file unloaded and failed on Linux.
+# So the subset is read off the page's own @font-face, by its range.
 FONT_STATE = """async () => {
   await document.fonts.ready;
+  const drawnBy = (family, letters) => [...letters].every((ch) => [...document.fonts].some((f) =>
+    f.family.replace(/["']/g, '') === family && f.style === 'normal' && f.status === 'loaded'
+    && f.unicodeRange.split(',').some((r) => {
+      const [lo, hi] = r.trim().slice(2).split('-').map((h) => parseInt(h, 16));
+      return ch.codePointAt(0) >= lo && ch.codePointAt(0) <= (hi || lo);
+    })));
   return {
-    ui: document.fonts.check('16px "Atkinson Hyperlegible Next"'),
-    mono: document.fonts.check('16px "JetBrains Mono"'),
-    display: document.fonts.check('32px "Bricolage Grotesque"'),
+    ui: drawnBy('Atkinson Hyperlegible Next', 'Aa'),
+    mono: drawnBy('JetBrains Mono', 'Aa'),
+    display: drawnBy('Bricolage Grotesque', 'Aa'),
     // Prose and tables are set in the reading face and headings in the
-    // display face, and the page carries Turkish in both.
-    turkish: document.fonts.check('32px "Bricolage Grotesque"', 'şğİıÇ')
-      && document.fonts.check('16px "Atkinson Hyperlegible Next"', 'şğİıÇ'),
+    // display face, and the page carries `ş` and `ğ` in both: a browser
+    // asks for a subset only where a letter of it is drawn.
+    turkish: drawnBy('Bricolage Grotesque', 'şğİıÇ') && drawnBy('Atkinson Hyperlegible Next', 'şğİıÇ'),
     loaded: [...document.fonts].filter(f => f.status === 'loaded').map(f => f.family),
     body: getComputedStyle(document.body).fontFamily,
   };
@@ -121,7 +132,7 @@ def _blocked_page(browser, url: str, allow_local: bool):
 
     pg.route("**/*", route)
     pg.goto(url)
-    pg.wait_for_selector("main section")
+    page_quiet(pg)
     state = pg.evaluate(FONT_STATE)
     pg.close()
     return state, reached, calls[0]
