@@ -1,13 +1,14 @@
-"""A Cartesian chart's rotated y title stays clear of its tick labels, zoomed or not.
+"""A Cartesian chart's y title stays clear of its tick labels, zoomed or not.
 
-The y title stands at x=14 and the tick labels end a few units left of
-the plot. The gutter between was sized from the labels alone: its floor
+The y title lies above the axis now, at the figure's left edge. It used
+to stand on its side at x=14, where the tick labels end a few units left
+of the plot. The gutter between was sized from the labels alone: its floor
 counted the title's column, the widened gutter did not. So a zoom that
 made the labels finer grew the gutter by exactly the labels, and ran
 them into the title — found by the figure sweep's zoom pass on area,
 bubble, line, quadrant and scatter, by 1.4-5.6px.
 
-Every example in `kit/schema/examples.json` that draws a rotated y title,
+Every example in `kit/schema/examples.json` that draws a y title,
 as shipped, with values times ten million and with values two million
 up, at rest and after the reader zooms in.
 """
@@ -25,7 +26,7 @@ TITLED = sorted(kind for kind, payload in CHARTS.items() if payload.get("y_label
 OVERLAPS = r"""(id) => {
   const svg = document.querySelector('#' + id + ' svg.okc-svg');
   if (!svg) return null;
-  const title = [...svg.querySelectorAll('text.okc-axis-label')].find((t) => /rotate/.test(t.getAttribute('transform') || ''));
+  const title = [...svg.querySelectorAll('text.okc-axis-label')].find((t) => t.getAttribute('x') === '0');
   if (!title) return null;
   const a = title.getBoundingClientRect();
   return [...svg.querySelectorAll('text.okc-tick')].filter((t) => {
@@ -83,7 +84,7 @@ def test_the_y_title_never_sits_on_a_tick_label(browser, served, width):
             pg.mouse.move(2, 2)
     finally:
         pg.close()
-    assert drawn >= len(TITLED), f"only {drawn} rotated y titles found for {len(figures)} figures"
+    assert drawn >= len(TITLED), f"only {drawn} y titles found for {len(figures)} figures"
     assert not hits, f"y title over tick labels at {width}px: " + "; ".join(
         f"{n} ({when}) {labels}" for n, when, labels in hits[:8]
     )

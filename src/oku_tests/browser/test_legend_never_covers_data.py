@@ -156,7 +156,8 @@ def test_every_dot_is_the_thing_under_its_own_centre(page, kind):
 @pytest.mark.parametrize("kind", CARTESIAN)
 def test_the_legend_sits_outside_the_plot(page, kind):
     """Inside the plot a legend covers whatever a pan or a zoom brings
-    under it, wherever it starts."""
+    under it, wherever it starts. One series needs none: the title names
+    it. Lines may be named at their own ends instead."""
     got = measured(
         page,
         f"""() => {{ const c = {_chart("c-" + kind)};
@@ -168,7 +169,11 @@ def test_the_legend_sits_outside_the_plot(page, kind):
           return [...c.querySelectorAll('.okc-legend-chip')].map(e => {{ const r = e.getBoundingClientRect();
             return {{ label: e.textContent.trim(), inside: r.bottom > clip.top + 0.5 && r.top < clip.bottom && r.right > clip.left && r.left < clip.right }}; }}); }}""",
     )
-    assert got, f"{kind}: the example's series legend is not drawn"
+    if len(CHARTS[kind]["series"]) == 1:
+        assert got == [], f"{kind}: one series, and a legend for it"
+        return
+    ends = measured(page, f"() => {_chart('c-' + kind)}.querySelectorAll('.okc-end-label').length")
+    assert got or ends == len(CHARTS[kind]["series"]), f"{kind}: nothing on the figure names its series"
     inside = [g["label"] for g in got if g["inside"]]
     assert inside == [], f"{kind}: legend chips inside the plot: {inside}"
 

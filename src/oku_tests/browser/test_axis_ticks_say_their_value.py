@@ -111,7 +111,10 @@ AXES = """([names, rows]) => {
     const mid = svg ? svg.getBoundingClientRect().left + svg.getBoundingClientRect().width / 2 : 0;
     const groups = {};
     const cut = [];
-    for (const t of sec.querySelectorAll('svg text.okc-tick')) {
+    // An axis's own ticks: a number printed in a cell, a legend row or
+    // under a column says that mark's value and may repeat.
+    for (const t of sec.querySelectorAll('svg text.okc-tick:not(.okc-ink, .okc-marimekko-total)')) {
+      if (t.closest('.okc-donut-legend, .okc-waffle-legend')) continue;
       // The fit shortens a label to its first text node plus an ellipsis
       // and keeps the whole of it in a <title>.
       const shown = (t.firstChild && t.firstChild.nodeValue || '').trim();
@@ -191,7 +194,9 @@ def kit_page(browser):
         ([1010, 1015, 1020, 1025, 1030], ["1010", "1015", "1020", "1025", "1030"]),
         # One style per axis. fmtNum spells each value by its own
         # magnitude, so a rainfall axis read `1.5k / 1k / 500 / 0.00`.
-        ([1500, 1000, 500, 0], ["1.5k", "1k", "0.5k", "0"]),
+        ([15000, 10000, 5000, 0], ["15k", "10k", "5k", "0"]),
+        # Below ten thousand four digits are shorter to read than `1.5k`.
+        ([1500, 1000, 500, 0], ["1500", "1000", "500", "0"]),
         ([0, 3000, 6000, 9000, 12000], ["0", "3k", "6k", "9k", "12k"]),
         ([0, 25, 50, 75, 100], ["0", "25", "50", "75", "100"]),
         ([0, 0.5, 1, 1.5], ["0", "0.5", "1", "1.5"]),

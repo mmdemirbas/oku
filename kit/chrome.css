@@ -4422,7 +4422,7 @@ figure.okt-figure figcaption {
 .bar-row .bar-fill.warn    { background: var(--warning); }
 .bar-row .bar-fill.danger  { background: var(--danger); }
 .bar-row .bar-fill.success { background: var(--success); }
-.bar-row .bar-fill.muted   { background: var(--text-soft); }
+.bar-row .bar-fill.muted   { background: var(--chart-other); }
 /* The value stands at the end of its bar. `--bar-pct` is the bar's length
    and `--val-room` what the widest value needs, both set by the renderer. */
 .bar-row .bar-value {
@@ -4449,6 +4449,7 @@ figure.okt-figure figcaption {
   .bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-value { grid-column: 2; grid-row: 1; margin-left: 0; }
   .bar-chart:not(.bar-chart-vertical) > .bar-row > .bar-track { grid-column: 1 / -1; grid-row: 2; }
   .bar-chart:not(.bar-chart-vertical, .bar-values-each) > .bar-row > .bar-track { margin-right: 0; }
+  .bar-chart:not(.bar-chart-vertical) > .bar-chart-unit { grid-column: 1 / -1; }
 }
 
 /* The unit line, from `x_label`: it names the unit the BARS are drawn in,
@@ -4465,7 +4466,11 @@ figure.okt-figure figcaption {
   font: inherit; color: inherit; cursor: pointer;
   transition: background var(--dur-1) var(--ease), opacity var(--dur-1) var(--ease);
 }
-@media (pointer: coarse) { .bar-chart-legend-chip { min-height: 44px; } }
+/* A finger's height, taken from the space around the row. */
+@media (pointer: coarse) {
+  .bar-chart-legend-chip { min-height: 44px; }
+  .bar-chart > .bar-chart-legend { margin-block: -16px -8px; row-gap: 0; }
+}
 .bar-chart-legend-chip:hover { background: var(--fill-hover); }
 .bar-chart-legend-chip:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .bar-chart-legend-chip.off { color: var(--text-faint); text-decoration: line-through; }
@@ -4475,7 +4480,7 @@ figure.okt-figure figcaption {
 .bar-chart-legend-chip.warn .bar-chart-legend-swatch    { background: var(--warning); }
 .bar-chart-legend-chip.danger .bar-chart-legend-swatch  { background: var(--danger); }
 .bar-chart-legend-chip.success .bar-chart-legend-swatch { background: var(--success); }
-.bar-chart-legend-chip.muted .bar-chart-legend-swatch   { background: var(--text-soft); }
+.bar-chart-legend-chip.muted .bar-chart-legend-swatch   { background: var(--chart-other); }
 .bar-fill.dim { opacity: 0.14; pointer-events: none; }
 
 /* Stacked: one bar per row, its parts parted by the card's colour. The
@@ -4486,7 +4491,7 @@ figure.okt-figure figcaption {
 .bar-chart-stacked-bar:not(.bar-chart-vertical) .bar-row .bar-fill:last-child { border-radius: 0 4px 4px 0; }
 
 /* Grouped: a bar per series, each with its own value at its end. */
-.bar-chart-grouped-bar:not(.bar-chart-vertical) { row-gap: 14px; }
+.bar-chart-grouped-bar:not(.bar-chart-vertical) > .bar-row + .bar-row { margin-top: 6px; }
 .bar-chart-grouped-bar .bar-row .bar-track { display: flex; flex-direction: column; gap: 2px; height: auto; }
 .bar-chart-grouped-bar .bar-row .bar-fill { height: 15px; min-width: 2px; }
 /* The row's joined list stays for a screen reader; the eye reads each
@@ -5157,6 +5162,8 @@ a.compare-card-link:hover {
   display: block;
   margin: 0 auto;
 }
+.compare-card.compare-card-link .okc-sparkline-row { width: 100%; }
+.compare-card.compare-card-link svg.okc-sparkline { width: 100% !important; height: auto; }
 .compare-card.compare-card-link .okt-bar {
   display: none;
 }
@@ -5257,7 +5264,12 @@ a.compare-card-link:hover {
   display: grid;
   gap: 16px;
 }
-.okt-chart-grid-cell { min-width: 0; display: grid; }
+.okt-chart-grid-cell { min-width: 0; display: grid; container: okpanel / inline-size; }
+/* Five finger-sized buttons are wider than a phone's panel. The one that
+   opens it stays, and the opened figure has them all. */
+@media (hover: none), (pointer: coarse) {
+  @container okpanel (max-width: 270px) { .okt-bar > :not(:last-child) { display: none; } }
+}
 /* The panel is the chart's own card, a step quieter than one alone. */
 .okt-chart-grid-cell > :is(oku-chart, .bar-chart) { margin: 0; padding: 14px 16px; align-content: start; }
 .okt-chart-grid-cell :is(.okc-title, .bar-chart-title) { font-size: 14px; margin-bottom: 8px; }
@@ -6614,13 +6626,13 @@ oku-chart .okc-ridgeline-curve { fill-opacity: 0.24; cursor: pointer; }
 
 /* Measures against a target: the track says how far it could go. */
 oku-chart :is(.okc-gauge-bg, .okc-bullet-bg) { fill: var(--chart-track); }
-oku-chart .okc-bullet-zone { fill-opacity: 0.24; }
+oku-chart .okc-bullet-zone { fill-opacity: 0.2; }
 oku-chart :is(.okc-gauge-target, .okc-bullet-target) { stroke: var(--text); stroke-width: 3; stroke-linecap: round; }
 
 oku-chart .okc-radar-ring { fill: none; stroke: var(--chart-grid); stroke-width: 1; }
 oku-chart .okc-radar-rim { stroke: var(--chart-axis); }
 oku-chart .okc-radar-axis { stroke: var(--chart-grid); stroke-width: 1; }
-oku-chart .okc-radar-series { fill-opacity: 0.14; stroke-width: 2.5; stroke-linejoin: round; cursor: pointer; }
+oku-chart .okc-radar-series { stroke-width: 2.5; stroke-linejoin: round; cursor: pointer; }
 oku-chart .okc-parcoord-axis { stroke: var(--chart-axis); stroke-width: 1.5; }
 
 oku-chart .okc-network-edge { stroke: var(--chart-axis); }

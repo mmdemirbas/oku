@@ -104,7 +104,8 @@ def served(tmp_path_factory):
 
 
 GEOMETRY = """() => [...document.querySelectorAll('.bar-chart')].map(chart => ({
-  chartW: chart.getBoundingClientRect().width,
+  // Inside the card's padding: what its rows have to share.
+  chartW: chart.clientWidth - parseFloat(getComputedStyle(chart).paddingLeft) - parseFloat(getComputedStyle(chart).paddingRight),
   rows: [...chart.querySelectorAll('.bar-row')].map(r => {
     const box = s => { const e = r.querySelector(s); if (!e) return null;
       const b = e.getBoundingClientRect();

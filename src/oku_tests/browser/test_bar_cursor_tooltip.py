@@ -299,7 +299,7 @@ def test_clicking_pins_the_read_and_escape_releases_it(chart_page) -> None:
     assert chart_page.evaluate(TIP) is None, "Escape did not release the pin"
 
 
-def test_the_card_lands_beside_the_cursor_and_above_the_bars(chart_page) -> None:
+def test_the_card_lands_beside_the_cursor_and_clear_of_the_bars(chart_page) -> None:
     """`.okc-tooltip` is `position: fixed`, so its left/top are viewport
     coords. Passing host-relative ones — a number near zero — pinned the
     card to the viewport's left edge no matter which bar was read; that
@@ -319,7 +319,7 @@ def test_the_card_lands_beside_the_cursor_and_above_the_bars(chart_page) -> None
         f"the card centre {centre:.0f} is not near the cursor at x={x:.0f}: {box}"
     )
     # Clear of the plot: a four-row list hung off the pointer covers the
-    # bars it just listed.
-    assert box["bottom"] <= rects[0]["top"] + 2, (
-        f"the card overlaps the first row it is reading: {box} vs bar top {rects[0]['top']:.0f}"
+    # bars it just listed. Above them where the window has room, else below.
+    assert box["bottom"] <= rects[0]["top"] + 2 or box["top"] >= rects[-1]["bottom"] - 2, (
+        f"the card overlaps the rows it is reading: {box} vs bars from {rects[0]['top']:.0f} to {rects[-1]['bottom']:.0f}"
     )

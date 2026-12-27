@@ -77,7 +77,7 @@ def built(tmp_path_factory):
 
 
 PROBE = """(tones) => {
-  const token = {accent: '--accent', warn: '--warning', danger: '--danger', success: '--success', muted: '--text-soft'};
+  const token = {accent: '--accent', warn: '--warning', danger: '--danger', success: '--success', muted: '--chart-other'};
   const out = { wrong: [], count: {} };
   for (const root of document.querySelectorAll('main .bar-chart')) {
     const want = {};

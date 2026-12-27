@@ -218,7 +218,7 @@ def test_no_label_is_clipped_when_the_author_writes_a_sentence(long_labels):
 # of it stays in a <title>. The one place a REFERENCE label still gets
 # shortened is a treemap cell: 'Markdown' is wider than the rectangle it
 # names, and widening the cell would misreport the value it encodes.
-REFERENCE_TRIM_ALLOWED = {("treemap", "okc-treemap-label")}
+REFERENCE_TRIM_ALLOWED = {("treemap", "okc-treemap-label okc-ink")}
 
 
 def test_a_reference_payload_label_is_not_shortened(plain):
@@ -255,16 +255,18 @@ REPORTED_BULLET = {
     ],
 }
 
-# Two zones, one named with a word and one with a phrase, so the legend
-# needs a second row it used to walk off the right edge instead.
+# Four zones named with phrases, so the legend needs a second row at any
+# card width; it used to walk off the right edge instead.
 WRAPPING_GAUGE = {
     "type": "gauge",
     "title": "SLO budget",
     "value": 62,
     "max": 100,
     "zones": [
-        {"from": 0, "to": 70, "tone": "success", "label": "within the monthly error budget"},
-        {"from": 70, "to": 100, "tone": "danger", "label": "burning next month's budget"},
+        {"from": 0, "to": 40, "tone": "success", "label": "well within the monthly error budget"},
+        {"from": 40, "to": 70, "tone": "success", "label": "within the monthly error budget"},
+        {"from": 70, "to": 90, "tone": "warning", "label": "spending faster than the month allows"},
+        {"from": 90, "to": 100, "tone": "danger", "label": "burning next month's budget"},
     ],
 }
 
@@ -330,7 +332,9 @@ def test_a_gauge_legend_that_needs_two_rows_gets_a_taller_svg(browser, tmp_path_
     width. The height has to pay for the wrap, or the rows overlap the
     dial instead."""
     box = _one_chart_page(browser, tmp_path_factory, WRAPPING_GAUGE, SVG_BOX)
+    words = [dict(z, label=w) for z, w in zip(WRAPPING_GAUGE["zones"], ("low", "ok", "high", "over"))]
+    one_row = _one_chart_page(browser, tmp_path_factory, dict(WRAPPING_GAUGE, zones=words), SVG_BOX)
     assert box["chips"] == len(WRAPPING_GAUGE["zones"]), "every labelled zone needs a chip"
-    assert box["height"] > 230, (
-        f"viewBox height {box['height']} — a two-row legend must be taller than the one-row 230"
+    assert box["height"] > one_row["height"], (
+        f"viewBox height {box['height']} — a two-row legend must be taller than the one-row {one_row['height']}"
     )

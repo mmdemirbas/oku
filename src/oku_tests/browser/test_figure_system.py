@@ -26,7 +26,7 @@ def _plain(node):
     """The payload with every authored colour taken out, so what is left
     on the page is the kit's own choice."""
     if isinstance(node, dict):
-        return {k: _plain(v) for k, v in node.items() if k not in ("color", "tone")}
+        return {k: _plain(v) for k, v in node.items() if k not in ("color", "tone", "_color")}
     if isinstance(node, list):
         return [_plain(v) for v in node]
     return node
@@ -133,6 +133,8 @@ def test_no_figure_picks_a_status_colour_by_itself(browser, served, theme):
 
 
 def test_a_bars_value_stands_at_the_end_of_its_bar(titled):
+    if titled.viewport_size["width"] < 600:
+        pytest.skip("a narrow card puts the value at the end of the label's own line")
     rows = titled.evaluate(
         r"""() => [...document.querySelectorAll('#c-bar .bar-row, #c-bar-h .bar-row, section .bar-chart .bar-row')].map((row) => {
           const fill = row.querySelector('.bar-fill'), val = row.querySelector('.bar-value');
@@ -144,3 +146,17 @@ def test_a_bars_value_stands_at_the_end_of_its_bar(titled):
     assert rows, "no horizontal bars found"
     bad = [r for r in rows if not (2 <= r["gap"] <= 16) or abs(r["dy"]) > 3]
     assert not bad, f"values away from their bars: {bad[:6]}"
+
+
+def test_a_connected_scatters_names_stand_off_its_path(titled):
+    """The path runs through every point, so the usual place beside the
+    dot is as often as not on the line."""
+    got = titled.evaluate(
+        r"""() => { const c = document.querySelector('#c-connected-scatter').closest('section'), svg = c.querySelector('svg.okc-svg'), m = svg.getScreenCTM();
+          const at = []; svg.querySelectorAll('.okc-conn-line').forEach((p) => { const n = p.getTotalLength(); for (let s = 0; s <= n; s += 3) { const q = p.getPointAtLength(s); at.push([q.x * m.a + m.e, q.y * m.d + m.f]); } });
+          return [...svg.querySelectorAll('.okc-conn-label')].filter((t) => !t.classList.contains('okc-label-hidden')).map((t) => { const r = t.getBoundingClientRect();
+            return [t.textContent, at.filter(([x, y]) => x > r.left && x < r.right && y > r.top + 2 && y < r.bottom - 2).length]; }); }"""
+    )
+    assert got, "no names drawn"
+    crossed = [g for g in got if g[1] > 1]
+    assert not crossed, f"names with the path drawn through them: {crossed}"

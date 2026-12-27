@@ -236,11 +236,14 @@ def test_a_chart_label_is_readable_against_what_is_behind_it(page, cls, theme):
 @pytest.mark.parametrize("cls", LABEL_CLASSES)
 def test_a_chart_label_uses_the_gutter_font_not_the_svg_default(page, cls):
     """An unset font inherits the SVG default of 16px. The renderers
-    size their gutters for 11px, so the default is both out of scale
-    with every other label in the kit and too wide for its space."""
+    measure their gutters in the figure's own face (`--okc-font-label`,
+    12.5px), so the default is both out of scale with every other label
+    in the kit and too wide for its space."""
     _theme(page, "light")
     for i, m in enumerate(page.evaluate(CONTRAST, cls)):
-        assert m["fontSize"] <= 12, f"{cls}[{i}] renders at {m['fontSize']}px — the gutter is sized for 11px"
+        assert m["fontSize"] <= 12.5, (
+            f"{cls}[{i}] renders at {m['fontSize']}px — the gutter is measured at 12.5px"
+        )
 
 
 @pytest.mark.parametrize("cls", LINE_CLASSES)

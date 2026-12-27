@@ -181,10 +181,10 @@ def test_hovering_a_mark_brings_it_forward_and_quietens_the_rest(page, reachable
     assert not gone["on"] and gone["hl"] == 0, gone
 
 
-def test_a_chart_of_one_series_quietens_its_other_marks(page, reachable):
+def test_a_chart_of_one_series_quietens_its_other_marks(page):
     # The shape that claimed a highlight and showed nothing: one series is
     # one group, so lighting the mark's group lit every mark.
-    pt = reachable["plot"]
+    pt = page.evaluate(FIND, ["plot", MARKS])
     assert page.evaluate("() => document.getElementById('plot').querySelectorAll('.okc-series').length") == 1
     page.mouse.move(2, 2)
     page.mouse.move(pt["x"], pt["y"], steps=4)
@@ -222,14 +222,20 @@ def test_tab_highlights_and_a_mouse_focus_does_not(page, chart):
     assert (state["on"] and state["targetHl"]) if state["units"] else not state["on"], state
     page.evaluate("() => document.activeElement.blur()")
     assert not page.evaluate(STATE, [chart, MARKS, i])["on"]
-    # A click focuses too; that focus alone must not highlight.
-    page.mouse.click(2, 2)
-    page.evaluate(
-        """([id, sel, i]) => document.getElementById(id).querySelector('oku-chart')
-             .querySelectorAll(sel)[i].focus()""",
-        [chart, MARKS, i],
-    )
-    assert not page.evaluate(STATE, [chart, MARKS, i])["on"]
+    # A press focuses the mark too; once the pointer has left, that focus
+    # alone must not highlight. A real press, because a script's focus()
+    # is :focus-visible or not by the browser's own memory of the last key.
+    pt = page.evaluate(FIND, [chart, MARKS])
+    if pt.get("x") is not None:
+        page.mouse.move(pt["x"], pt["y"])
+        page.mouse.down()
+        page.mouse.move(2, 2, steps=2)
+        page.mouse.up()
+        page.wait_for_timeout(50)
+        assert not page.evaluate(
+            "() => !!document.activeElement.closest('svg') && document.activeElement.matches(':focus-visible')"
+        )
+        assert not page.evaluate(STATE, [chart, MARKS, pt["i"]])["on"]
     page.evaluate("() => document.activeElement.blur()")
 
 
