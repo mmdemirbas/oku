@@ -184,6 +184,10 @@ def test_a_face_no_stylesheet_names_stays_in_the_cache(tmp_path) -> None:
     assert cli._stale_vendor_fonts(str(fonts), names) == {"old-face-latin-wght-normal.woff2"}
     # Only in fonts/: a .woff2 under katex/ is KaTeX's own.
     assert cli._stale_vendor_fonts(str(tmp_path / "vendor" / "katex"), ["KaTeX_Main.woff2"]) == set()
+    # KaTeX's own faces, one level down in a directory of the same name:
+    # going by the name alone shipped every formula without them.
+    katex = tmp_path / "vendor" / "katex" / "fonts"
+    assert cli._stale_vendor_fonts(str(katex), ["KaTeX_Main-Regular.woff2"]) == set()
 
 
 def test_a_style_whose_faces_are_missing_keeps_the_others(tmp_path, monkeypatch) -> None:

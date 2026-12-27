@@ -10720,9 +10720,12 @@ def _stale_vendor_fonts(directory: str, names: list[str]) -> set[str]:
     The vendor directory is a cache that outlives a change of typeface,
     so a machine that vendored the previous faces still holds them, and a
     whole-directory copy shipped them beside every built tree — bytes no
-    stylesheet asks for, published with the page.
+    stylesheet asks for, published with the page. The kit's own fonts
+    directory only: KaTeX keeps its faces in a `fonts/` too, and going by
+    the name alone emptied it, so every formula in a built tree fell back
+    to whatever face the reader's machine had.
     """
-    if Path(directory).name != "fonts":
+    if Path(directory).parts[-2:] != ("vendor", "fonts"):
         return set()
     wanted = set(_kit_fonts())
     return {n for n in names if n.endswith(".woff2") and n not in wanted}
