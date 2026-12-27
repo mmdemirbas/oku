@@ -28,6 +28,7 @@ from __future__ import annotations
 import collections
 import re
 import subprocess
+from collections.abc import Iterable
 from pathlib import Path
 
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -135,10 +136,22 @@ def resolve(rev: str, cwd: Path, git) -> Since | str:
     return Since(parts[0], parts[1], parts[2], Path(top.stdout.strip()))
 
 
-def annotate(page: dict, source: Path, since: Since, block_lines: dict[int, int], git) -> bool:
+def annotate(
+    page: dict,
+    source: Path,
+    since: Since,
+    block_lines: dict[int, int],
+    git,
+    data_files: Iterable[tuple[int, Path]] = (),
+) -> bool:
     """Put the change marks for `source` into `page`. False, and the page
     untouched, when the file is outside the repository or git cannot
-    read it — the feature stands down for that page, quietly."""
+    read it — the feature stands down for that page, quietly.
+
+    `data_files` is (block index, file) for every table and chart reading
+    its rows from a file: new rows change the block though its own text
+    stands still. A file git does not track has no earlier version to
+    differ from, and marks nothing."""
     try:
         rel = source.resolve().relative_to(since.toplevel.resolve()).as_posix()
     except ValueError:
@@ -146,10 +159,21 @@ def annotate(page: dict, source: Path, since: Since, block_lines: dict[int, int]
     try:
         new = source.read_text(encoding="utf-8")
         shown = git(["show", f"{since.rev}:{rel}"], cwd=since.toplevel, timeout=10)
+        differ = [
+            block_lines[i]
+            for i, path in data_files
+            if i in block_lines
+            and git(
+                ["diff", "--quiet", since.rev, "--", str(path)], cwd=since.toplevel, timeout=10
+            ).returncode
+            == 1
+        ]
     except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired):
         return False
     old = shown.stdout if shown.returncode == 0 else None
     ranges, removed = changed_ranges(old, new)
+    ranges += [[n, n] for n in dict.fromkeys(differ) if not any(a <= n <= b for a, b in ranges)]
+    ranges.sort()
     meta = page.setdefault("m", {})
     meta["_changes"] = {"since": since.short, "date": since.date, "ranges": ranges, "removed": removed}
     meta["_lines"] = [block_lines.get(i) for i in range(len(page.get("b") or []))]

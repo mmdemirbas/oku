@@ -1475,7 +1475,13 @@ def _page_from_source_file(p: Path, *, carry: bool = True, tree: Path | None = N
         page = page_from_markdown(p, text, block_lines=block_lines, carry=carry, tree=tree)
         _remember_source(_synth_json_path(p), p, block_lines)
         if _CHANGES_SINCE is not None and carry:
-            _changes.annotate(page, p, _CHANGES_SINCE, block_lines, _git)
+            rows_from = [
+                (i, _data_target(blk["src"], p))
+                for i, block in enumerate(page.get("b") or [])
+                for blk in _data_blocks(block)
+                if isinstance(blk["src"], str)
+            ]
+            _changes.annotate(page, p, _CHANGES_SINCE, block_lines, _git, rows_from)
         return page
     page = parser(text, default_title=_source_stem_path(p).name)
     _apply_meta_defaults(page, p)
