@@ -166,3 +166,21 @@ def test_a_git_that_does_not_answer_is_said_not_thrown(tmp_path: Path) -> None:
     since = changes.Since("a" * 40, "aaaaaaa", "2026-01-01", tmp_path)
     data: dict = {"b": []}
     assert changes.annotate(data, page, since, {}, slow) is False and data == {"b": []}
+
+
+def test_a_table_whose_file_changed_is_marked(repo: Path) -> None:
+    """The rows are in a file and the fence only names it, so new numbers
+    left the page's own text as it was and the table came out unmarked."""
+    fence = '```oku-table\n{"src":"%s"}\n```\n'
+    page = (
+        "---\ntitle: C\n---\n\n## One {#one}\n\n" + fence % "a.csv" + "\n" + fence % "b%20c.csv" + "\nEnd.\n"
+    )
+    (repo / "c.md").write_text(page, encoding="utf-8")
+    for name in ("a.csv", "b c.csv"):
+        (repo / name).write_text("k,v\nx,1\n", encoding="utf-8")
+    _git(repo, "add", "-A")
+    _git(repo, "commit", "-qm", "two")
+    (repo / "b c.csv").write_text("k,v\nx,2\n", encoding="utf-8")
+    assert _build(repo, changes_since="HEAD") == 0
+    changed = json.loads((repo / "dist" / "site" / "c.json").read_text(encoding="utf-8"))["m"]["_changes"]
+    assert changed["ranges"] == [[11, 11]] and changed["removed"] == 0
