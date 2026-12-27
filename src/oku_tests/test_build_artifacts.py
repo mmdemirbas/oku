@@ -830,7 +830,9 @@ class TestPayloadBudget:
     # the stuck header leaving with its table, a formula read once as its
     # TeX, Enter in the search, and an address kept at its place
     # (`__okuLanding`): 1,586,542.
-    KIT_BUDGET_BYTES = 1_587_000
+    # Then by a wide flowchart drawn top-down on a phone (`_renderReadable`,
+    # `__okuTurnDown`): 1,595,029.
+    KIT_BUDGET_BYTES = 1_595_500
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in

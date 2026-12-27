@@ -217,14 +217,12 @@ def test_a_larger_text_size_keeps_the_chart_in_its_column(built, page):
 
 
 def test_the_reader_keeps_their_place_when_a_chart_above_them_turns(built, page):
-    """Scroll anchoring off, as on an iPhone: the kit makes up for the
-    height itself."""
+    """On a browser with no scroll anchoring, as on an iPhone: the redraw's
+    new height is answered like any late figure's."""
     page.add_init_script(
-        "document.addEventListener('DOMContentLoaded', () => { const s = document.createElement('style');"
-        " s.textContent = '* { overflow-anchor: none !important; }'; document.head.appendChild(s); });"
+        "window.__okuManualAnchor = true; document.addEventListener('DOMContentLoaded', () =>"
+        " { document.documentElement.style.overflowAnchor = 'none'; });"
     )
-    # Two narrow widths, one that reads as written and one that does not,
-    # would reflow the prose too, so the redraw alone is watched.
     _open(page, built, "one", PHONE)
     page.evaluate(
         "() => document.getElementById('after').scrollIntoView({ block: 'start', behavior: 'instant' })"
@@ -237,7 +235,9 @@ def test_the_reader_keeps_their_place_when_a_chart_above_them_turns(built, page)
           d._sizesKept.down = { width: 1e9, font: 0 };
           d._checkDirection();
           while (d._drawing) await new Promise((r) => setTimeout(r, 20));
-          return d.offsetHeight - h; }"""
+          const grew = d.offsetHeight - h;
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+          return grew; }"""
     )
     assert abs(grew) > 100, "the drawing did not change height, so nothing was tested"
     assert page.evaluate(top) == pytest.approx(before, abs=1.5)
