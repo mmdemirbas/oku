@@ -137,6 +137,10 @@ def test_a_line_of_a_markdown_file_opens_its_source(page):
     got = page.evaluate(VIEW)
     assert got["view"] == "source" and got["inSource"], got
     assert got["hits"] == [12], got
+    # In the reading column. The box the line numbers put around the source
+    # was left in the grid's side track: 176px at the desk, 0 on a phone.
+    width = page.evaluate("() => document.querySelector('.okt-mdview-source').getBoundingClientRect().width")
+    assert width >= 600, f"the source is {width}px wide"
 
 
 def test_the_editor_link_carries_the_line(page, built):

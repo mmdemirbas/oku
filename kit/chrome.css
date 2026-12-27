@@ -2089,7 +2089,11 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
   max-width: var(--content-width, 960px);
   margin: 0 auto;
 }
-.okt-mdview[data-view="rendered"] .okt-mdview-source { display: none; }
+/* The source sits in a `.okt-pre-host` once the line numbers are on, so
+   both views are named by the box that is the viewer's own child: held
+   by the <pre> alone, the host stayed in the side track, 176px wide at
+   the desk and nothing at all on a phone. */
+.okt-mdview[data-view="rendered"] .okt-viewer-file > :is(.okt-mdview-source, .okt-pre-host) { display: none; }
 .okt-mdview[data-view="source"] .okt-mdview-rendered { display: none; }
 .okt-mdview-source {
   white-space: pre-wrap;
@@ -2158,7 +2162,12 @@ body[data-content-width="max"] .okt-mdview[data-kind="markdown"] .okt-viewer-fil
   grid-template-columns: 0 minmax(0, 1fr) 0;
   column-gap: 0;
 }
-.okt-mdview[data-kind="markdown"] .okt-viewer-file > :is(.okt-mdview-rendered, .okt-mdview-source) {
+/* Too narrow for a list beside the text: the side tracks and their gaps
+   are the text's. */
+@media (max-width: 900px) {
+  .okt-mdview[data-kind="markdown"] .okt-viewer-file { grid-template-columns: 0 minmax(0, 1fr) 0; column-gap: 0; }
+}
+.okt-mdview[data-kind="markdown"] .okt-viewer-file > :is(.okt-mdview-rendered, .okt-mdview-source, .okt-pre-host) {
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
