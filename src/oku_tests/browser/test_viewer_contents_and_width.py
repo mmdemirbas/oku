@@ -134,7 +134,7 @@ def test_the_contents_follow_the_reader_and_take_them_to_a_section(browser, buil
         # Not the last section: it is shorter than the frame (the case the
         # next test is about), so how close its heading can come to the top
         # depends on the column's width rather than on the jump.
-        page.locator(".okt-viewer-toc a", has_text=SECTIONS[4]).click()
+        page.locator(".okt-viewer-toc").get_by_text(SECTIONS[4], exact=True).click()
         frames(page, 2)
         top = measured(
             page,

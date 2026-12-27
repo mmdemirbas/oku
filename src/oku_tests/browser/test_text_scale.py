@@ -31,6 +31,7 @@ from pathlib import Path
 
 import pytest
 
+from ._drawer import reader_chose_unpinned
 from ._wait import box_stable
 
 from . import _wait
@@ -184,6 +185,7 @@ def test_a_pinned_drawer_and_a_raised_scale_do_not_fight(page, site_url):
     containing block is already smaller before the zoom divides it —
     the case where an overflow would be a product of the two rather
     than of either."""
+    reader_chose_unpinned(page)
     _open(page, site_url, "docs/reference.html")
     page.click(".ctrl-btn.drawer-toggle")
     box_stable(page, "page-nav")

@@ -37,6 +37,7 @@ from pathlib import Path
 
 import pytest
 
+from ._drawer import reader_chose_unpinned
 from ._wait import box_stable, measured
 
 pytestmark = pytest.mark.browser
@@ -106,6 +107,7 @@ def monkeypatch_session():
 
 def _open(page, url: str):
     page.set_viewport_size({"width": 1280, "height": 900})
+    reader_chose_unpinned(page)
     page.goto(url)
     page.wait_for_function("() => window.__okuRendered === true", timeout=30000)
     # The footer's second line is filled after the manifest resolves,

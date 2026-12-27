@@ -3814,15 +3814,21 @@
          against the light and dark backgrounds by
          test_colour_contrast.py. */
       const palettes = {
-        teal:   { light: '#0f766e', soft: '#ccfbf1', strong: '#115e59', dark: '#2dd4bf', darkSoft: '#042f2e', darkStrong: '#5eead4' },
-        amber:  { light: '#ae5008', soft: '#fef3c7', strong: '#ae5008', dark: '#fbbf24', darkSoft: '#422006', darkStrong: '#fcd34d' },
-        indigo: { light: '#4338ca', soft: '#e0e7ff', strong: '#3730a3', dark: '#a5b4fc', darkSoft: '#1e1b4b', darkStrong: '#c7d2fe' },
-        rose:   { light: '#be123c', soft: '#ffe4e6', strong: '#9f1239', dark: '#fb7185', darkSoft: '#4c0519', darkStrong: '#fda4af' },
+        teal:   { hue: 6, light: '#0f766e', soft: '#ccfbf1', strong: '#115e59', dark: '#2dd4bf', darkSoft: '#042f2e', darkStrong: '#5eead4' },
+        amber:  { hue: 7, light: '#ae5008', soft: '#fef3c7', strong: '#ae5008', dark: '#fbbf24', darkSoft: '#422006', darkStrong: '#fcd34d' },
+        indigo: { hue: 4, light: '#4338ca', soft: '#e0e7ff', strong: '#3730a3', dark: '#a5b4fc', darkSoft: '#1e1b4b', darkStrong: '#c7d2fe' },
+        rose:   { hue: 5, light: '#be123c', soft: '#ffe4e6', strong: '#9f1239', dark: '#fb7185', darkSoft: '#4c0519', darkStrong: '#fda4af' },
         violet: { light: '#6d28d9', soft: '#ede9fe', strong: '#5b21b6', dark: '#a78bfa', darkSoft: '#2e1065', darkStrong: '#c4b5fd' },
-        green:  { light: '#147c3b', soft: '#dcfce7', strong: '#166534', dark: '#4ade80', darkSoft: '#052e16', darkStrong: '#86efac' },
+        green:  { hue: 8, light: '#147c3b', soft: '#dcfce7', strong: '#166534', dark: '#4ade80', darkSoft: '#052e16', darkStrong: '#86efac' },
         slate:  { light: '#334155', soft: '#f1f5f9', strong: '#1e293b', dark: '#94a3b8', darkSoft: '#020617', darkStrong: '#cbd5e1' }
       };
       const p = palettes[accent];
+      // --hue-1 goes with the accent: the section ramp starts at the page's
+      // own colour (see "Which colour speaks where" in chrome.css). The
+      // step of the ramp that already was that colour (`hue`) takes the
+      // violet the accent displaced, so no two sections in a run of eight
+      // look alike.
+      const swap = p && p.hue ? ' --hue-' + p.hue + ': var(--important);' : '';
       // The dark half is wrapped in `@media not print` for the same
       // reason the token table in chrome.css is: paper is white, and a
       // page printed while the reader had dark mode on painted its
@@ -3839,8 +3845,8 @@
       }
       if (p) {
         style.textContent =
-          ':root { --accent: ' + p.light + '; --accent-soft: ' + p.soft + '; --accent-strong: ' + p.strong + '; }' +
-          darkRule('--accent: ' + p.dark + '; --accent-soft: ' + p.darkSoft + '; --accent-strong: ' + p.darkStrong + ';');
+          ':root { --accent: ' + p.light + '; --hue-1: ' + p.light + '; --accent-soft: ' + p.soft + '; --accent-strong: ' + p.strong + ';' + swap + ' }' +
+          darkRule('--accent: ' + p.dark + '; --hue-1: ' + p.dark + '; --accent-soft: ' + p.darkSoft + '; --accent-strong: ' + p.darkStrong + ';' + swap);
         return;
       }
       // Not one of the seven. A custom colour used to set --accent and
@@ -3873,9 +3879,11 @@
       }
       style.textContent =
         ':root { --accent: ' + derived.light.accent +
+          '; --hue-1: ' + derived.light.accent +
           '; --accent-soft: ' + derived.light.soft +
           '; --accent-strong: ' + derived.light.strong + '; }' +
         darkRule('--accent: ' + derived.dark.accent +
+          '; --hue-1: ' + derived.dark.accent +
           '; --accent-soft: ' + derived.dark.soft +
           '; --accent-strong: ' + derived.dark.strong + ';');
     }

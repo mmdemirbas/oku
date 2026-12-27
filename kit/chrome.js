@@ -3303,7 +3303,7 @@ function __okuDrawerClosedInert(state) {
   nav.inert = closing;
 }
 
-var DRAWER_SCRIM_Z = 90;   // body.drawer-modal::before in chrome.css
+var DRAWER_SCRIM_Z = 192;   // body.drawer-modal::before in chrome.css
 var __okuDrawerModal = (function () {
   var made = [];
   var opener = null;
@@ -4560,7 +4560,7 @@ function buildTOC(tocList) {
     chev.textContent = '▸';
     var numEl = document.createElement('span');
     numEl.className = 'num';
-    numEl.textContent = num + '.';
+    numEl.textContent = String(num).replace(/\.$/, '');
     var headLink = document.createElement('a');
     headLink.href = hashPrefix + sec.id;
     headLink.textContent = title;

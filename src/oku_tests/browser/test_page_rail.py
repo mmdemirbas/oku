@@ -556,7 +556,7 @@ def test_the_capsule_holds_its_marks_over_scrolled_content(rendered):
     """The marks hang below the track. At 3px tall the old strip could
     not contain them and they were drawn over whatever prose was
     scrolling underneath, where a 2px tick is a speck rather than a
-    landmark. The capsule is a near-opaque surface with the text behind
+    landmark. The capsule is opaque, or near-opaque with the text behind
     it blurred, and every mark ends inside it."""
     got = rendered.evaluate(
         """() => {
@@ -576,8 +576,9 @@ def test_the_capsule_holds_its_marks_over_scrolled_content(rendered):
                  blur: cs.backdropFilter || cs.webkitBackdropFilter, tallestMark: tallest };
     }"""
     )
-    assert got["alpha"] >= 0.85, got
-    assert "blur" in (got["blur"] or ""), got
+    if not got["bg"].startswith("rgb("):  # an alpha channel, so text shows through
+        assert got["alpha"] >= 0.85, got
+        assert "blur" in (got["blur"] or ""), got
     assert got["bottom"] >= got["tallestMark"], (
         f"marks reach y={got['tallestMark']} below a capsule ending at {got['bottom']}"
     )

@@ -287,7 +287,7 @@ def _png_rows(png: bytes) -> list[list[tuple[int, int, int]]]:
 
 BAND = """() => {
   const bg = getComputedStyle(document.body).backgroundColor.match(/\\d+/g).slice(0, 3).map(Number);
-  const boxes = [...document.querySelectorAll('.ctrl-btn, .okt-rail')]
+  const boxes = [...document.querySelectorAll('.ctrl-btn, .okt-rail, body.drawer-open page-nav')]
     .filter(e => getComputedStyle(e).display !== 'none')
     .map(e => { const r = e.getBoundingClientRect(); return [r.left - 2, r.top - 2, r.right + 2, r.bottom + 2]; })
     .filter(b => b[1] < 68);

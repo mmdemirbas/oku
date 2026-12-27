@@ -18,6 +18,7 @@ manifest suffix match instead — the same one the language switch uses.
 from __future__ import annotations
 
 from . import _wait
+from ._drawer import reader_chose_unpinned
 from ._wait import page_quiet
 
 import argparse
@@ -119,6 +120,7 @@ def test_a_page_in_a_subfolder_links_from_the_tree_root(page, tree_out):
 def test_clicking_a_row_opens_that_page(page, tree_out):
     """Each file is self-contained, so the browser's own navigation is
     the right one — no fetch of a JSON file:// will not serve."""
+    reader_chose_unpinned(page)
     page.goto((tree_out / "index.html").as_uri(), wait_until="load")
     page_quiet(page)
     # The reader's path: the drawer is closed on load, so open it first —
