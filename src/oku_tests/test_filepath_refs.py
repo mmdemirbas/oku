@@ -64,6 +64,16 @@ def test_a_file_past_the_fence_is_outside_and_says_where_it_landed(tmp_path):
     assert status == "outside" and target == outsider.resolve()
 
 
+def test_what_a_page_carries_names_no_path_on_this_machine(tmp_path):
+    """The build publishes `m._files`, and a reference that did not resolve
+    went with the absolute path it was looked for at."""
+    root = _project(tmp_path)
+    (tmp_path / "secret.txt").write_text("x", encoding="utf-8")
+    page = root / "docs" / "page.md"
+    for ref in ("../../secret.txt", "nowhere.txt", "notes.md"):
+        assert str(tmp_path) not in str(cli._file_ref_payload(ref, page)), ref
+
+
 def test_a_directory_is_not_a_file(tmp_path):
     root = _project(tmp_path)
     _target, status = cli.resolve_file_ref("../src", root / "docs" / "page.md")
