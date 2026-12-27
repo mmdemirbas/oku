@@ -10282,7 +10282,9 @@ function okuBaseline(x0, x1, y) {
 function okuNames(labels, slot, x, y, kind) {
   var fit = okuFitLabelGutter(labels, { width: slot - 6, maxFrac: 1, minW: slot - 6, pad: 0, maxLines: 3, kind: kind || 'tick' });
   var rows = labels.map(function (l) { return fit.lines(l); });
-  var whole = rows.every(function (r, i) { return r.join(' ').replace(/\s+/g, ' ') === String(labels[i]).trim().replace(/\s+/g, ' '); });
+  // A single word wider than its column comes back whole too, and would be
+  // drawn over its neighbour.
+  var whole = rows.every(function (r, i) { return r.every(function (line) { return okuTextW(line, kind || 'tick') <= slot - 4; }) && r.join(' ').replace(/\s+/g, ' ') === String(labels[i]).trim().replace(/\s+/g, ' '); });
   function tag(i, at, extra, body, cut) {
     return '<text x="' + at.toFixed(1) + '" y="' + (y + 11) + '" text-anchor="' + (extra ? 'end' : 'middle') + '"' + extra + ' class="' + (kind ? 'okc-row-label' : 'okc-tick') + '">' + body + (cut ? '<title>' + escapeXml(labels[i]) + '</title>' : '') + '</text>';
   }
@@ -11112,7 +11114,7 @@ class OkuChart extends HTMLElement {
         try { bb = el.getBBox(); } catch (e) { return; }
         if (!bb || !bb.height || bb.height > band.y2 - band.y1) return;
         var y = parseFloat(el.getAttribute('y')) || 0;
-        var over = Math.max(0, band.y1 - bb.y) - Math.max(0, bb.y + bb.height - band.y2);
+        var over = Math.max(0, band.y1 + 2 - bb.y) - Math.max(0, bb.y + bb.height - band.y2 + 2);
         if (Math.abs(over) < 0.5) return;
         el.setAttribute('y', y + over);
         el.dataset.origY = String(y + over);
@@ -11166,7 +11168,9 @@ class OkuChart extends HTMLElement {
       // The plot clip is a no-fly zone from the outside in: an offset
       // that solves a collision by moving the label past the clip has
       // not solved anything, it has cut the label instead.
-      return !!band && (cand.y1 < band.y1 - 0.5 || cand.y2 > band.y2 + 0.5);
+      // The fit asks for its slack inside the same edge (__okuFitSlack),
+      // and hides what is nearer.
+      return !!band && (cand.y1 < band.y1 + 2 || cand.y2 > band.y2 - 2);
     }
     boxes.forEach(function (box) {
       var found = null;
@@ -15713,6 +15717,9 @@ function __okuFitHide(el, run, full) {
   if (run) run.nodeValue = full;
   el.__okuFitHidden = true;
   el.style.visibility = 'hidden';
+  // A line that ran to the label would now run to nothing.
+  var line = el.previousElementSibling;
+  if (line && line.classList.contains('okc-label-leader')) line.remove();
   el.setAttribute('data-oku-fit-hidden', '');
   if (!el.querySelector('title')) {
     var t = document.createElementNS('http://www.w3.org/2000/svg', 'title');

@@ -95,7 +95,10 @@ def test_the_table_wiring_runs_to_the_end(loaded) -> None:
 def test_a_chart_reads_its_axis_titles_whole(loaded) -> None:
     pg, _ = loaded
     texts = pg.evaluate(
-        "() => [...document.querySelectorAll('oku-chart svg text')].map((t) => t.textContent)"
+        # The words as drawn: a shortened or hidden label keeps the whole string in a <title>.
+        "() => [...document.querySelectorAll('oku-chart svg text')]"
+        ".filter((t) => getComputedStyle(t).visibility !== 'hidden')"
+        ".map((t) => [...t.childNodes].filter((n) => n.nodeName !== 'title').map((n) => n.textContent).join(''))"
     )
     assert "Day" in texts and "ms" in texts, texts
 

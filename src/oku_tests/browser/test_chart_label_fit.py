@@ -283,7 +283,7 @@ SVG_BOX = """() => {
 }"""
 
 
-def _one_chart_page(browser, tmp_path_factory, payload, script):
+def _one_chart_page(browser, tmp_path_factory, payload, script, width=1440):
     """A single chart on its own page, measured after the fit settles."""
     d = tmp_path_factory.mktemp("onechart").resolve()
     (d / "_oku").symlink_to(KIT, target_is_directory=True)
@@ -299,7 +299,7 @@ def _one_chart_page(browser, tmp_path_factory, payload, script):
     )
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), cli._make_serve_handler(d))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    pg = browser.new_page(viewport={"width": 1440, "height": 1200})
+    pg = browser.new_page(viewport={"width": width, "height": 1200})
     try:
         pg.goto(f"http://127.0.0.1:{httpd.server_address[1]}/p.html")
         pg.wait_for_function("() => window.__okuRendered === true", timeout=60000)
@@ -314,7 +314,7 @@ def _one_chart_page(browser, tmp_path_factory, payload, script):
 def test_a_bullet_track_name_wraps_instead_of_losing_its_front(browser, tmp_path_factory):
     """The reported defect, with the payload that reported it: every
     name whole, the long ones over two lines, none of them ellipsised."""
-    rows = _one_chart_page(browser, tmp_path_factory, REPORTED_BULLET, BULLET_LINES)
+    rows = _one_chart_page(browser, tmp_path_factory, REPORTED_BULLET, BULLET_LINES, width=600)
     assert len(rows) == len(REPORTED_BULLET["tracks"])
     for row, track in zip(rows, REPORTED_BULLET["tracks"]):
         assert " ".join(row["lines"]) == track["label"], (
@@ -338,3 +338,59 @@ def test_a_gauge_legend_that_needs_two_rows_gets_a_taller_svg(browser, tmp_path_
     assert box["height"] > one_row["height"], (
         f"viewBox height {box['height']} — a two-row legend must be taller than the one-row {one_row['height']}"
     )
+
+
+# Points crowded into the top left corner of a plot, the last of them at its
+# top: the stagger lifts their names to the plot's upper edge.
+CROWDED_CORNER = {
+    "type": "plot",
+    "marks": ["dots", "line"],
+    "x_label": "Size",
+    "y_label": "Score",
+    "series": [
+        {
+            "label": "one",
+            "data": [
+                {"x": 1.3, "y": 84.15, "label": "aa34"},
+                {"x": 5.6, "y": 88.63, "label": "aa28"},
+                {"x": 12.2, "y": 90.74, "label": "aa24"},
+                {"x": 18.9, "y": 92.49, "label": "aa20"},
+            ],
+        },
+        {
+            "label": "two",
+            "data": [
+                {"x": 8.9, "y": 88.83, "label": "bb23"},
+                {"x": 22.0, "y": 91.68, "label": "bb20"},
+                {"x": 31.8, "y": 93.16, "label": "bb18"},
+                {"x": 42.2, "y": 94.69, "label": "bb16"},
+            ],
+        },
+        {
+            "label": "three",
+            "data": [
+                {"x": 8.0, "y": 88.59, "label": "c55"},
+                {"x": 11.6, "y": 89.61, "label": "c65"},
+                {"x": 33.1, "y": 93.86, "label": "c75"},
+                {"x": 75.7, "y": 96.8, "label": "c85"},
+                {"x": 167.5, "y": 99.49, "label": "c95"},
+            ],
+        },
+    ],
+}
+
+LEADERS = """() => [...document.querySelectorAll('.okc-label-leader')].map((l) => {
+  const t = l.nextElementSibling, cs = t && getComputedStyle(t);
+  return {label: t && t.textContent, drawn: !!t && t.matches('.okc-point-label')
+    && cs.visibility !== 'hidden' && cs.opacity !== '0'};
+})"""
+
+
+@pytest.mark.parametrize("width", [360, 390, 430, 768])
+def test_a_leader_never_runs_to_a_name_that_is_not_drawn(browser, tmp_path_factory, width):
+    """A name the stagger lifted to the plot's edge was hidden by the fit
+    after its leader was drawn, and the line pointed at nothing."""
+    leaders = _one_chart_page(browser, tmp_path_factory, CROWDED_CORNER, LEADERS, width=width)
+    assert [x for x in leaders if not x["drawn"]] == []
+    if width == 390:
+        assert leaders, "no name was moved far from its point — the fixture stopped being crowded"

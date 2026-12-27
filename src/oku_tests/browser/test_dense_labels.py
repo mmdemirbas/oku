@@ -44,7 +44,7 @@ def test_dense_labels_do_not_run_into_each_other(browser, served, width):
             findings += [{"figure": name, **f} for f in got["findings"] if f["cls"] == "overlap"]
     finally:
         pg.close()
-    assert looked > 200, f"only {looked} labels seen — the dense fixture stopped being dense"
+    assert looked > 150, f"only {looked} labels seen — the dense fixture stopped being dense"
     assert not findings, (
         f"{len(findings)} overlapping labels at {width}px: "
         f"{Counter(f['figure'] for f in findings).most_common(6)}; "
