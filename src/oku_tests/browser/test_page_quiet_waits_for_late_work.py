@@ -111,7 +111,10 @@ def test_page_quiet_waits_while_a_fetch_the_walk_started_is_held(browser, site_u
         # `**/*`, never `https://**`, which matches nothing (CLAUDE.md).
         context.route("**/*", route)
         page = context.new_page()
-        page.goto(f"{site_url}/page.html", wait_until="load")
+        # Not `load`: a script added before that event delays it, so where
+        # the page renders before its first faces arrive, `load` waits for
+        # the very request held here.
+        page.goto(f"{site_url}/page.html", wait_until="domcontentloaded")
         until(page, "() => window.__okuRendered === true", what="the page rendered")
         assert page.evaluate("() => typeof window.__okuBusy === 'function' && window.__okuBusy()") >= 1, (
             f"the kit does not count the {needle} pass"
