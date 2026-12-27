@@ -2065,6 +2065,17 @@ pair as good and bad, and most figures say neither. `success` / `warning`
 [the figure system](PRESENTATION-RULES.md#every-figure-is-one-system)
 for the reasons and the per-family decisions.
 
+**The mark under the pointer comes forward, and one series is not a
+highlight.** `_wireMarkHighlight` puts `okc-hl-on` on the chart and
+`okc-hl` on the mark, or on the unit it belongs to: a series, or a mark
+with its label (`okc-hl-group`). In a chart of one series the unit would
+be every mark, so there the marks quieten each other (`okc-hl-one`). A
+legend chip uses the same highlight. Never for touch, and by keyboard
+only on `:focus-visible`. What counts as a mark is `OKU_HL_MARKS`, held
+against the reading and the stylesheet by
+`test_hover_highlight_selectors.py`, and the effect by
+`browser/test_hover_highlight.py`.
+
 **A label's room is decided before its text is.** Every renderer that
 reserves space for text measures it on a canvas in the face the figure is
 drawn in (`okuTextW`), because the SVG string is built before it is in

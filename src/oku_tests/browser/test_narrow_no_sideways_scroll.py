@@ -133,10 +133,15 @@ OVERFLOW = """() => {
   };
   const out = [];
   document.querySelectorAll('main *').forEach(e => {
+    // A chart label the fit could not keep readable is hidden whole.
+    if (e.checkVisibility && !e.checkVisibility({ visibilityProperty: true })) return;
+    // A group's box counts the hidden label inside it.
+    if (e.tagName === 'g' && e.querySelector('[data-oku-fit-hidden]')) return;
     const r = e.getBoundingClientRect();
     if (r.width > 0 && r.right > window.innerWidth + 1 && !scrolls(e)) {
-      const cls = (typeof e.className === 'string' ? e.className : '').split(/\\s+/)[0];
-      out.push(e.tagName.toLowerCase() + (cls ? '.' + cls : '') + ' →' + Math.round(r.right));
+      const cls = (e.getAttribute('class') || '').split(/\\s+/)[0];
+      const chart = e.closest('oku-chart');
+      out.push((chart ? chart.getAttribute('type') + ' ' : '') + e.tagName.toLowerCase() + (cls ? '.' + cls : '') + ' →' + Math.round(r.right));
     }
   });
   return {

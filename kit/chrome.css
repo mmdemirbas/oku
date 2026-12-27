@@ -5265,8 +5265,9 @@ a.compare-card-link:hover {
   gap: 16px;
 }
 .okt-chart-grid-cell { min-width: 0; display: grid; container: okpanel / inline-size; }
-/* Five finger-sized buttons are wider than a phone's panel. The one that
-   opens it stays, and the opened figure has them all. */
+/* A panel narrower than its toolbar keeps the button that opens it, and
+   the opened figure has them all. A finger's buttons are wider. */
+@container okpanel (max-width: 190px) { .okt-bar > :not(:last-child) { display: none; } }
 @media (hover: none), (pointer: coarse) {
   @container okpanel (max-width: 270px) { .okt-bar > :not(:last-child) { display: none; } }
 }

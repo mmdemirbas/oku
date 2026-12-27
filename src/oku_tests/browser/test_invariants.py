@@ -756,8 +756,9 @@ def test_gantt_labels_never_clip_at_svg_edge(page, site_url):
                     // Direct text nodes only — textContent would also
                     // splice in the nested <title> tooltip string.
                     const visible = [...t.childNodes]
-                        .filter(n => n.nodeType === Node.TEXT_NODE)
-                        .map(n => n.nodeValue).join('');
+                        // A name on two lines is two <tspan>s.
+                        .filter(n => n.nodeType === Node.TEXT_NODE || n.nodeName === 'tspan')
+                        .map(n => n.textContent).join(' ');
                     return {
                         text: visible.trim(),
                         title: (t.querySelector('title') || {}).textContent || '',
@@ -842,8 +843,9 @@ def test_gutter_charts_keep_long_labels_inside_the_svg(page, site_url):
                     const rows = [...svg.querySelectorAll(selector)].map(t => {
                         const r = t.getBoundingClientRect();
                         const visible = [...t.childNodes]
-                            .filter(n => n.nodeType === Node.TEXT_NODE)
-                            .map(n => n.nodeValue).join('').trim();
+                            // A name on two lines is two <tspan>s.
+                            .filter(n => n.nodeType === Node.TEXT_NODE || n.nodeName === 'tspan')
+                            .map(n => n.textContent).join(' ').trim();
                         return {text: visible,
                                 left: +(sr.left - r.left).toFixed(2),
                                 right: +(r.right - sr.right).toFixed(2)};
