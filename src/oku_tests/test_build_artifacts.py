@@ -823,7 +823,14 @@ class TestPayloadBudget:
     # Then by scatter-matrix names wrapped to their diagonal cell: 1,649,543.
     # Then by one hover highlight for every chart type (`_wireMarkHighlight`,
     # `OKU_HL_MARKS`, the `.okc-hl-on` fade): 1,655,597.
-    KIT_BUDGET_BYTES = 1_656_000
+    # The redesigned charts then measured 1,569,679.
+    # Then by figures drawn as the reader nears them (`lazy_figures`,
+    # `__okuFigures`, off by default) and a review of the runtime: two
+    # lists sharing one count, counted numbers out of the since-read digest,
+    # the stuck header leaving with its table, a formula read once as its
+    # TeX, Enter in the search, and an address kept at its place
+    # (`__okuLanding`): 1,586,345.
+    KIT_BUDGET_BYTES = 1_587_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
