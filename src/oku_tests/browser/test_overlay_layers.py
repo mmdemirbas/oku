@@ -102,12 +102,15 @@ def _open(browser, built, width: int = 1280):
     return context, page
 
 
-# Who is under the pointer at the card's centre and two corners.
+# Who is under the pointer at the card's centre and two corners. A corner
+# is sampled inside its curve: the card is round there, and 4px in from
+# both edges is outside a 14px radius (10 x sqrt 2 = 14.1 from its centre).
 CARD_ON_TOP = """() => {
   const c = [...document.querySelectorAll('body > .oku-tooltip')].pop();
   if (!c) return null;
   const b = c.getBoundingClientRect();
-  return [[b.left + b.width / 2, b.top + b.height / 2], [b.left + 4, b.top + 4], [b.right - 4, b.bottom - 4]]
+  const d = 4 + parseFloat(getComputedStyle(c).borderTopLeftRadius) * (1 - Math.SQRT1_2);
+  return [[b.left + b.width / 2, b.top + b.height / 2], [b.left + d, b.top + d], [b.right - d, b.bottom - d]]
     .map(([x, y]) => { const h = document.elementFromPoint(x, y); return h ? (c.contains(h) ? 'card' : h.className || h.tagName) : 'off'; });
 }"""
 
