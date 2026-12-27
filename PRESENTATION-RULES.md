@@ -949,6 +949,11 @@ subgraph that names no direction and has no edge across its border is laid
 out by Mermaid across its parent, so the turned text asks for
 `inheritDir`, or a stack would become a row.
 
+**A chart written top-down can be wide too.** For the same reason, a chain
+inside such a subgraph is a row in a TB chart. That chart is tried with its
+subgraphs running down, under the same two numbers. A TB chart that is
+only tall is over the floor by width and stays as written.
+
 **Three things hold it still.** In the lightbox the direction stays what
 the page showed, because the width there is the stage's. The screen is
 measured by `documentElement.clientWidth`, since `innerWidth` shrinks

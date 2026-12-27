@@ -8088,7 +8088,7 @@ function initReadingAids() {
    their browser/IDE isn't serving a stale cached copy:
        console look for: [oku] kit boot · build=...
    The console.info emits once per page load; cheap insurance. */
-var __okuKitBuild = '2026-12-27-r140';
+var __okuKitBuild = '2026-12-27-r142';
 
 var __okuDocsRoot = (function () {
   // Explicit override wins. Use this for pages that live outside the
@@ -17954,19 +17954,23 @@ window.addEventListener('oku:rendered', function () {
 var OKU_LEGIBLE_PX = 7;
 var OKU_PHONE_MAX_PX = 768;
 
-/* The same chart drawn top-down, or null where the source is not a
- * flowchart that runs LR or RL. A subgraph's own `direction LR` turns
- * with it, or that row would keep the chart wide. `inheritDir` is for a
- * subgraph that names no direction and has no edge across its border:
- * Mermaid lays that one out ACROSS its parent, so the stack it was under
- * LR would become a row under TB. */
+/* The same chart drawn top-down, or null where nothing in the source runs
+ * sideways: not a flowchart, or one that runs down and has no subgraph.
+ * A subgraph's own `direction LR` turns with the chart, or that row would
+ * keep it wide. `inheritDir` is for a subgraph that names no direction and
+ * has no edge from inside it across its border: Mermaid lays that one out
+ * ACROSS its parent, so in a TB chart its chain is a row, and the stack it
+ * was under LR would become one. */
 function __okuTurnDown(src) {
   var lead = /^(?:\s*---[ \t]*\r?\n[\s\S]*?\n[ \t]*---[ \t]*(?=\r?\n))?(?:\s|%%\{[\s\S]*?\}%%|%%(?!\{)[^\n]*)*/.exec(src)[0];
-  var head = /^((?:graph|flowchart(?:-elk)?)[ \t]*)(?:[ \t](?:LR|RL)\b|[<>])/.exec(src.slice(lead.length));
+  var head = /^(graph|flowchart(?:-elk)?)(?=[\s;<>^]|$)(?:[ \t]*([<>^]|(?:LR|RL|TB|TD|BT|BR|v)\b))?/.exec(src.slice(lead.length));
   if (!head) return null;
-  var body = src.slice(lead.length + head[0].length)
-    .replace(/((?:^|[\n;])[ \t]*direction[ \t]+)(?:LR|RL)\b/g, '$1TB');
-  return lead + '%%{init: {"flowchart": {"inheritDir": true}}}%%\n' + head[1].trim() + ' TB' + body;
+  var body = src.slice(lead.length + head[0].length);
+  var across = /^(?:LR|RL|<|>)$/.test(head[2] || '');
+  if (!across && !/(?:^|[\n;])[ \t]*subgraph\b/.test(body)) return null;
+  var to = /^(?:BT|\^)$/.test(head[2] || '') ? 'BT' : 'TB';
+  return lead + '%%{init: {"flowchart": {"inheritDir": true}}}%%\n' + head[1] + ' ' + to +
+    body.replace(/((?:^|[\n;])[ \t]*direction[ \t]+)(?:LR|RL)\b/g, '$1' + to);
 }
 
 /* What decides how large a drawing's words come out in a given room: its
