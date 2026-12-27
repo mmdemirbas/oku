@@ -2986,6 +2986,32 @@ actually write.
   such a page has no renderer to set it, and every one timed out
   unchecked.
 
+- **An address with a fragment is the kit's to honour, not the
+  browser's.** `dist/site` draws its text after a fetch, so a page whose
+  text came after the browser stopped looking for the fragment stayed at
+  the top; an in-place move has no fragment scroll at all, and handed
+  over `#%C3%B6zet`, which is no element's id. `__okuLanding` puts the
+  target 80px down on the first render, on an in-place move and on
+  `hashchange`, and puts it back whenever the page changes height, until
+  the reader moves. While it does, native scroll anchoring is OFF, which
+  is what makes the rule simple: an offset the kit did not leave is the
+  reader's, scrollbar included. With anchoring on, the browser moves the
+  offset too, and telling the two apart took a rule about signs and
+  screens that lost the target under load. A reload is not an arrival:
+  the browser puts back the line, the address only names its section.
+  The place asked for is also what the scroll-spy marks at the end of the
+  page (`__okuReadingJump`), or it rewrote `#t2` to the last section on
+  screen. Held by `browser/test_an_address_opens_at_its_place.py` and
+  `browser/test_lazy_figures.py`.
+
+- **Never read an element that may hold a formula with `textContent`.**
+  KaTeX leaves MathML, the TeX and a visual copy side by side, so a
+  copied cell said `speed y4y_4y4`. `__okuText` reads a formula once, as
+  its TeX, which stays on the element as `data-oku-tex`; the attribute is
+  also what lets a CLONE of a drawn formula (the sticky header's ghost, a
+  rail thumbnail) know it is drawn. Held by the last two cases of
+  `browser/test_math_renders.py`.
+
 - **The runtime asks only for the central registry files the kit
   ships.** `OKU_CENTRAL_REGISTRIES` in the kit loader lists them by
   kind, held against `kit/glossary/` and `kit/extrefs/` by

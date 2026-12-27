@@ -172,6 +172,16 @@ ALL_DRAWN = f"""() => window.__okuFigures.pending() === 0 && window.__okuBusy() 
   && [...document.querySelectorAll('oku-diagram')].every((d) => d._rendered)"""
 
 
+# Figures wait for the reader and nothing else runs them: idle callbacks
+# are kept, not dropped, because the kit counts a chart's label fit (idle
+# work too) as unfinished, and `RELEASE` hands them all back.
+HELD_BACK = """window.__okuLazyFigures = true; window.__idle = [];
+  window.__ric = window.requestIdleCallback || ((cb) => setTimeout(cb, 1));
+  window.requestIdleCallback = (cb) => { window.__idle.push(cb); return 0; };"""
+RELEASE = """() => { window.requestIdleCallback = window.__ric; window.__okuFigures.renderAll();
+  window.__idle.splice(0).forEach((cb) => window.__ric(cb)); }"""
+
+
 def _drift(browser, url: str, *, lazy: bool, width: int, manual: bool = False) -> dict:
     context = browser.new_context(viewport={"width": width, "height": 664 if width < 600 else 900})
     context.add_init_script(f"window.__okuLazyFigures = {'true' if lazy else 'false'};")
@@ -321,7 +331,7 @@ def test_webkit_without_anchoring_keeps_a_scrolled_reader_in_place(deep, webkit_
 
 def _scrolled_then_drawn(browser, deep: str, manual: bool) -> None:
     context = browser.new_context(viewport={"width": 390, "height": 664})
-    context.add_init_script("window.__okuLazyFigures = true; window.requestIdleCallback = () => 0;")
+    context.add_init_script(HELD_BACK)
     if manual:
         context.add_init_script(
             "window.__okuManualAnchor = true; document.addEventListener('DOMContentLoaded', () => "
@@ -336,14 +346,13 @@ def _scrolled_then_drawn(browser, deep: str, manual: bool) -> None:
         page.mouse.wheel(0, -200)
         page.wait_for_timeout(400)
         before = page.evaluate(
-            """() => { const main = document.querySelector('main');
-              const el = document.elementsFromPoint(195, 300).find((e) => main.contains(e) && e !== main
-                && !e.closest('oku-chart, oku-diagram') && e.getBoundingClientRect().height < innerHeight);
+            """() => { const el = [...document.querySelectorAll('main > section > p')].find((p) => {
+                const r = p.getBoundingClientRect(); return r.bottom > 80 && r.top < innerHeight; });
               el.setAttribute('data-probe', '1');
               return { top: el.getBoundingClientRect().top, pending: window.__okuFigures.pending() }; }"""
         )
         assert before["pending"] > 0, f"no figure was left to draw above the reader: {before}"
-        page.evaluate("() => window.__okuFigures.renderAll()")
+        page.evaluate(RELEASE)
         until(page, ALL_DRAWN, timeout=60000, what="every figure drawn")
         page.wait_for_timeout(300)
         after = page.evaluate("() => document.querySelector('[data-probe]').getBoundingClientRect().top")
@@ -357,7 +366,7 @@ def test_a_reader_who_leaves_by_the_scrollbar_is_not_pulled_back(deep, browser) 
     leaving the target by more than a screen is what ends landing; a
     figure drawn after that must not scroll the reader back to it."""
     context = browser.new_context(viewport={"width": 1280, "height": 900})
-    context.add_init_script("window.__okuLazyFigures = true; window.requestIdleCallback = () => 0;")
+    context.add_init_script(HELD_BACK)
     page = context.new_page()
     try:
         page.goto(deep + "#target", wait_until="load")
@@ -374,7 +383,7 @@ def test_a_reader_who_leaves_by_the_scrollbar_is_not_pulled_back(deep, browser) 
         assert page.evaluate("() => window.__okuFigures.pending()") > 0, (
             "nothing left to draw: this tests nothing"
         )
-        page.evaluate("() => window.__okuFigures.renderAll()")
+        page.evaluate(RELEASE)
         until(page, ALL_DRAWN, timeout=60000, what="every figure drawn")
         page.wait_for_timeout(300)
         assert page.evaluate("() => window.scrollY") == 0
