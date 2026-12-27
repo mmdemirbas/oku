@@ -109,7 +109,7 @@ STATE = """([id, sel, i]) => {
   const op = (e) => { let o = 1; for (let n = e; n && n !== host; n = n.parentElement)
     o *= +getComputedStyle(n).opacity; return o; };
   return {
-    on: host.classList.contains('okc-hl-on'),
+    on: host.classList.contains('okc-hl-on') || host.classList.contains('okc-hl-one'),
     hl: host.querySelectorAll('.okc-hl').length,
     targetHl: target.classList.contains('okc-hl'),
     targetOpacity: op(target),
@@ -159,17 +159,32 @@ def test_hovering_a_mark_brings_it_forward_and_quietens_the_rest(page, reachable
     page.mouse.move(pt["x"] - 12, pt["y"] - 12)
     page.mouse.move(pt["x"], pt["y"], steps=4)
     after = page.evaluate(STATE, [chart, MARKS, pt["i"]])
-    assert after["on"] and after["targetHl"], after
     assert after["targetOpacity"] > 0.9, after
     if after["units"]:
-        # Something else really faded. A chart whose marks are all the
-        # target's series (a gauge's one value, a one-series scatter)
-        # has nothing else, and that is the only exemption.
+        # Something else really faded: another series, or, in a chart of
+        # one series, the series' other marks.
+        assert after["on"] and after["targetHl"], after
         assert after["faded"] is not None and after["faded"] < 0.6, after
+    else:
+        # A gauge's one value has nothing to stand out from, so the chart
+        # does not say it is highlighting.
+        assert not after["on"] and after["hl"] == 0, after
     assert after["boxes"] == before["boxes"], "the highlight moved something"
     page.mouse.move(2, 2)
     gone = page.evaluate(STATE, [chart, MARKS, pt["i"]])
     assert not gone["on"] and gone["hl"] == 0, gone
+
+
+def test_a_chart_of_one_series_quietens_its_other_marks(page, reachable):
+    # The shape that claimed a highlight and showed nothing: one series is
+    # one group, so lighting the mark's group lit every mark.
+    pt = reachable["plot"]
+    assert page.evaluate("() => document.getElementById('plot').querySelectorAll('.okc-series').length") == 1
+    page.mouse.move(2, 2)
+    page.mouse.move(pt["x"], pt["y"], steps=4)
+    after = page.evaluate(STATE, ["plot", MARKS, pt["i"]])
+    assert after["units"] > 0 and after["faded"] < 0.6, after
+    page.mouse.move(2, 2)
 
 
 FOCUSABLE = """([id, sel]) => {
@@ -196,7 +211,7 @@ def test_tab_highlights_and_a_mouse_focus_does_not(page, chart):
     )
     assert visible, "the focus under test is not :focus-visible"
     state = page.evaluate(STATE, [chart, MARKS, i])
-    assert state["on"] and state["targetHl"], state
+    assert (state["on"] and state["targetHl"]) if state["units"] else not state["on"], state
     page.evaluate("() => document.activeElement.blur()")
     assert not page.evaluate(STATE, [chart, MARKS, i])["on"]
     # A click focuses too; that focus alone must not highlight.

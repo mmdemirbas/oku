@@ -7341,7 +7341,9 @@ oku-chart.okc-hl-on :is(
   .okc-series[data-series-idx]:not(.dim),
   .okc-hl-group,
   :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot):not(.okc-series *, .okc-hl-group *)
-):not(.okc-hl) {
+):not(.okc-hl),
+/* One series is one unit, so there the marks quieten each other. */
+oku-chart.okc-hl-one :is([data-hover-payload], .okc-slice, .okc-treemap-cell rect, .okc-funnel-band, .okc-dot):not(.okc-hl) {
   opacity: 0.4;
 }
 

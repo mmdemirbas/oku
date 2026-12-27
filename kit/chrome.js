@@ -16407,7 +16407,7 @@ class OkuChart extends HTMLElement {
   _wireMarkHighlight() {
     var host = this;
     host._okuHlMark = null;
-    host.classList.remove('okc-hl-on');
+    host.classList.remove('okc-hl-on', 'okc-hl-one');
     if (host._okuHlWired) return;
     host._okuHlWired = true;
     function markOf(t) {
@@ -16432,19 +16432,29 @@ class OkuChart extends HTMLElement {
       var g = m.closest('.okc-series[data-series-idx], .okc-hl-group');
       return g && host.contains(g) ? g : m;
     }
+    // Two modes. `okc-hl-on` quietens the units that are not the mark's.
+    // A chart whose marks are all one unit (a single series) has no other
+    // unit, and lighting its group lit the whole chart: it said it was
+    // highlighting and nothing changed. There the marks themselves are
+    // the units (`okc-hl-one`), and a chart with one mark claims nothing.
     function paint(mark) {
       host.querySelectorAll('.okc-hl').forEach(function (e) { e.classList.remove('okc-hl'); });
-      host.classList.toggle('okc-hl-on', !!mark);
+      host.classList.remove('okc-hl-on', 'okc-hl-one');
       if (!mark) return;
+      var marks = Array.prototype.slice.call(host.querySelectorAll(OKU_HL_MARKS));
       var key = seriesOf(mark);
-      [mark, unitOf(mark)].forEach(function (e) { e.classList.add('okc-hl'); });
-      host.querySelectorAll(OKU_HL_MARKS).forEach(function (m) {
-        // `contains`: a mark holding the one pointed at (a sparkline's
-        // svg) would otherwise fade it with itself.
-        if (m.contains(mark) || (key && seriesOf(m) === key)) {
-          m.classList.add('okc-hl');
-          unitOf(m).classList.add('okc-hl');
-        }
+      // `contains`: a mark holding the one pointed at (a sparkline's svg)
+      // would otherwise fade it with itself.
+      function same(m) { return m === mark || m.contains(mark) || (key != null && seriesOf(m) === key); }
+      if (marks.every(function (m) { return same(m) || unitOf(m) === unitOf(mark); })) {
+        if (marks.length < 2) return;
+        host.classList.add('okc-hl-one');
+        marks.forEach(function (m) { if (m === mark || m.contains(mark)) m.classList.add('okc-hl'); });
+        return;
+      }
+      host.classList.add('okc-hl-on');
+      marks.forEach(function (m) {
+        if (same(m)) { m.classList.add('okc-hl'); unitOf(m).classList.add('okc-hl'); }
       });
     }
     // `touch` is the last pointer's kind. After a tap even a pinned
