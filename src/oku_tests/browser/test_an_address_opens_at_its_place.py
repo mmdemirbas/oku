@@ -179,6 +179,7 @@ def test_a_reload_goes_back_to_the_line_and_not_to_the_heading(built, page, mode
         page_quiet(page)
         _settled(page)
         _reads_past(page, "p5")
+        until(page, "() => history.state && history.state.okuTop < 0", what="the line kept while reading")
         page.reload(wait_until="load")
         page_quiet(page)
         _on_the_line(page, "p5")
@@ -211,6 +212,8 @@ def test_back_to_a_page_drawn_in_place_returns_to_the_line(built, page) -> None:
         until(page, "() => document.title.startsWith('Page B')", what="moved")
         page.go_back()
         until(page, "() => document.title.startsWith('Page A')", what="came back")
+        _on_the_line(page, "p5")
+        _settled(page)  # and stays: a glide to the heading passes the line too
         _on_the_line(page, "p5")
 
 

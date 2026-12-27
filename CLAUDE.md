@@ -2998,7 +2998,9 @@ actually write.
   reader's, scrollbar included. With anchoring on, the browser moves the
   offset too, and telling the two apart took a rule about signs and
   screens that lost the target under load. A reload is not an arrival:
-  the browser puts back the line, the address only names its section.
+  the history entry carries the line (`okuTop`), the address only names
+  its section. The line is written when scrolling stops, because Chromium
+  reads the entry as the reload starts and `pagehide` is too late.
   The place asked for is also what the scroll-spy marks at the end of the
   page (`__okuReadingJump`), or it rewrote `#t2` to the last section on
   screen. Held by `browser/test_an_address_opens_at_its_place.py` and
