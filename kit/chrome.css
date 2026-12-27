@@ -7010,6 +7010,9 @@ oku-diagram .okd-render svg {
   max-height: 70vh;
   margin: 0 auto;
 }
+/* A flowchart turned top-down for a phone is taller by design; held to
+   70vh its words would shrink back under the size it was turned for. */
+oku-diagram[data-okd-turned] .okd-render svg { max-height: none; }
 /* Clamp text size inside Mermaid SVGs so state / mindmap diagrams
    don't render their few labels at 30px+. Mermaid's `fontSize`
    init option doesn't propagate to every diagram type; the CSS

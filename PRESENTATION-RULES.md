@@ -924,3 +924,34 @@ What decides a new chart type: draw with `_open`, take room from
 `_figW`, measure with `okuTextW`, take colour from `__okuPickColor`,
 `okuSeq` or `okuDiv`. A literal size, face or colour in a renderer is the
 way this drifts apart again.
+
+## A wide flowchart turns on a phone. {#a-wide-flowchart-turns-on-a-phone}
+
+A diagram always fits its column, so a left-to-right chart of seven boxes
+sets its words at about 3 px on a 390px screen. On a screen up to 768px
+wide such a chart is drawn top-down. The accepted price is height, so a
+turned chart gives up the 70vh cap (`data-okd-turned`), which would shrink
+the words again.
+
+**It is decided by measurement.** `_renderReadable` draws the chart as
+written, out of sight, and reads two numbers off it: its width and the
+median size of its text. Under `OKU_LEGIBLE_PX`, which is the floor
+`oku verify` uses, it draws the turned one, and keeps it only where the
+words come out at least 1px larger: a chart that fans out to nine leaves
+is as wide one way as the other. The two sizes are kept, so a rotation, a
+drawer or the width control is answered with arithmetic, and Mermaid runs
+again only when the direction changes.
+
+**The source is never edited.** The turn happens to the text handed to
+Mermaid (`__okuTurnDown`), so `_src`, the source view and the copy keep
+what the author wrote. A subgraph's own `direction LR` turns too. A
+subgraph that names no direction and has no edge across its border is laid
+out by Mermaid across its parent, so the turned text asks for
+`inheritDir`, or a stack would become a row.
+
+**Three things hold it still.** In the lightbox the direction stays what
+the page showed, because the width there is the stage's. The screen is
+measured by `documentElement.clientWidth`, since `innerWidth` shrinks
+under a pinch zoom. And a chart that turns above the reader does not move
+them: its new height is answered like any late figure's, by
+`__okuFigures`.
