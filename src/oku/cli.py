@@ -8531,7 +8531,10 @@ def collect_file_data(carriers: Iterable[dict], root: Path) -> dict[str, dict]:
             variant = _data_variant(blk)
             if variant in out.get(key, {}):
                 continue
-            fill, issues = load_block_data(blk, root / rel)
+            # One fill serves every table naming the file, so it is the whole
+            # of it: the renderer keeps a table's own `headers` over these.
+            whole = {k: v for k, v in blk.items() if k != "headers"}
+            fill, issues = load_block_data(whole, root / rel)
             errors = [code for severity, code, _msg in issues if severity == "error"]
             if not fill:
                 out.setdefault(key, {})[variant] = {"error": errors[0] if errors else "data-unreadable"}
