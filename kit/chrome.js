@@ -10523,7 +10523,11 @@ var __okuLanding = (function () {
      scrolling, because Chromium reads the entry as a reload starts and a
      write on `pagehide` is too late for it; and as they leave, by a link
      within the page too, for the scroll that has not stopped yet. */
+  var arrivedAt = null;
   function keepPlace() {
+    // Between an in-place move and its render the address is the next
+    // page's and the text is still this one's.
+    if (arrivedAt !== null && window.location.pathname !== arrivedAt) return;
     var el = document.getElementById(named(window.location.hash) || ' ');
     if (!el) return;
     try { history.replaceState({ okuTop: el.getBoundingClientRect().top }, ''); } catch (e) { /* no history here */ }
@@ -10542,7 +10546,6 @@ var __okuLanding = (function () {
     var line = history.state && history.state.okuTop;
     arrive(window.location.hash, typeof line === 'number' ? { top: line } : { smooth: true });
   });
-  var arrivedAt = null;
   window.addEventListener('oku:rendered', function () {
     if (window.location.pathname === arrivedAt) return;
     arrivedAt = window.location.pathname;
