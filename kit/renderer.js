@@ -562,6 +562,9 @@
      stays listed after them, numbered on from there, and `oku check`
      reports it (`reference-unused`). */
   function finishReferences(root) {
+    // One count over every list: two lists each holding a source nobody
+    // cites both numbered it on from the last cited one.
+    let next = __refUses.length;
     root.querySelectorAll('ol.okt-references').forEach(function (ol) {
       const items = Array.prototype.slice.call(ol.children);
       const num = (li) => { const at = __refUses.indexOf(li.getAttribute('data-oku-ref')); return at < 0 ? Infinity : at + 1; };
@@ -569,7 +572,6 @@
       // `content` on ::marker, so the list read "1." beside citations
       // reading "[1]". `value` keeps the list's own count right for a
       // reader that announces it.
-      let next = __refUses.length;
       items.slice().sort((a, b) => num(a) - num(b) || items.indexOf(a) - items.indexOf(b)).forEach(function (li) {
         ol.appendChild(li);
         const cited = num(li) !== Infinity;

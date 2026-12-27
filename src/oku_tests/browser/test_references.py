@@ -119,3 +119,32 @@ def test_a_number_goes_to_its_line_and_shows_the_source(opened):
     )
     link.click()
     opened.wait_for_function("() => location.hash === '#ref-2'")
+
+
+def test_two_lists_share_one_count(browser, tmp_path):
+    """Each list numbered the sources nobody cites on from the last cited
+    one, so two lists on a page both had a [2]."""
+    (tmp_path / "two.md").write_text(
+        "---\ntitle: Two lists\nsummary: s\n---\n\n## Claims\n\nSaid [@a].\n\n"
+        '```oku-references\n{"items":[{"id":"a","name":"A"},{"id":"b","name":"B"}]}\n```\n\n'
+        '## More\n\nAlso read:\n\n```oku-references\n{"items":[{"id":"c","name":"C"}]}\n```\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "two.html").write_text(cli._stub_for("two"), encoding="utf-8")
+    cwd = Path.cwd()
+    os.chdir(tmp_path)
+    try:
+        assert cli.cmd_build(argparse.Namespace(no_search=True, no_vendor=True)) == 0
+    finally:
+        os.chdir(cwd)
+    page = browser.new_page()
+    try:
+        with tree_url(tmp_path / "dist", "standalone") as url:
+            page.goto(url.format("two"), wait_until="load")
+            page_quiet(page)
+            got = page.evaluate(
+                "() => [...document.querySelectorAll('.okt-ref-num')].map((n) => n.textContent)"
+            )
+            assert got == ["[1]", "[2]", "[3]"], got
+    finally:
+        page.close()
