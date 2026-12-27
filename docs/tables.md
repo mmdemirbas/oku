@@ -20,7 +20,7 @@ First-class JSON table. Two shapes: flat `rows` or grouped `groups`. Renders int
 
 ### Rows from a file {#tables-src}
 
-A long table is a file, not one JSON line. `src` names a `.csv`, `.tsv` or `.json` file beside the page: the first row is the headers and every other row is a row, each cell as typed. Give `headers` in the payload as well when a column needs a chip filter, a status map or `wrap` — the file's first row is then skipped. The build puts the rows into the page, so both delivered trees open with no fetch. `oku check` reports a missing file, one outside the project, one that does not parse or is over 2 MB, ragged rows, and rows written inline beside a `src`. `oku spec data` prints both forms.
+A long table is a file, not one JSON line. `src` names a `.csv`, `.tsv` or `.json` file beside the page: the first row is the headers and every other row is a row, each cell its text, read as markdown like a cell written in the payload. A `.csv` whose header is separated by `;`, which a spreadsheet saves where the comma is the decimal mark, is read that way. A `.json` file is a list of rows or a list of objects, where every key becomes a column and `null` an empty cell. Give `headers` in the payload as well when a column needs a chip filter, a status map or `wrap` — the file's first row is then skipped. The build puts the rows into the page, so both delivered trees open with no fetch. `oku check` reports a missing file, one outside the project, one that does not parse or is over 2 MB, ragged rows, and rows written inline beside a `src`. `oku spec data` prints both forms.
 
 ```oku-example
 {"code":{"k":"code","src":"```oku-table\n{\"src\":\"data/orders.csv\"}\n```","lang":"markdown"},"output":{"k":"table","src":"data/orders.csv"}}

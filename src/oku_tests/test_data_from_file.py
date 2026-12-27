@@ -223,3 +223,112 @@ def test_oku_spec_data_prints_both_forms(capsys: pytest.CaptureFixture[str]) -> 
     assert '```oku-table\n{"src":' in out
     assert '```oku-chart\n{"type":"bar","src":' in out
     assert "src_field" in out
+
+
+# ---- a value JSON has no spelling for ----------------------------------
+# Python's json reads `NaN`, `Infinity` and 1e999 and writes them back out;
+# a browser's JSON.parse refuses all three, so ONE such value anywhere left
+# the whole page blank past a clean check.
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("d.csv", "label,value\nA,1e999\nB,2\n"),
+        ("d.json", '[{"label":"A","value":NaN},{"label":"B","value":2}]'),
+        ("d.json", '[{"label":"A","value":-Infinity},{"label":"B","value":2}]'),
+        ("d.json", '[{"label":"A","value":1e999},{"label":"B","value":2}]'),
+    ],
+)
+def test_a_number_a_browser_cannot_read_never_reaches_the_page(tmp_path: Path, name: str, text: str) -> None:
+    docs = _tree(tmp_path, _fence("chart", {"type": "bar", "src": name}), {name: text})
+    page = cli._page_from_source_file(docs / "p.md")
+    json.dumps(page, allow_nan=False)  # raises on NaN / Infinity
+    assert [i for i in _issues(docs) if i["severity"] == "error"], "the check said nothing"
+
+
+@pytest.mark.parametrize("value", ["NaN", "Infinity", "1e999"])
+def test_nor_one_written_in_the_fence_itself(tmp_path: Path, value: str) -> None:
+    fence = '```oku-chart\n{"type":"bar","rows":[{"label":"a","value":%s}]}\n```\n' % value
+    docs = _tree(tmp_path, fence, {})
+    json.dumps(cli._page_from_source_file(docs / "p.md"), allow_nan=False)
+    said = [i["message"] for i in _issues(docs) if i["code"] == "fence-not-lifted"]
+    assert said and value in said[0]
+
+
+# ---- the shapes a real file has ----------------------------------------
+
+
+def test_a_semicolon_csv_is_read_as_its_columns(tmp_path: Path) -> None:
+    """What a spreadsheet saves as CSV where the comma is the decimal mark."""
+    text = "\ufeffAy;Tutar\r\nOcak;1.234,50\r\nŞubat;2,5\r\n"
+    docs = _tree(tmp_path, _fence("table", {"src": "d.csv"}), {"d.csv": text})
+    table = _blocks(docs)[0]
+    assert table["headers"] == ["Ay", "Tutar"]
+    assert table["rows"] == [["Ocak", "1.234,50"], ["Şubat", "2,5"]]
+    assert "data-shape" not in _codes(docs)
+
+
+def test_a_semicolon_inside_a_comma_header_changes_nothing(tmp_path: Path) -> None:
+    docs = _tree(tmp_path, _fence("table", {"src": "d.csv"}), {"d.csv": 'a,"b; c"\n1,2;3\n'})
+    table = _blocks(docs)[0]
+    assert (table["headers"], table["rows"]) == (["a", "b; c"], [["1", "2;3"]])
+
+
+def test_json_objects_give_every_key_a_column_and_null_an_empty_cell(tmp_path: Path) -> None:
+    text = '[{"a":null,"b":true,"c":{"x":1}},{"a":1.5,"b":false,"d":"late"}]'
+    docs = _tree(tmp_path, _fence("table", {"src": "d.json"}), {"d.json": text})
+    table = _blocks(docs)[0]
+    assert table["headers"] == ["a", "b", "c", "d"]
+    assert table["rows"] == [["", "true", '{"x": 1}', ""], ["1.5", "false", "", "late"]]
+
+
+def test_a_ragged_row_is_named_by_its_line_in_the_file(tmp_path: Path) -> None:
+    """Blank lines and quoted line breaks are lines of the file too."""
+    text = 'a,b\n"x\ny",1\n\nshort\n'
+    docs = _tree(tmp_path, _fence("table", {"src": "d.csv"}), {"d.csv": text})
+    said = [i["message"] for i in _issues(docs) if i["code"] == "data-shape"]
+    assert said and "line 5" in said[0]
+
+
+# ---- every place a page is read ----------------------------------------
+
+
+def _json_page(tmp_path: Path) -> Path:
+    docs = _tree(tmp_path, "", {"d.csv": "Ay,Tutar\nOcak,12\n"})
+    page = {"k": "page", "t": "J", "m": {"summary": "s"}, "b": ["## H\n\nx", {"k": "table", "src": "d.csv"}]}
+    (docs / "j.json").write_text(json.dumps(page), encoding="utf-8")
+    return docs
+
+
+def test_a_json_pages_rows_reach_dist_site(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    docs = _json_page(tmp_path)
+    monkeypatch.chdir(docs)
+    monkeypatch.setattr(cli, "pagefind_index", lambda site: False)
+    assert cli.cmd_build(argparse.Namespace(no_vendor=True, allow_errors=False)) == 0
+    built = json.loads((docs / "dist" / "site" / "j.json").read_text(encoding="utf-8"))
+    assert built["b"][1]["rows"] == [["Ocak", "12"]]
+
+
+def test_a_json_pages_rows_reach_oku_serve(tmp_path: Path) -> None:
+    import threading
+    import urllib.request
+    from http.server import ThreadingHTTPServer
+
+    handler = cli._make_serve_handler(_json_page(tmp_path))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_address[1]}/j.json"
+        with urllib.request.urlopen(url, timeout=10) as r:  # noqa: S310 - loopback
+            served = json.loads(r.read())
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    assert served["b"][1]["rows"] == [["Ocak", "12"]]
+
+
+def test_an_edit_to_the_data_file_is_a_change_the_watcher_sees(tmp_path: Path) -> None:
+    docs = _tree(tmp_path, "", {"d.csv": "a\n1\n", "e.TSV": "a\n1\n"})
+    seen = {Path(p).name for p in cli._snapshot_tree(docs)}
+    assert {"d.csv", "e.TSV"} <= seen
