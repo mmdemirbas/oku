@@ -1821,3 +1821,27 @@ class TestAnIslandThatNamesAGrammar:
     def test_a_sample_in_a_code_span_is_not_read(self, tmp_path: Path) -> None:
         body = '## S {#s}\n\nWrite `<code class="language-nim">` to tag a block.\n'
         assert self._langs(body, tmp_path) == []
+
+
+def test_an_island_image_with_no_file_is_reported(tmp_path):
+    """`<img src>` naming a file that is not there built a page with a hole
+    in it, past a clean check. A path a script builds is not a path yet, and
+    a sample in a code block names nobody's file."""
+    (tmp_path / "var olan.png").write_bytes(b"x")
+    md = tmp_path / "p.md"
+    md.write_text(
+        "---\ntitle: T\nsummary: s\n---\n\n## A {#a}\n\n"
+        '<div style="background: url(zemin.png)">\n'
+        '<img src="yok.png" alt="a"><img src="var%20olan.png" alt="b"><img src="var olan.png" alt="c">\n'
+        '<img src="https://example.com/x.png" alt="d"><svg><image href="#g"/></svg>\n'
+        "<script>\nel.innerHTML = '<img src=\"' + name + '.png\">' + `<img src=\"${n}.png\">`;\n</script>\n</div>\n\n"
+        "![md](md-yok.png) and [a page](var%20olan.png)\n\n"
+        '```html\n<img src="ornek.png">\n```\n\n'
+        '```oku-live-snippet\n{"language":"html","code":"<img src=\\"canli.png\\">"}\n```\n',
+        encoding="utf-8",
+    )
+    found = [
+        i for i in cli.check_pages(cli.find_json_pages(tmp_path), tmp_path) if i["code"] == "unresolved-link"
+    ]
+    assert sorted(i["where"].split()[-1] for i in found) == ["md-yok.png", "yok.png", "zemin.png"], found
+    assert {i["line"] for i in found} == {8, 9, 16}, found
