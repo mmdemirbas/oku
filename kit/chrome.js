@@ -6497,7 +6497,7 @@ function initReadingAids() {
       ghostTable.appendChild(clone);
       ghostTable.style.width = tableWidth;
       ghost.style.height = h;
-      ghost.style.marginBottom = '-' + h;
+      wrap.style.setProperty('--okt-ghost-h', h);
       ghost.scrollLeft = scroll.scrollLeft;
       syncStuck();
     }

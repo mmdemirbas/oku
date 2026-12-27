@@ -343,6 +343,40 @@ def test_the_header_stops_at_the_end_of_its_table(page):
     assert not stray, "part of the wide table is still at the top of the viewport below its own end"
 
 
+@pytest.mark.parametrize("width", [1280, 390])
+def test_the_wide_header_leaves_with_its_last_row(built, browser, width):
+    """The table's end passes under the parked header a pixel at a time.
+    The header copy went on hanging below it by its own height, over the
+    top of whatever follows the table (a callout, on the page this was
+    reported from)."""
+    context = browser.new_context(viewport={"width": width, "height": 800})
+    page = context.new_page()
+    try:
+        page.goto(built.as_uri(), wait_until="load")
+        page_quiet(page)
+        got = page.evaluate(
+            f"""async () => {{
+              const wrap = {_wrap("#wide")}, ghost = wrap.querySelector('.okt-table-ghost');
+              const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+              document.documentElement.style.scrollBehavior = 'auto';
+              const out = [];
+              for (const end of [240, 150, 120, 100, 80, 60]) {{
+                window.scrollBy(0, wrap.getBoundingClientRect().bottom - end);
+                await frame();
+                const g = ghost.getBoundingClientRect(), w = wrap.getBoundingClientRect();
+                out.push({{ end, stuck: ghost.dataset.stuck === '1', h: Math.round(g.height), over: g.bottom - w.bottom }});
+              }}
+              return out;
+            }}"""
+        )
+        assert got[0]["stuck"] and got[0]["h"] > 20, (
+            f"the header copy was not up, so this tested nothing: {got}"
+        )
+        assert all(g["over"] <= 0.5 for g in got), got
+    finally:
+        context.close()
+
+
 @pytest.mark.parametrize("scale", ["1.25"])
 def test_the_header_aligns_under_text_scale(built, browser, scale):
     """The reading column is `zoom`ed by the text-scale control, and
