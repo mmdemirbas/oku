@@ -221,7 +221,7 @@ def test_a_formula_is_read_once_as_its_tex(opened):
 
 def test_the_header_that_sticks_draws_its_formula_too(opened):
     """The sticky header of a wide table is a clone, and a cloned formula
-    read KaTeX's markup as TeX: an error over the column label."""
+    read KaTeX's markup as TeX: `x_3` came out as `x3x_3x3`, set."""
     page, url = opened
     page.set_viewport_size({"width": 500, "height": 900})
     _load(page, url.format("words"))
@@ -230,9 +230,8 @@ def test_the_header_that_sticks_draws_its_formula_too(opened):
     page.set_viewport_size({"width": 480, "height": 900})
     page.wait_for_timeout(400)
     page_quiet(page)
-    got = page.evaluate(
-        """() => [...document.querySelectorAll('.okt-table-ghost oku-math')].map((m) =>
-          [m.querySelectorAll('.katex').length, m.classList.contains('okt-math-error')])"""
-    )
-    assert got and all(g == [1, False] for g in got), got
+    said = "(sel) => [...document.querySelectorAll(sel)].map((m) => m.textContent)"
+    real = page.evaluate(said, ".okt-table-scroll thead oku-math")
+    assert len(real) == 1 and page.evaluate("() => !!document.querySelector('.okt-table-ghost .katex')"), real
+    assert page.evaluate(said, ".okt-table-ghost oku-math") == real
     assert page.evaluate("() => __w.filter((w) => w.code === 'math-render-failed').length") == 0
