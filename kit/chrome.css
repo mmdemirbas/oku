@@ -6495,6 +6495,8 @@ oku-chart.okc-fullscreen .okc-svg {
   max-width: none !important;
   max-height: none;
 }
+/* The drawing is enlarged with its labels; its title keeps up. */
+oku-chart.okc-fullscreen .okc-title { font-size: 22px; }
 oku-chart.okc-fullscreen .okc-sparkline-row { display: block; }
 oku-chart.okc-fullscreen .okc-sparkline-row svg.okc-sparkline { width: 100% !important; min-height: 320px; flex: none; }
 
