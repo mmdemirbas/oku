@@ -18159,6 +18159,17 @@ var __mermaidLoader = (function () {
   function mermaidPalette(series, soft, t) {
     function mark(i) { return series[i % series.length]; }
     function plate(i) { return soft[i % soft.length]; }
+    /* A mark with words written on it. In light those words are white,
+       and a mark is only held to 3:1 on the page, so three hues of the
+       ramp stop at 3.99-4.45:1 under them: such a mark is taken darker
+       here, and only here, until white clears 4.5:1. */
+    function labelled(i) {
+      var c = mark(i), m = /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(c);
+      if (t.dark || !m) return c;
+      var rgb = m.slice(1).map(function (h) { return parseInt(h, 16); });
+      while (__okuContrastOf([255, 255, 255], rgb) < 4.5) rgb = rgb.map(function (n) { return Math.floor(n * 0.98); });
+      return '#' + rgb.map(function (n) { return n.toString(16).padStart(2, '0'); }).join('');
+    }
     var v = {}, css = '';
     // Section colours: mindmap, timeline, kanban, treemap, radar.
     // Section N is cScale N+1 (Mermaid's `.section-${N-1}`); every one
@@ -18174,11 +18185,11 @@ var __mermaidLoader = (function () {
         + '.radarCurve-' + i + ',.radarLegendBox-' + i + '{fill:' + mark(i) + ';stroke:' + mark(i) + ';color:' + mark(i) + ';}';
     }
     // A mindmap's root (`.section--1`) is the one node drawn solid, in
-    // --accent-strong with the page colour on it (7.6:1 light, 12.6:1
-    // dark), so the centre of the figure reads as its centre. Said here
-    // and not through cScale0, which a treemap also reads for a section.
+    // --accent-strong with a mark's words on it, so the centre of the
+    // figure reads as its centre. Said here and not through cScale0,
+    // which a treemap also reads for a section.
     css += '.section--1 rect,.section--1 path,.section--1 circle,.section--1 polygon{fill:' + t.accentStrong + ';stroke:' + t.accentStrong + ';}'
-      + '.section--1 text{fill:' + t.bg + ';}.section--1 span{color:' + t.bg + ';}';
+      + '.section--1 text{fill:' + t.onMark + ';}.section--1 span{color:' + t.onMark + ';}';
     // A treemap picks a label's colour from an ordinal scale fed in a
     // different order from the fill's, so a label lands on another
     // section's plate: measured, the page colour on a pale plate at
@@ -18186,23 +18197,22 @@ var __mermaidLoader = (function () {
     // Mermaid writes that fill inline, hence !important — inside the
     // diagram's own stylesheet, not the kit's cascade.
     css += '.treemapLabel,.treemapValue,.treemapSectionLabel,.treemapSectionValue{fill:' + t.text + ' !important;}';
-    // Pie: slices are marks, opaque, parted by the page's own colour;
-    // the percentage written on a slice is the page colour too, which
-    // clears 4.5:1 on every mark in both themes.
-    for (var p = 1; p <= MERMAID_COLOR_LIMIT; p++) v['pie' + p] = mark(p - 1);
+    // Pie: slices are marks, opaque, parted by the page's own colour,
+    // with the percentage written on them.
+    for (var p = 1; p <= MERMAID_COLOR_LIMIT; p++) v['pie' + p] = labelled(p - 1);
     v.pieOpacity = '1';
     v.pieStrokeColor = t.bg;
     v.pieOuterStrokeColor = t.border;
-    v.pieSectionTextColor = t.bg;
+    v.pieSectionTextColor = t.onMark;
     v.pieTitleTextColor = t.text;
     v.pieLegendTextColor = t.text;
     // Journey: section and task plates.
     for (var j = 0; j < 8; j++) v['fillType' + j] = plate(j);
     // gitGraph: a branch is a line, so its colour is a mark; its name is
-    // written on a plate of that colour, in the page colour.
+    // written on a plate of that colour.
     for (var g = 0; g < 8; g++) {
-      v['git' + g] = mark(g);
-      v['gitBranchLabel' + g] = t.bg;
+      v['git' + g] = labelled(g);
+      v['gitBranchLabel' + g] = t.onMark;
     }
     v.commitLabelColor = t.text;
     v.commitLabelBackground = t.surface2;
@@ -18321,6 +18331,8 @@ var __mermaidLoader = (function () {
     var vars = mermaidPalette(series, soft, {
       text: text, textSoft: textSoft, bg: bg, border: border,
       accent: accent, accentSoft: accentSoft, accentStrong: accentStrong, surface: surface, surface2: surface2, dark: isDark,
+      // A mark carries white in light and the page's own dark in dark.
+      onMark: isDark ? bg : '#ffffff',
     });
     return {
       startOnLoad: false,
