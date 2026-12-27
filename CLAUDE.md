@@ -949,6 +949,18 @@ so a diagram inside one still draws. Held by
 `browser/test_diagram_waits_for_a_layout.py`, which asserts its own
 precondition (no layout inside the frame) before it trusts the result.
 
+**What Mermaid measures with is what the page has to show.** Mermaid
+sizes every label's box in a scratch element, under its own rules and the
+kit's `themeCSS`; the page then draws it under chrome.css, which holds
+diagram text at 13px. A size set in one and not the other cuts words:
+edge labels at 12px in the theme were drawn at 13 in boxes made for 12,
+and `approve` lost its last letter on every state diagram. A gantt's
+dates had the same fault the other way round. So a text size for a
+diagram goes in `themeCSS`, where both see it. A gantt is also given the
+width it will be shown at, and the dates that would reach into each other
+are dropped (`__okuThinGanttDates`). Held by
+`browser/test_diagram_labels_fit.py`.
+
 **Hand-drawn figures get their colour from the kit.** An author who
 draws their own SVG — in an HTML island; there is no `svg` fence, the
 `svg` block kind is reachable only from a JSON page — reaches

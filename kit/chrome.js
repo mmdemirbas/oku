@@ -16577,7 +16577,7 @@ var __mermaidLoader = (function () {
     // Scoped to a mindmap's node: a timeline numbers its first period -1
     // too, and one dark period among pale ones read as the current one.
     css += '.mindmap-node.section--1 rect,.mindmap-node.section--1 path,.mindmap-node.section--1 circle,.mindmap-node.section--1 polygon{fill:' + t.accentStrong + ';stroke:' + t.accentStrong + ';}'
-      + '.mindmap-node.section--1 text{fill:' + t.bg + ';}.mindmap-node.section--1 span{color:' + t.bg + ';}';
+      + '.mindmap-node.section--1 text{fill:' + t.onMark + ';}.mindmap-node.section--1 span{color:' + t.onMark + ';}';
     /* The charts' own shapes, said to Mermaid: a node is a rounded plate
        with a thin edge in its mark, a line is quiet and the same weight
        everywhere, and a name is set in the label weight. The accent stays
@@ -16593,9 +16593,10 @@ var __mermaidLoader = (function () {
       + '.actor-line{stroke:' + t.rule + ';stroke-width:1px;}'
       + '.note{rx:6px;ry:6px;}'
       + '.loopLine{stroke:' + t.rule + ';stroke-width:1.25px;}'
-      + '.edgeLabel{font-size:12px;}'
       + '.titleText,.pieTitleText{font-weight:650;}'
-      + '.grid .tick{stroke:' + t.grid + ';}.task{stroke-width:1.25px;rx:5px;ry:5px;}'
+      + '.grid .tick text{font-size:12px !important;}.grid .tick,.grid .tick line{stroke:' + t.grid + ';}.task{stroke-width:1.25px;rx:5px;ry:5px;}'
+      + '.section.section0,.section.section2{fill:none;}.section.section1,.section.section3{fill:' + t.surface2 + ';opacity:1;}'
+      + '.marker.er circle{fill:' + t.surface + ';}'
       + '.pieOuterCircle{stroke:none;}';
     // A treemap picks a label's colour from an ordinal scale fed in a
     // different order from the fill's, so a label lands on another
@@ -16608,7 +16609,7 @@ var __mermaidLoader = (function () {
     // with the percentage written on them.
     for (var p = 1; p <= MERMAID_COLOR_LIMIT; p++) v['pie' + p] = labelled(p - 1);
     v.pieOpacity = '1';
-    v.pieStrokeColor = t.bg;
+    v.pieStrokeColor = t.surface;
     v.pieOuterStrokeColor = t.border;
     v.pieSectionTextColor = t.onMark;
     v.pieTitleTextColor = t.text;
@@ -16676,13 +16677,13 @@ var __mermaidLoader = (function () {
     // !important unless the source restyles that element, on fills from
     // its own `c4` config (#999999 under white: 2.85:1). White is the one
     // constant, so the fill is chosen to carry it: the mark in light, the
-    // deep plate in dark, both >= 4.8:1 under white. A relationship's
+    // deep plate in dark, both >= 4.5:1 under white. A relationship's
     // label and line are a literal #444444 attribute, and a boundary's
     // label the same literal — on a dark page 1.77:1 — so those take
     // --text / --text-soft. Only C4's code writes #444444 in Mermaid
     // 12.4.1, so the attribute selector is C4's alone (Mermaid prefixes
     // every themeCSS rule with the svg id, so `&` cannot scope it).
-    var c4 = {}, C4_HUE = { person: 2, system: 6, container: 0, component: 4 };
+    var c4 = {}, C4_HUE = { person: 3, system: 0, container: 2, component: 4 };
     var MERMAID_C4_INK = '#444444';
     Object.keys(C4_HUE).forEach(function (kind) {
       ['', '_db', '_queue'].forEach(function (sub) {
@@ -16700,7 +16701,10 @@ var __mermaidLoader = (function () {
      * READ here, as an attribute selector, so the kit's tokens can paint over
      * it; the kit never paints with it. */
     var sel = function (tag, attr) { return tag + '[' + attr + '="' + MERMAID_C4_INK + '"]'; };
-    css += sel('text', 'fill') + '{fill:' + t.text + ';}'
+    // C4 writes a relationship's name wherever its line runs, over a box
+    // included, where the page's ink read 2.1:1 on the box's fill. The
+    // card's colour goes round the letters, so they are read against that.
+    css += sel('text', 'fill') + '{fill:' + t.text + ';paint-order:stroke;stroke:' + t.surface + ';stroke-width:4px;stroke-linejoin:round;}'
       + [sel('line', 'stroke'), sel('path', 'stroke'), sel('rect', 'stroke')].join(',')
       + '{stroke:' + t.textSoft + ';}';
     return { themeVariables: v, css: css, c4: c4 };
@@ -16742,6 +16746,8 @@ var __mermaidLoader = (function () {
       onMark: isDark ? bg : '#ffffff',
       text: text, textSoft: textSoft, bg: bg, border: border,
       accent: series[0], accentSoft: soft[0], accentStrong: series[0], surface: surface, surface2: surface2, dark: isDark,
+      // A mark carries white in light and the page's own dark in dark.
+      onMark: isDark ? bg : '#ffffff',
       line: line, rule: rule, grid: grid,
     });
     return {
@@ -16772,6 +16778,10 @@ var __mermaidLoader = (function () {
       // Flowchart geometry: curved edges + generous spacing read far
       // less "boring boxes-and-lines" than the sharp default.
       flowchart: { layout: 'dagre', curve: 'basis', useMaxWidth: true, wrappingWidth: 180, padding: 14, nodeSpacing: 40, rankSpacing: 46, diagramPadding: 4 },
+      // Drawn at the width it is shown: Mermaid takes the window's, and a
+      // plan 1400 units wide is read at half size in a reading column.
+      gantt: { useWidth: Math.max(300, Math.min(760, window.innerWidth - 80)), barHeight: 22, barGap: 6, topPadding: 46,
+        leftPadding: 86, gridLineStartPadding: 34, fontSize: 13, sectionFontSize: 13 },
       themeVariables: Object.assign({
         /* The size a label is MEASURED at. `fontSize` above does not
            reach it: labels were measured at Mermaid's 16px and drawn at
@@ -17278,6 +17288,32 @@ function __okuTrimGanttToday(markup) {
   }
 }
 
+/* A gantt's axis gets a date for every tick d3 picks, whatever the width:
+ * on a phone fifteen dates were printed through each other. A date that
+ * would reach into the one before it is dropped; its gridline stays. */
+function __okuThinGanttDates(markup) {
+  if (markup.indexOf('class="grid"') < 0 || markup.indexOf('taskText') < 0) return markup;
+  var scratch = document.createElement('div');
+  scratch.style.cssText = 'position:absolute;left:-100000px;top:0;visibility:hidden;width:1000px';
+  scratch.innerHTML = markup;
+  document.body.appendChild(scratch);
+  try {
+    var svg = scratch.querySelector('svg');
+    [].slice.call(svg.querySelectorAll('.grid')).forEach(function (grid) {
+      var end = -Infinity;
+      [].slice.call(grid.querySelectorAll('.tick')).forEach(function (tick) {
+        var text = tick.querySelector('text'), at = parseFloat((/translate\(([-\d.]+)/.exec(tick.getAttribute('transform') || '') || [])[1]);
+        if (!text || isNaN(at)) return;
+        var half = text.getBBox().width / 2;
+        if (at - half < end + 10) text.remove(); else end = at + half;
+      });
+    });
+    return svg.outerHTML;
+  } finally {
+    scratch.remove();
+  }
+}
+
 /* Resolve `var(--token)` in a Mermaid source before Mermaid sees it.
  *
  * Mermaid's classDef/style grammar takes CSS *values*, not CSS
@@ -17756,7 +17792,7 @@ class OkuDiagram extends HTMLElement {
           return parsed
             .then(function () { return mermaid.render(id, text); })
             .then(function (out) {
-              var svg = self._place(renderHost, __okuTrimGanttToday(out.svg), id);
+              var svg = self._place(renderHost, __okuThinGanttDates(__okuTrimGanttToday(out.svg)), id);
               if (svg && n < 3 && __okuDrewBlind(svg)) return attempt(n + 1);
               return svg;
             });
