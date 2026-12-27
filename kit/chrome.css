@@ -3426,6 +3426,14 @@ code:not(pre code) {
   background: var(--bg);
   pointer-events: none;
 }
+/* The ghost takes no room: the box under it is pulled up by the ghost's
+   height. The pull is on that box and not a negative bottom margin on
+   the ghost, because a sticky element is held inside its container by
+   its MARGIN box: with the margin on the ghost, it hung a header's
+   height below its own table and covered the top of what came next. */
+:not(.okt-lightbox-content) > .okt-table-wrap:is(:not([data-view]), [data-view="table"]) > .okt-table-ghost:not([hidden]) + .okt-table-scroll {
+  margin-top: calc(var(--okt-ghost-h, 0px) * -1);
+}
 .okt-table-ghost[hidden],
 .okt-table-wrap[data-view]:not([data-view="table"]) > .okt-table-ghost,
 .okt-lightbox-content > .okt-table-wrap > .okt-table-ghost { display: none; }
