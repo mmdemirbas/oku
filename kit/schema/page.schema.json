@@ -999,8 +999,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               },
               "data": {
                 "type": "array",
@@ -1067,8 +1066,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           }
@@ -1131,8 +1129,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1231,8 +1228,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1346,8 +1342,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1383,8 +1378,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               },
               "zones": {
                 "type": "array",
@@ -1452,8 +1446,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1520,8 +1513,7 @@
                       "danger",
                       "success",
                       "muted"
-                    ],
-                    "default": "accent"
+                    ]
                   }
                 }
               },
@@ -1548,8 +1540,7 @@
                     "danger",
                     "success",
                     "muted"
-                  ],
-                  "default": "accent"
+                  ]
                 }
               }
             }
@@ -1582,8 +1573,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1613,8 +1603,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1642,8 +1631,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1733,8 +1721,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
@@ -1872,8 +1859,7 @@
                 "danger",
                 "success",
                 "muted"
-              ],
-              "default": "accent"
+              ]
             },
             "values": {
               "type": "array",
@@ -1975,8 +1961,7 @@
                   "danger",
                   "success",
                   "muted"
-                ],
-                "default": "accent"
+                ]
               }
             }
           },
