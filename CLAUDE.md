@@ -2030,15 +2030,36 @@ so nothing doubles, and its hue is the ramp's first, which is the
 page's accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
 which counts the gradient layers.
 
+**Every figure is one system, and it is drawn at the size it is shown.**
+One drawing unit is one CSS pixel: `_figW` reads the card's content width
+and a ResizeObserver lays the figure out again when it changes. A fixed
+640-unit viewBox scaled to its column was the old way, and it is why
+12px labels were read at 6px on a phone and at 16px in Max width. The
+title is HTML above the drawing, at the card's left edge, so it wraps and
+is one size in every figure. Type is three tokens (`--okc-font-label`,
+`-tick`, `-value`), which the stylesheet draws with and `okuTextW`
+measures with, so what is measured is what is drawn.
+
+**Colour is assigned by its job, and a status colour is a status.**
+Categories take `--series-1..10` in order; one series is `--series-1` and
+never the page accent, which belongs to links and controls. Magnitude is
+`--seq-1..9`, one hue; signed values are `--div-1..9`, orange through
+neutral to blue; a waterfall's rises and falls are `--chart-pos` and
+`--chart-neg`. None of these is green against red: a reader takes that
+pair as good and bad, and most figures say neither. `success` / `warning`
+/ `danger` appear only where the author writes them, and an author's
+`color` always wins. Every ramp has its own dark steps. Held by
+`test_colour_contrast.py` and `test_svg_colour_agreement.py`. See
+[the figure system](PRESENTATION-RULES.md#every-figure-is-one-system)
+for the reasons and the per-family decisions.
+
 **A label's room is decided before its text is.** Every renderer that
-reserves space for text estimates it from the character count, because
-an SVG string is built before it is in the DOM where anything could
-measure it. The defect is not the estimate, it is reserving room as a
-FUNCTION of the text with no ceiling: slope asked for `24 + len * 6`
-of a 480-unit surface, so a 60-character label made the plot width
-negative and every slope drew backwards; the heatmap's two gutters grew
-the whole figure instead, and the container then scaled the svg down
-until every cell and every label shrank with it. **A gutter is a share
+reserves space for text measures it on a canvas in the face the figure is
+drawn in (`okuTextW`), because the SVG string is built before it is in
+the DOM. The measurement is not the defect this rule is about; reserving
+room as a FUNCTION of the text with no ceiling is: slope asked for
+`24 + len * 6` of a 480-unit surface, so a 60-character label made the
+plot width negative and every slope drew backwards. **A gutter is a share
 of the surface first and a function of the text second** —
 `okuFitLabelGutter` says so (`maxFrac`), and every gutter goes through
 it.
@@ -2046,10 +2067,12 @@ it.
 Ticks along an axis had no such helper and nothing was fitting them at
 all: measured with real labels, stream collided 19 times, horizon 14,
 waterfall 11, bump 10. `okuFitAxisTicks` gives a tick the slot it
-actually has, and where even a shortened label would be under
-`minChars` it labels FEWER categories rather than drawing a row of
-stubs — `k…` under every column says nothing, where every third label
-under a dense axis still says what the axis is. The last category is
+actually has, and where even a shortened label would be a stub it labels
+FEWER categories — `k…` under every column says nothing, where every
+third label under a dense axis still says what the axis is. Columns whose
+names all matter (a waterfall, a pareto, a heatmap) go through `okuNames`
+instead, which wraps a name onto two lines and turns the row only when
+that is not enough. The last category is
 always labelled, and the one before it is dropped when both would sit
 closer than 0.6 of a step.
 
@@ -2060,7 +2083,7 @@ three axes leave space for a sentence, ten for a word.
 
 **An axis label says its gridline's value, judged against the axis's
 own step.** `fmtNum` takes its precision from a number's MAGNITUDE — a
-`k` with one decimal from 1000, no decimals from 10 — which suits one
+`k` with one decimal from 10,000, no decimals from 10 — which suits one
 reading and fails an axis whose ticks sit closer together than that. A
 gantt over the years 2024 to 2026.5 drew five `2k` ticks; a box plot of
 values between 10 and 12 read `10 11 11 12 12`. Every shipped example
@@ -2104,13 +2127,11 @@ the compact readout until it got its own. Held by
 by 2000, the readings in the document read straight off it and the ones
 the pointer builds read off the tooltip.
 
-**One character-width estimate, named once.** There were four: 0.66em
-in the gutter fitter, 0.62em in the tick fitter, and 5.6px-at-11px
-(0.51em) in each of the two legends. The legends are where it showed:
-they pack chips left to right and wrap when the next will not fit, so
-an 18% under-estimate is chips drawn over each other. `OKU_EM_PER_CHAR`
-is 0.66 and errs high on purpose — too wide costs a few pixels of plot,
-too narrow costs the end of a label or a chip painted over another.
+**Text is measured, never counted.** There were four character-width
+estimates, 0.51em to 0.66em, and every one was wrong for some string: the
+legends' was 18% short, so chips were drawn over each other. `okuTextW`
+replaced all of them, and a figure measured before the faces arrived is
+laid out again once they have.
 
 Held by `browser/test_labels_do_not_collide.py`, which imports the
 detector from `tools/text_fit_audit.py` rather than copying it: two
@@ -2141,15 +2162,14 @@ measured pass, which is also why the pass ORDER is now explicit —
 the room and the fit shortens to the room it finds.
 
 **Where a label stops is its neighbour's business, and only a
-measurement knows where that is.** Every gutter and tick in the kit is
-sized from a character count, which is all that is available before the
-string is in the DOM — and a character count cannot see what CSS does
-to the glyphs. `.okc-parcoord-label` was set in tracked-out capitals,
+measurement in place knows where that is.** Every gutter and tick in the
+kit is sized before the string is in the DOM, and what is measured there
+cannot see what CSS does to the glyphs. `.okc-parcoord-label` was set in tracked-out capitals,
 so a lowercase label was drawn about 40% wider than the count
 predicted: four axis names ran 279 units into each other with the fitter
 reporting them fitted. The capitals have since gone with every other
 capital label (the sentence-case rule under the two voices); the next rule that widens glyphs is what this
-still guards against. Tuning a per-class `emPerChar` is the fragile
+still guards against. Tuning a constant per class is the fragile
 version — it fixes the class somebody measured and leaves the next one.
 `__okuTextRowBounds` takes the bound from the NEIGHBOURS instead and
 hands it to the post-paint fit, which measures real glyphs. Same class
@@ -2214,7 +2234,8 @@ shipped scatter example has a point in that corner, invisible and out
 of the pointer's reach at every width, and a pan or a zoom brings any
 point under any corner. It is a row above the plot now — the shared
 series legend, its room reserved from `_seriesLegendLayout`, the same
-layout that paints it. Three charts already on that row reserved its
+layout that paints it — and it goes away where the lines can be named at
+their own ends, or where there is only one series and the title names it. Three charts already on that row reserved its
 room with their own copy of the wrap rule — sunburst with an older
 character width, marimekko and stream with one row whatever the labels
 — so a second row was painted over the plot. The radar's row sat at a
@@ -2538,24 +2559,23 @@ against every line box of the code, at 390 touch and 1440 desk, light
 and dark, wrapped and not, in the file viewer, keyboard included) and
 `browser/test_code_label_stays_in_its_corner.py`.
 
-**A chart's or a diagram's toolbar takes a row of its own too.** The
-same complaint, the rest of its class: `.okt-bar` (reset, copy, PNG,
+**A figure's toolbar stands on the card's edge, never on the figure.**
+The same complaint, the rest of its class: `.okt-bar` (reset, copy, PNG,
 configure, expand; a diagram's source toggle) was absolute at the host's
-top-right, 30px buttons from 8px down, and that corner is where a chart
-draws its title, its legend row and the top of its plot, and Mermaid its
-first nodes. Measured on the kit's ten English doc pages: 92 buttons over
-text at 1440 and 166 at 390, "Reset zoom" over the title "Chart sample —
-cost vs. impact" among them. Now `makeToolbar` and the HTML bar charts'
-enhancer `prepend` the bar: it is the host's first row, in flow, there at
-rest (opacity only, so hover moves nothing), drawn under `(hover: none)`,
-44px buttons under `(pointer: coarse)`, hidden in print. Its buttons are
-icons with an `aria-label`, so the row adds no text to find or a copy.
+top-right, 30px buttons from 8px down, over the corner where a chart
+draws its title and the top of its plot. Measured on the kit's ten
+English doc pages: 92 buttons over text at 1440 and 166 at 390. A row of
+its own above every figure fixed that and left 38px of nothing at the top
+of every card. Now, with a mouse, the bar is a small panel astride the
+card's top border, half outside it, raised by hover or focus; it covers
+the border and nothing drawn. Without hover it is a row under the figure,
+always drawn, 44px buttons under `(pointer: coarse)`. Hidden in print.
+Its buttons are icons with an `aria-label`, so it adds no text to find or
+a copy.
 
-Prepending it put the toolbar's icons BEFORE the plot in document order,
-so a bare `querySelector('svg')` on a host now finds an icon. The three
-that did (the lightbox minimap, the ridgeline cursor, the rail's figure
-for a diagram) ask for `svg.okc-svg` or `svg:not(.okt-bar *)`; any new
-lookup must too. Held by `browser/test_figure_controls_cover_no_text.py`:
+The bar is the host's last child, but its icons are SVGs too, so a
+lookup for the figure asks for `svg.okc-svg` or `svg:not(.okt-bar *)`
+and never for a bare `svg`. Held by `browser/test_figure_controls_cover_no_text.py`:
 every chart type in the schema's enum, the HTML bar charts, a chart grid
 and eleven Mermaid types, each button's box against every text box the
 figure draws, at 390 touch and 1440 desk, light and dark; plus no text in

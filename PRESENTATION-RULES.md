@@ -796,6 +796,10 @@ to hover. An `<svg>` clips at its viewBox, so a label wider than the
 gutter its renderer guessed is not shortened, it is simply absent, and
 the reader has no way to know.
 
+(The numbers below are from the fixed 640-unit drawing. The mechanisms
+stand; the units are CSS pixels now — see
+[the figure system](#every-figure-is-one-system).)
+
 The guess was `pad.left = 140`, written when track names were words.
 Five renderers had the same constant in them (bullet, box-plot,
 ridgeline, range-bar, and bump with the same name at BOTH ends), the
@@ -810,15 +814,12 @@ were clipped on the reference payloads, with nothing long involved.
 Three mechanisms, in the order they run:
 
 1. **The gutter is sized from the labels** — `okuFitLabelGutter`, which
-   the row-label family already used and these five did not. It caps at
-   a fraction of the chart width so the plot cannot vanish, and the
-   bullet and box-plot pass `maxLines: 2` because a 42px row has space
-   for two lines of an 12px label. **Pass the size the CSS actually
-   renders**: the bullet's labels are 12px and its gutter was computed
-   for 11px, which is how `Revenue ($M)` — the kit's own example — came
-   out as `Revenue ($…`. The estimate errs HIGH on purpose (0.66em per
-   character), because too wide costs a few pixels of plot and too
-   narrow costs the end of a name.
+   measures them on a canvas in the face the figure draws them in. It
+   caps at a fraction of the chart width so the plot cannot vanish, and
+   the bullet and box-plot pass `maxLines: 2` because their rows have
+   space for two lines. It used to count characters at 0.66em, and a
+   caller that passed the wrong size cut `Revenue ($M)` — the kit's own
+   example — to `Revenue ($…`.
 2. **Labels that sit on an edge anchor inward** — `okuTickAnchor` for
    the first and last category tick, which are centred on a tick that
    sits ON the plot edge, and the connected scatter's point labels,
@@ -862,3 +863,64 @@ preferred name produced an empty element. It is the seven-sources
 problem again, and the same lesson: **a name an author is told to write
 has to be rendered, validated and printable, and only rendering it
 proves the first one.**
+
+## Every figure is one system, drawn at the size it is shown. {#every-figure-is-one-system}
+
+Fifty-three renderers had grown one at a time. Titles were centred
+inside the drawing, each at its own size. Labels were 9 to 13 units of a
+640-unit viewBox, so what a reader saw was decided by the card: the same
+label was 6px on a phone and 16px in Max width. Most figures were drawn
+in the page accent, or in the green, amber and red of the status set, so
+two shares of a market read as a pass and a failure.
+
+**One unit is one CSS pixel.** `_figW` is the card's content width and
+the height is each type's own aspect, chosen for that width. A
+ResizeObserver lays the figure out again when the width changes, and so
+does the arrival of the fonts. Two things follow: a phone gets a figure
+composed for a phone, with fewer ticks and full-size type, and the sizes
+in the stylesheet are the sizes on the screen.
+
+**The title is HTML above the drawing.** At the left edge, where the
+reading starts, in the page's own type. It wraps; an SVG title could only
+be cut. A chart with one series has no legend, because the title already
+says what it is.
+
+**Colour follows the job.**
+
+| Job | Tokens | Used by |
+|---|---|---|
+| which one | `--series-1..10`, in order | every categorical figure |
+| how much | `--seq-1..9` | heatmap, calendar, hexbin, tile map |
+| which side of zero | `--div-1..9`, neutral at 5 | signed heatmap and calendar, horizon |
+| rise, fall, total | `--chart-pos`, `--chart-neg`, `--chart-total` | waterfall, candlestick, slope |
+| the rest | `--chart-other`, `--chart-track` | "Other", an unfilled track |
+| the ruler | `--chart-grid`, `--chart-axis` | every plot |
+
+Rises and falls are teal and orange. Green and red say good and bad, and
+a rise in cost is not good. They are also the pair a red-green
+colour-blind reader cannot separate. The ramp's fills all carry white
+text at 4.5:1 in light and the page's ink in dark, so a label may sit on
+any mark.
+
+**The ruler is quieter than the marks.** Gridlines run across the
+measured direction only, solid hairlines; the baseline is one step
+stronger. No box around the plot and no tick stubs.
+
+**A value stands beside its mark** where the marks are few enough: at the
+end of a bar, over a column, at the end of a line. The axis stands down
+when every mark carries its number.
+
+**Dark is its own drawing.** The ramps are re-stepped against the dark
+card rather than inverted, and the hover lift brightens where the light
+one darkens.
+
+**Mermaid is in the family.** Nodes are the soft plate of series 1 with
+its edge, lines are neutral, group boxes are the quiet surface, notes are
+the amber plate, labels are the interface face at the figure's label
+size. `mermaidPalette` reads all of it from the tokens, so a style layer
+that changes the ramp changes the diagrams.
+
+What decides a new chart type: draw with `_open`, take room from
+`_figW`, measure with `okuTextW`, take colour from `__okuPickColor`,
+`okuSeq` or `okuDiv`. A literal size, face or colour in a renderer is the
+way this drifts apart again.
