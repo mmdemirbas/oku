@@ -5905,6 +5905,9 @@ function __okuPathShaped(tok, inCode) {
    word and fit — and a long one with nothing to break at (a digest) is
    what the reader's Fit to width is for. */
 var OKU_LONG_TOKEN = 20;
+/* A cell longer than the first is a phrase, longer than the second a
+   sentence or more; its column is marked with which. */
+var OKU_PHRASE_CELL = 32, OKU_PROSE_CELL = 64;
 
 function __okuWordJoints(s) {
   var at = __okuPathBreaks(s);
@@ -6559,13 +6562,29 @@ function initReadingAids() {
        resizes: 155 `--okt-sticky-top` writes of which 62 set the value
        already there, and 93 `data-fit` writes of which 91 did. */
     var lastTop = '';
+    /* On a phone the CSS gives a prose column of a table that scrolls
+       sideways a floor (`th[data-oku-prose]`), so the table is wider than
+       the least it needs, and its drawn width no longer answers "would it
+       fit". `needs` is that least, in the table's own px, read whenever
+       the floor is not in effect: the answer then depends on the box and
+       the content, never on which state the table was in before. */
+    var needs = 0;
+    var phone = window.matchMedia('(max-width: 768px)');
+    function fitsIn() {
+      var z = __okuZoomOf(scroll);
+      var room = scroll.getBoundingClientRect().width / z + 1;
+      var width = table.getBoundingClientRect().width / z;
+      var floored = phone.matches && scroll.dataset.fit === '0' && !!table.querySelector('th[data-oku-prose]');
+      if (!floored) needs = width;
+      return width <= room || (floored && needs <= room);
+    }
     function measureFit() {
       var top = chromeFloor() + 'px';
       if (top !== lastTop) {
         lastTop = top;
         wrap.style.setProperty('--okt-sticky-top', top);
       }
-      var fits = table.getBoundingClientRect().width <= scroll.getBoundingClientRect().width + 1;
+      var fits = fitsIn();
       var want = fits ? '1' : '0';
       if (scroll.dataset.fit !== want) scroll.dataset.fit = want;
       if (ghost.hidden !== fits) {
@@ -6747,6 +6766,22 @@ function initReadingAids() {
       if (!__okuBreakPaths(td)) return;
       Array.prototype.forEach.call(td.querySelectorAll('code:not([data-oku-phrase])'), function (code) {
         if (code.querySelector('wbr')) code.dataset.okuPath = '1';
+      });
+    });
+    /* A column of sentences says so on its header. Auto layout gives a
+       table that cannot fit the least width each column can take, and for
+       prose that is its longest word: on a phone a 200-character note one
+       swipe to the right ran to fourteen lines, and every row on screen
+       was a value over 200px of nothing. The floor is in chrome.css. */
+    var proseHeads = table.tHead && table.tHead.rows.length === 1 ? table.tHead.rows[0].cells : [];
+    Array.prototype.forEach.call(table.tBodies, function (body) {
+      Array.prototype.forEach.call(body.rows, function (row) {
+        if (row.cells.length !== proseHeads.length) return;   // a group row
+        Array.prototype.forEach.call(row.cells, function (cell, i) {
+          var len = (cell.textContent || '').trim().length;
+          if (len > OKU_PROSE_CELL) proseHeads[i].dataset.okuProse = 'long';
+          else if (len > OKU_PHRASE_CELL && !proseHeads[i].dataset.okuProse) proseHeads[i].dataset.okuProse = 'short';
+        });
       });
     });
     var headers = Array.prototype.map.call(table.querySelectorAll('thead th'), function (th) {

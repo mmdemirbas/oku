@@ -4827,6 +4827,15 @@ table td {
      No width floor here: `break-word` keeps a column at its longest
      word, which is the floor that means something. A 9ch floor stood
      between a column and one-character lines when cells broke
+/* A table that scrolls sideways on a phone anyway gives its columns of
+   sentences a readable width. Squeezed to its longest word, a note in a
+   column off to the right wrapped into a dozen lines, and the cells on
+   screen stood over a tall empty band with nothing to say why. chrome.js
+   marks the columns, and measures the fit without this floor. */
+@media (max-width: 768px) {
+  .okt-table-scroll[data-fit="0"] > table:not(.okt-fit) th[data-oku-prose] { min-width: 18ch; }
+  .okt-table-scroll[data-fit="0"] > table:not(.okt-fit) th[data-oku-prose="long"] { min-width: 28ch; }
+}
      `anywhere`; under `break-word` it only widened columns of short
      values — an index `#`, a count, a percentage — to 9ch plus padding,
      and at the reading measure that pushed nine-column tables sideways.
