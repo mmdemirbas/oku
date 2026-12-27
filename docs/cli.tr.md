@@ -348,7 +348,7 @@ Sayfa, `oku build`'in bağımsız dosyayı yazdığı yoldan üretilir; yani PDF
 okura teslim edilen sayfanın kâğıttaki hâlidir.
 
 ```bash
-oku pdf docs/report.md                  # → dist/pdf/report.pdf
+oku pdf docs/report.md                  # → dist/pdf/docs/report.pdf
 oku pdf docs/report.md -o report.pdf --format letter
 oku pdf dist/standalone/report.html     # derlemenin zaten yazdığı bir sayfa
 ```
@@ -356,11 +356,19 @@ oku pdf dist/standalone/report.html     # derlemenin zaten yazdığı bir sayfa
 Önce sayfaya, kendi ağacı içinde, derlemedeki gibi `oku check` çalışır.
 Bir hata komutu durdurur ve PDF yazılmaz. Kiti hâlâ bağlantıyla yükleyen
 bir `.html`, `oku init`'in yazdığı kabuktur; bu durumda yanındaki `.md`
-basılır. Başka her `.html` olduğu gibi, denetimsiz basılır, çünkü
-denetlenecek bir kaynağı yoktur.
+basılır. `dist/standalone/` altındaki bir sayfa olduğu gibi, denetimsiz
+basılır, çünkü denetlenecek bir kaynağı yoktur. `dist/site/` altındaki bir
+sayfa geri çevrilir: içeriğini bir sunucudan ister; komut, yerine hangi iki
+dosyanın verilebileceğini söyler.
+
+`-o` verilmezse PDF, sayfanın kendi yoluyla `dist/pdf/` altına yazılır;
+aynı adlı iki sayfa tek dosyaya yazmaz. `-o` bir `.pdf` dosyası ya da bir
+klasör alır. Dosya ya bütün yazılır ya hiç; `oku build` ve `oku clean`
+`dist/pdf/` klasörüne dokunmaz. Çizilen sayfadaki sorunlar, örneğin
+çizilemeyen bir diyagram, sonuçla birlikte yazdırılır.
 
 ```oku-table
-{"headers":["PDF ne yapar","Neden"],"rows":[["Kit her şeyi çizene kadar bekler","Grafikler, diyagramlar ve formüller farklı anlarda biter; sabit bir bekleme hangisi o an bitmişse onu basar. Komut sayfanın kendi işaretlerini bekler: çizicinin yürüyüşü, her figürün çizilmesi (okur için bekletilen figürler, baskıda olduğu gibi şimdi çizilir), süren iş kalmaması, her diyagramın çizilmesi ve fontların yüklenmesi. Oraya hiç varamayan bir sayfa hatadır; delikli bir PDF değil."],["Ağı reddeder","Yerel dosya olmayan her istek reddedilir ve çıktıda adıyla söylenir. Kit, mermaid, Prism, KaTeX ve yazı yüzleri üretilen sayfanın yanındaki yerel kopyadan gelir; PDF'e gömülen fontlar o kopyadakilerdir."],["Açık temayla, A4'e basar","Temiz bir tarayıcı: saklı tema, yazı boyu, genişlik ya da sabitlenmiş çekmece yok. Koyu tema kâğıda geçmez; okurun süzdüğü bir tablo bütün satırlarıyla basılır."],["Sayfaları numaralar","Her yaprağın alt kenar boşluğunda sayfa numarası ve toplam."],["Blokları bölmez","Başlık, ardından gelen blokla kalır. Figür, kod bloğu ya da uyarı kutusu bölünmez. Uzun bir tablo satır aralarından bölünür ve sütun başlıkları her yaprağın tepesinde yinelenir."],["Ekranı geride bırakır","Kenar çubuğu, ray, köşe düğmeleri ve araç çubukları basılmaz. Bir web bağlantısı adresini sözcüklerinin ardına yazar ve tıklanabilir kalır; başlıklar PDF'in yer imleri olur."]]}
+{"headers":["PDF ne yapar","Neden"],"rows":[["Kit her şeyi çizene kadar bekler","Grafikler, diyagramlar ve formüller farklı anlarda biter; sabit bir bekleme hangisi o an bitmişse onu basar. Komut sayfanın kendi işaretlerini bekler: çizicinin yürüyüşü, her figürün çizilmesi (okur için bekletilen figürler, baskıda olduğu gibi şimdi çizilir), süren iş kalmaması, her diyagramın çizilmesi ve fontların yüklenmesi. Oraya hiç varamayan bir sayfa hatadır; delikli bir PDF değil."],["Ağı reddeder","Yerel dosya olmayan her istek reddedilir ve çıktıda adıyla söylenir. Kit, mermaid, Prism, KaTeX ve yazı yüzleri üretilen sayfanın yanındaki yerel kopyadan gelir; PDF'e gömülen fontlar o kopyadakilerdir."],["Açık temayla, A4'e basar","Temiz bir tarayıcı: saklı tema, yazı boyu, genişlik ya da sabitlenmiş çekmece yok. Koyu tema kâğıda geçmez; okurun süzdüğü bir tablo bütün satırlarıyla basılır."],["Sayfaları numaralar","Her yaprağın alt kenar boşluğunda sayfa numarası ve toplam."],["Blokları bölmez","Başlık, ardından gelen blokla kalır. Figür, kod bloğu ya da uyarı kutusu bölünmez. Uzun bir tablo satır aralarından bölünür ve sütun başlıkları her yaprağın tepesinde yinelenir."],["Ekranı geride bırakır","Kenar çubuğu, ray, köşe düğmeleri ve araç çubukları basılmaz. Bir web bağlantısı adresini sözcüklerinin ardına yazar ve tıklanabilir kalır. Başka bir sayfaya ya da dosyaya giden bağlantının yalnızca sözcükleri kalır, çünkü PDF onlar olmadan yola çıkar. Başlıklar PDF'in yer imleri olur."]]}
 ```
 
 Sayfa kuralları `chrome.css`'tedir (`@page` ve `@media print`); tarayıcıdan
