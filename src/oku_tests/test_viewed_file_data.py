@@ -84,3 +84,24 @@ def test_a_file_with_no_data_block_costs_nothing(tmp_path: Path) -> None:
     root = make_project(tmp_path)
     (root / "notes" / "note.md").write_text("# Note\n\nJust prose.\n", encoding="utf-8")
     assert "_file_data" not in _page(root)["m"]
+
+
+def test_one_table_naming_its_own_headers_leaves_the_next_one_the_files(tmp_path: Path) -> None:
+    """Both take one fill, kept by the file and the kind. Computed for the
+    first table, it had no headers when that one wrote its own, and the
+    second was drawn without any."""
+    root = make_project(tmp_path)
+    (root / "notes" / "note.md").write_text(
+        '```oku-table\n{"src":"data/orders.csv","headers":["Side","Count"]}\n```\n\n'
+        '```oku-table\n{"src":"data/orders.csv"}\n```\n',
+        encoding="utf-8",
+    )
+    fill = _page(root)["m"]["_file_data"]["notes/data/orders.csv"]["table"]["fill"]
+    assert fill == {"rows": [["north", "3"], ["south", "5"]], "headers": ["label", "value"]}
+
+
+def test_rows_past_the_budget_are_said_not_carried(tmp_path: Path, monkeypatch) -> None:
+    root = make_project(tmp_path)
+    monkeypatch.setattr(cli, "MAX_FILE_ASSET_BYTES", 80)
+    data = _page(root)["m"]["_file_data"]["notes/data/orders.csv"]
+    assert "fill" in data["table"] and data["chart:rows"] == {"error": "data-over-budget"}
