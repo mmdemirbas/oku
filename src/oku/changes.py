@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import collections
 import re
+import subprocess
 from pathlib import Path
 
 _FENCE_OPEN_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
@@ -126,6 +127,8 @@ def resolve(rev: str, cwd: Path, git) -> Since | str:
         info = git(["log", "-1", "--format=%H %h %cs", rev, "--"], cwd=cwd, timeout=5)
     except OSError as e:
         return f"git could not be run ({e})."
+    except subprocess.TimeoutExpired as e:
+        return f"git did not answer within {e.timeout:g} s."
     parts = info.stdout.split() if info.returncode == 0 else []
     if len(parts) != 3:
         return f"`{rev}` is not a commit in this repository."
@@ -143,7 +146,7 @@ def annotate(page: dict, source: Path, since: Since, block_lines: dict[int, int]
     try:
         new = source.read_text(encoding="utf-8")
         shown = git(["show", f"{since.rev}:{rel}"], cwd=since.toplevel, timeout=10)
-    except (OSError, UnicodeDecodeError):
+    except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired):
         return False
     old = shown.stdout if shown.returncode == 0 else None
     ranges, removed = changed_ranges(old, new)
