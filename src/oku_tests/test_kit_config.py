@@ -235,3 +235,21 @@ def test_oku_spec_prints_every_key_the_schema_declares(capsys) -> None:
     # resolve: a command named in a warning and answering nothing is the
     # same dead end one layer along.
     assert "kit-invalid" in out
+
+
+def test_a_value_of_the_wrong_shape_is_dropped_and_not_half_read(tmp_path, monkeypatch, capsys) -> None:
+    """`kit-invalid` says such a value is dropped. A list for `style` stopped
+    the build with a traceback, and a string for `languages` was read letter
+    by letter, so every page was in the language `t`."""
+    import argparse
+
+    from oku import cli
+
+    (tmp_path / "kit.json").write_text(
+        '{"name":"X","style":["calm"],"languages":"tr","domains":"web","skip_dirs":"tmp"}', encoding="utf-8"
+    )
+    (tmp_path / "p.md").write_text("---\ntitle: P\nsummary: s\n---\n\n## P\n\nx\n", encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(cli, "pagefind_index", lambda site: False)
+    assert cli.cmd_build(argparse.Namespace(no_vendor=True, allow_errors=False)) == 0, capsys.readouterr().out
+    assert '<html lang="en"' in (tmp_path / "dist" / "standalone" / "p.html").read_text(encoding="utf-8")
