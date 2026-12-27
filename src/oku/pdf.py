@@ -171,7 +171,11 @@ def _print_in(browser, html: Path, out: Path, paper: str, timeout_ms: int) -> di
             blocked.append(url)
             route.abort()
 
-    ctx = browser.new_context(viewport=_VIEWPORT, color_scheme="light", reduced_motion="reduce")
+    # Not `reduced_motion="reduce"`: chrome.css answers it with a very short
+    # transition on every element, and Mermaid, which sets a size and measures
+    # it at once, read the size from before. The labels came out as specks.
+    # Print turns transitions and animations off itself.
+    ctx = browser.new_context(viewport=_VIEWPORT, color_scheme="light")
     try:
         # A stored dark theme would win over the colour scheme; a fresh
         # context has none, and this says so rather than relying on it.
@@ -180,7 +184,6 @@ def _print_in(browser, html: Path, out: Path, paper: str, timeout_ms: int) -> di
         page = ctx.new_page()
         page.on("request", lambda r: requests.append(r.url))
         page.on("pageerror", lambda e: errors.append(str(e)[:200]))
-        page.emulate_media(media="print")
         page.goto(html.as_uri(), wait_until="load")
         try:
             page.wait_for_function(_WALKED, timeout=timeout_ms)
@@ -203,6 +206,10 @@ def _print_in(browser, html: Path, out: Path, paper: str, timeout_ms: int) -> di
         theme = page.evaluate("() => document.documentElement.getAttribute('data-theme')")
         problems = page.evaluate(cli._VERIFY_PROBE)
         page.evaluate(_DROP_LOCAL_LINKS)
+        # Only now: a reader who prints from the browser prints what the
+        # screen drew, and this prints the same.
+        page.emulate_media(media="print")
+        page.evaluate(_FONTS_AND_FRAMES)
         data = page.pdf(prefer_css_page_size=True, print_background=True, outline=True, tagged=True)
     finally:
         ctx.close()

@@ -50,6 +50,14 @@ def tally(rows):
 E = mc^2
 ```
 
+<details><summary>More</summary>
+
+Folded prose with the word Foxglove.
+
+</details>
+
+[a neighbour](neighbour.md), [the ledger](#ledger), [the web](https://example.com/page) and ığüşöç İĞÜŞÖÇ.
+
 ## Ledger {{#ledger}}
 
 | Ledgerkey | Amount |
@@ -60,7 +68,7 @@ E = mc^2
 # ---------------------------------------------------------------- reading
 
 _OBJ = re.compile(rb"(\d+) 0 obj(.*?)endobj", re.S)
-_STREAM = re.compile(rb"stream\r?\n(.*?)\r?\nendstream", re.S)
+_STREAM = re.compile(rb"stream\r?\n(.*?)endstream", re.S)
 
 
 def _objects(data: bytes) -> dict[int, tuple[bytes, bytes]]:
@@ -71,7 +79,9 @@ def _objects(data: bytes) -> dict[int, tuple[bytes, bytes]]:
         head = body[: sm.start()] if sm else body
         raw = sm.group(1) if sm else b""
         if sm and b"/FlateDecode" in head:
-            raw = zlib.decompress(raw)
+            # An object, not `decompress`: the line end before `endstream` is
+            # left on, since the data itself may end in the same byte.
+            raw = zlib.decompressobj().decompress(raw)
         objs[int(m.group(1))] = (head, raw)
     return objs
 
@@ -99,8 +109,9 @@ def _ref(head: bytes, key: bytes) -> int | None:
     return int(m.group(1)) if m else None
 
 
-def pdf_pages_text(data: bytes) -> list[str]:
-    """The text on each page, in page order, glyph by glyph."""
+def pdf_pages_runs(data: bytes) -> list[list[tuple[str, float]]]:
+    """Each page's text runs, in page order, with the size a run is drawn at
+    in points: the font size times whatever the transforms around it do."""
     objs = _objects(data)
     pages = []
     for head, _ in objs.values():
@@ -119,17 +130,38 @@ def pdf_pages_text(data: bytes) -> list[str]:
         cm = re.search(rb"/Contents\s*(?:(\d+) 0 R|\[(.*?)\])", head, re.S)
         nums = [int(cm.group(1))] if cm.group(1) else [int(n) for n in re.findall(rb"(\d+) 0 R", cm.group(2))]
         content = b"".join(objs[n][1] for n in nums)
-        text, cmap = [], {}
-        for tok in re.finditer(rb"/([A-Za-z0-9_.+-]+)\s+[\d.]+\s+Tf|<([0-9A-Fa-f]*)>|(ET)", content):
+        runs: list[tuple[str, float]] = []
+        text: list[str] = []
+        cmap: dict[bytes, str] = {}
+        size, tm, scale, saved = 0.0, 1.0, 1.0, []
+        num = rb"(-?[\d.]+)\s+"
+        tokens = (
+            rb"/([A-Za-z0-9_.+-]+)\s+([\d.]+)\s+Tf|<([0-9A-Fa-f]*)>|(?<![\w/])(ET|q|Q)(?!\w)|"
+            + num * 6
+            + rb"(cm|Tm)(?!\w)"
+        )
+        for tok in re.finditer(tokens, content):
             if tok.group(1):
-                cmap = fonts.get(tok.group(1), {})
-            elif tok.group(3):
-                text.append(" ")
+                cmap, size = fonts.get(tok.group(1), {}), float(tok.group(2))
+            elif tok.group(4) == b"q":
+                saved.append(scale)
+            elif tok.group(4) == b"Q":
+                scale = saved.pop() if saved else scale
+            elif tok.group(4) == b"ET":
+                runs.append(("".join(text), size * tm * scale))
+                text, tm = [], 1.0
+            elif tok.group(11):
+                a, b, c, d = (float(tok.group(k)) for k in (5, 6, 7, 8))
+                by = abs(a * d - b * c) ** 0.5
+                if tok.group(11) == b"cm":
+                    scale *= by
+                else:
+                    tm = by
             else:
-                raw = bytes.fromhex(tok.group(2).decode())
+                raw = bytes.fromhex(tok.group(3).decode())
                 width = len(next(iter(cmap))) if cmap else 2
                 text.extend(cmap.get(raw[i : i + width], "") for i in range(0, len(raw), width))
-        pages.append("".join(text))
+        pages.append(runs)
     return pages
 
 
@@ -143,6 +175,7 @@ def _squash(s: str) -> str:
 def test_a_page_prints_whole_from_local_files(tmp_path: Path, browser) -> None:
     md = tmp_path / "ledger.md"
     md.write_text(PAGE, encoding="utf-8")
+    (tmp_path / "neighbour.md").write_text("---\ntitle: N\n---\n\nx\n", encoding="utf-8")
     report = cli.check_buffer(md, PAGE)
     assert not [i for i in report["issues"] if i["severity"] == "error"], report["issues"]
 
@@ -157,7 +190,8 @@ def test_a_page_prints_whole_from_local_files(tmp_path: Path, browser) -> None:
     assert 2 <= stats["pages"] <= 6, stats["pages"]
     assert stats["theme"] == "light"
 
-    pages = [_squash(t) for t in pdf_pages_text(data)]
+    drawn = pdf_pages_runs(data)
+    pages = [_squash("".join(t for t, _ in runs)) for runs in drawn]
     assert len(pages) == stats["pages"]
     whole = "".join(pages)
     # Prose, the chart's labels, the diagram's nodes, the code, the table.
@@ -167,10 +201,16 @@ def test_a_page_prints_whole_from_local_files(tmp_path: Path, browser) -> None:
         "Sorrelgate",
         "Thistlebank",
         "Bramblecount",
+        "Foxglove",  # the body of a closed <details>: paper cannot open it
+        "ığüşöçİĞÜŞÖÇ",
         "row000",
         f"row{ROWS - 1:03d}",
     ):
         assert word in whole, f"{word} is not in the PDF"
+    # A diagram whose labels were measured wrong kept its words at a tenth
+    # of their size, so finding them is not enough.
+    sizes = [size for runs in drawn for t, size in runs if "Sorrel" in t]
+    assert sizes and min(sizes) >= 6, sizes
     # The column labels repeat on every sheet the table runs onto.
     table_pages = [p for p in pages if re.search(r"row\d{3}", p)]
     assert len(table_pages) >= 2, "the fixture table did not run onto a second sheet"
@@ -186,9 +226,16 @@ def test_a_page_prints_whole_from_local_files(tmp_path: Path, browser) -> None:
     # The type is the vendored type, embedded.
     fonts = set(re.findall(rb"/BaseFont\s*/[A-Z]{6}\+([A-Za-z0-9-]+)", data))
     names = b" ".join(fonts)
-    for face in (b"Literata", b"Inter", b"JetBrains", b"KaTeX"):
+    for face in (b"Atkinson", b"Bricolage", b"JetBrains", b"KaTeX"):
         assert face in names, f"{face.decode()} is not embedded: {sorted(fonts)}"
     assert b"/FontFile2" in data or b"/FontFile3" in data
+
+    # A link to a neighbouring page pointed into the directory this one was
+    # built in, gone when the command ends. The web link is kept, which
+    # says the scan reads links at all.
+    uris = re.findall(rb"/URI\s*\((.*?)\)", data)
+    assert b"https://example.com/page" in uris, uris
+    assert not [u for u in uris if u.startswith(b"file:")], uris
 
     # Nothing left the machine. The request listener fired (the page asked
     # for its kit files), and the one remote request the page makes — its
@@ -198,3 +245,33 @@ def test_a_page_prints_whole_from_local_files(tmp_path: Path, browser) -> None:
     assert remote == [REMOTE], remote
     assert stats["blocked"] == [REMOTE], stats["blocked"]
     assert not stats["errors"], stats["errors"]
+    assert not [p for p in stats["problems"] if "remote" not in p], stats["problems"]
+
+
+def test_a_dark_reader_prints_dark_words_on_white(tmp_path: Path, browser) -> None:
+    """Cmd-P from a page read in the dark theme, which `oku pdf` itself
+    never meets: every line of text is dark, on a sheet with no fill."""
+    text = "---\ntitle: Night\nsummary: s\n---\n\n> [!WARNING]\n> Careful.\n\n## A\n\nProse and `code`.\n\n| K | V |\n| --- | --- |\n| a | b |\n\n```python\nx = 1\n```\n"
+    md = tmp_path / "night.md"
+    md.write_text(text, encoding="utf-8")
+    html = okupdf.build_page(md, text, tmp_path / "build")
+    ctx = browser.new_context(color_scheme="dark")
+    try:
+        page = ctx.new_page()
+        page.goto(html.as_uri())
+        page.wait_for_function("() => window.__okuRendered === true")
+        assert page.evaluate("() => document.documentElement.getAttribute('data-theme')") == "dark"
+        probe = """() => {
+          const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+          const light = (v) => { c.clearRect(0, 0, 1, 1); c.fillStyle = v; c.fillRect(0, 0, 1, 1);
+            const [r, g, b] = c.getImageData(0, 0, 1, 1).data; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          return [...document.querySelectorAll('main h1, main h2, main p, main td, main th, main pre code')]
+            .filter((e) => e.getClientRects().length)
+            .map((e) => [e.tagName, light(getComputedStyle(e).color)]); }"""
+        assert max(v for _, v in page.evaluate(probe)) > 150, "the page is not dark on screen"
+        page.emulate_media(media="print")
+        words = page.evaluate(probe)
+        assert len(words) >= 6 and max(v for _, v in words) < 130, words
+        assert page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(255, 255, 255)"
+    finally:
+        ctx.close()
