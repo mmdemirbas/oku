@@ -8056,7 +8056,7 @@ function initReadingAids() {
    their browser/IDE isn't serving a stale cached copy:
        console look for: [oku] kit boot · build=...
    The console.info emits once per page load; cheap insurance. */
-var __okuKitBuild = '2026-12-27-r137';
+var __okuKitBuild = '2026-12-27-r138';
 
 var __okuDocsRoot = (function () {
   // Explicit override wins. Use this for pages that live outside the
@@ -16743,7 +16743,6 @@ var __mermaidLoader = (function () {
     }
     var vars = mermaidPalette(series, soft, {
       // A mark carries white in light and the page's own dark in dark.
-      onMark: isDark ? bg : '#ffffff',
       text: text, textSoft: textSoft, bg: bg, border: border,
       accent: series[0], accentSoft: soft[0], accentStrong: series[0], surface: surface, surface2: surface2, dark: isDark,
       // A mark carries white in light and the page's own dark in dark.

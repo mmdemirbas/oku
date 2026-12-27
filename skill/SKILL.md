@@ -62,8 +62,7 @@ flowchart LR
 
 - `##` opens a section (TOC, rail); `###` inside it; never deeper than H4.
 - A typed fence holds ONE JSON object. Charts and tables colour
-  themselves: leave `color` out unless it states a status (over budget,
-  at risk), never to tell categories apart.
+  themselves: leave `color` out unless `oku spec` shows it there.
 - A data table is a plain GFM table: filter, sort, group-by on any
   column and card / list views come free, nothing to configure. Long
   rows live in a .csv / .tsv / .json beside the page:
