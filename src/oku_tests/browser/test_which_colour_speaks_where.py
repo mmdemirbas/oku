@@ -45,6 +45,8 @@ Text with a [link](#second).
 ```oku-kpi-grid
 {{"tiles":[{{"num":"1","label":"a"}},{{"num":"2","label":"b"}},{{"num":"3","label":"c"}},{{"num":"4","label":"d"}}]}}
 ```
+
+{"Text. " * 800}
 """
 
 
@@ -71,9 +73,10 @@ def _open(browser, base, *, width=1440, height=900, theme="light", touch=False):
     return ctx, page
 
 
-# A colour as numbers, whatever notation the browser hands back.
+# A colour as numbers, whatever notation the browser hands back, over
+# white: a neutral fill is the ink at 8% and carries the ink's own hue.
 RGB = """const rgb = (c) => { const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
-  x.fillStyle = c; x.fillRect(0, 0, 1, 1); return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
+  for (const f of ['#fff', c]) { x.fillStyle = f; x.fillRect(0, 0, 1, 1); } return [...x.getImageData(0, 0, 1, 1).data].slice(0, 3); };
   const v = (el, name) => rgb(getComputedStyle(el).getPropertyValue(name).trim());"""
 
 

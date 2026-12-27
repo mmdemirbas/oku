@@ -52,6 +52,8 @@ from oku import cli
 
 pytestmark = pytest.mark.browser
 
+STYLES = [style["name"] for style in cli.kit_styles()]
+
 # One long unbreakable token, in every primitive that lays out a grid.
 LONG = _SHARED_LONG
 
@@ -240,8 +242,15 @@ class TestEveryPrimitiveTakesALongToken:
             assert f"```{fence}" in md, fence
         assert md.count(LONG) > 40, md.count(LONG)
 
+    @pytest.fixture(params=STYLES)
+    def style(self, request, page) -> str:
+        """Every style is measured: each brings its own faces, sizes and
+        card padding, and a card bleeds by its padding."""
+        page.add_init_script(f"localStorage.setItem('oku-style', '{request.param}')")
+        return request.param
+
     @pytest.mark.parametrize("width", [1440, 360, 320])
-    def test_no_primitive_widens_the_page(self, page, every_primitive_page, width) -> None:
+    def test_no_primitive_widens_the_page(self, page, style, every_primitive_page, width) -> None:
         page.set_viewport_size({"width": width, "height": 900})
         page.goto(every_primitive_page.as_uri(), wait_until="load")
         page_quiet(page)
@@ -252,10 +261,11 @@ class TestEveryPrimitiveTakesALongToken:
         )
 
     @pytest.mark.parametrize("width", [1440, 360])
-    def test_nothing_escapes_its_column(self, page, every_primitive_page, width) -> None:
+    def test_nothing_escapes_its_column(self, page, style, every_primitive_page, width) -> None:
         page.set_viewport_size({"width": width, "height": 900})
         page.goto(every_primitive_page.as_uri(), wait_until="load")
         page_quiet(page)
+        assert page.evaluate("document.documentElement.dataset.okuStyle") == style
         got = page.evaluate(OVERFLOW)
 
         assert got["over"] == [], f"outside the viewport at {width}px with no scroller: {got['over']}"

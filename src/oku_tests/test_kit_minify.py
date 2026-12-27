@@ -93,7 +93,7 @@ def test_the_build_still_reads_its_stamp_out_of_a_built_tree(tmp_path: Path) -> 
 
 
 def test_the_font_rewrites_still_find_every_face() -> None:
-    source = (cli.KIT_DIR / "chrome.css").read_text(encoding="utf-8")
+    source = cli.kit_source("chrome.css")
     shipped = cli.kit_file_text("chrome.css")
     assert len(cli._FONT_URL_RE.findall(shipped)) == len(cli._FONT_URL_RE.findall(source)) > 0
     assert len(cli._FONT_FACE_RE.findall(shipped)) == len(cli._FONT_FACE_RE.findall(source)) > 0

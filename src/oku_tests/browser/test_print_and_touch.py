@@ -60,8 +60,12 @@ PAGE = (
     "> [!NOTE]\n> A callout, which paints its own surface.\n"
 )
 
+# Painted and read back: a tint computes to `color(srgb 0.9 …)`, whose
+# numbers are not the 0-255 the string form of an rgb() carries.
 LUM = """(c) => {
-  const m = String(c).match(/[\\d.]+/g).map(Number);
+  const x = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+  x.fillStyle = c; x.fillRect(0, 0, 1, 1);
+  const m = x.getImageData(0, 0, 1, 1).data;
   const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); };
   return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]);
 }"""

@@ -22,6 +22,10 @@
       "type": "string",
       "description": "Default accent for every page in this tree. A page may still override with its own `accent`, but a tree whose pages each pick a different colour is an inconsistency, not a design — `oku check` warns about it."
     },
+    "style": {
+      "type": "string",
+      "description": "The visual style: spectrum (the default: coloured section cards), calm (prose on the page itself, only figures on sheets) or cards (white section cards, one accent). Applies to every page in this tree; a page's own `style` wins over it, and a reader's choice in the presentation menu wins over both."
+    },
     "audience": {
       "type": "string",
       "description": "Default reader for every page in this tree (Author, Maintainer, …). Surfaced in the cover meta line. A page may override."

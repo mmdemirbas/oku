@@ -24,7 +24,9 @@ from pathlib import Path
 
 import pytest
 
-CSS = Path(__file__).resolve().parents[2] / "kit" / "chrome.css"
+from oku import cli
+
+STYLES = [style["name"] for style in cli.kit_styles()]
 
 # SC 1.4.11 — graphical objects and UI components.
 MIN_RATIO = 3.0
@@ -59,9 +61,34 @@ def contrast_ratio(a: str, b: str) -> float:
     return (lighter + 0.05) / (darker + 0.05)
 
 
-@pytest.fixture(scope="module")
-def css() -> str:
-    return CSS.read_text(encoding="utf-8")
+def style_css(style: str) -> str:
+    """chrome.css with the values a style's layer puts over its tokens, so
+    every reader below sees two declarations of a token, light then dark,
+    whichever style it is asking about."""
+    css = (cli.KIT_DIR / "chrome.css").read_text(encoding="utf-8")
+    if style == STYLES[0]:
+        return css
+    layer = (cli.KIT_DIR / "styles" / f"{style}.css").read_text(encoding="utf-8")
+    scope = rf':root:where\(\[data-oku-style="{style}"\]\)'
+    for index, dark in enumerate(("", r'\[data-theme="dark"\]')):
+        block = re.search(rf"^{scope}{dark} \{{(.*?)^\}}", layer, re.S | re.M)
+        assert block, f"{style}.css has no {'dark' if dark else 'light'} token block"
+        for name, value in re.findall(r"(--[\w-]+):\s*(#[0-9a-fA-F]{6})\s*;", block.group(1)):
+            found = list(re.finditer(rf"{re.escape(name)}:\s*(#[0-9a-fA-F]{{6}})\s*;", css))
+            assert len(found) == 2, f"{style}.css sets {name}, which chrome.css declares {len(found)} times"
+            css = css[: found[index].start(1)] + value + css[found[index].end(1) :]
+    return css
+
+
+@pytest.fixture(scope="module", params=STYLES)
+def css(request) -> str:
+    return style_css(request.param)
+
+
+def _mix(a: str, share: float, b: str) -> str:
+    """`color-mix(in srgb, a share, b)` as the browser computes it."""
+    pair = [[int(c[i : i + 2], 16) for i in (1, 3, 5)] for c in (a, b)]
+    return "#" + "".join(f"{round(x * share + y * (1 - share)):02x}" for x, y in zip(*pair, strict=True))
 
 
 @pytest.fixture(scope="module")
@@ -334,3 +361,68 @@ def test_the_default_accent_is_readable_as_a_link(css, surfaces, theme) -> None:
     for surface in ("--bg", "--surface"):
         ratio = contrast_ratio(accent, surfaces[theme][surface])
         assert ratio >= MIN_TEXT_RATIO, f"{theme} default --accent on {surface} is {ratio:.2f}:1"
+
+
+# ---------- colour as text on its own tint ----------
+#
+# A section's hue, a status and an accent are each written on a tint of
+# themselves: a contents row, a number tile, a callout's title. The recipes
+# are chrome.css's and the styles'; the shares are restated here because a
+# test that parsed them would agree with any value they were changed to.
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("step", range(1, 9))
+def test_a_hue_is_readable_on_its_own_tint(theme, step) -> None:
+    """--hue-ink on a tile (14%), on the active contents row (13%), and on
+    the tile lying on that row. Only the default style has a ramp; the
+    others point every step at the accent."""
+    css = style_css(STYLES[0])
+    index = 0 if theme == "light" else 1
+    hue, text, surface = (_hex_tokens(css, t)[index] for t in (f"--hue-{step}", "--text", "--surface"))
+    row = _mix(hue, 0.13, surface)
+    ink = _mix(hue, 0.70, text)
+    for name, plate in {"sheet": surface, "row": row, "tile on the row": _mix(hue, 0.14, row)}.items():
+        ratio = contrast_ratio(ink, plate)
+        assert ratio >= MIN_TEXT_RATIO, f"{theme} --hue-{step} as text on the {name} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize("token", ["--warning", "--danger", "--success"])
+def test_a_verdict_is_readable_wherever_it_is_written(css, theme, token) -> None:
+    """On the page, on a sheet and on its own soft plate."""
+    index = 0 if theme == "light" else 1
+    colour = _hex_tokens(css, token)[index]
+    for plate in ("--bg", "--surface", f"{token}-soft"):
+        ratio = contrast_ratio(colour, _hex_tokens(css, plate)[index])
+        assert ratio >= MIN_TEXT_RATIO, f"{theme} {token} on {plate} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+@pytest.mark.parametrize(
+    "token", ["--accent", "--warning-fill", "--danger-fill", "--success-fill", "--important"]
+)
+def test_a_callout_title_is_readable_on_every_plate_a_style_gives_it(css, theme, token) -> None:
+    """The title is the type's colour a step toward the ink. Its plate is
+    the page (calm), a 9% tint (cards) or a 12% tint (the default)."""
+    index = 0 if theme == "light" else 1
+    colour, text, surface, bg = (_hex_tokens(css, t)[index] for t in (token, "--text", "--surface", "--bg"))
+    title = _mix(colour, 0.70, text)
+    for plate in (bg, surface, _mix(colour, 0.12, surface), _mix(colour, 0.12, bg)):
+        ratio = contrast_ratio(title, plate)
+        assert ratio >= MIN_TEXT_RATIO, f"{theme} {token} as a title on {plate} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", list(ACCENT_THEMES))
+@pytest.mark.parametrize("token", ["teal", "amber", "indigo", "rose", "violet", "green", "slate"])
+def test_an_accent_is_readable_on_its_own_tint(css, palettes, theme, token) -> None:
+    """The one-accent styles write the eyebrow, the summary's label and the
+    current page's row in --accent-strong, a step toward the ink, on tints
+    of the accent up to 24% (the corner of the summary card)."""
+    key, _, strong_key, index = ACCENT_THEMES[theme]
+    text, surface, bg = (_hex_tokens(css, t)[index] for t in ("--text", "--surface", "--bg"))
+    accent = palettes[token][key]
+    ink = _mix(palettes[token][strong_key], 0.85, text)
+    for plate in (bg, surface, _mix(accent, 0.13, surface), _mix(accent, 0.24, surface)):
+        ratio = contrast_ratio(ink, plate)
+        assert ratio >= MIN_TEXT_RATIO, f"{theme} {token} on {plate} is {ratio:.2f}:1"

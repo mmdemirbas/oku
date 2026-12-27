@@ -192,7 +192,7 @@ def test_the_fonts_are_shared_not_inlined(built) -> None:
     """
     page = built / "standalone" / "page.html"
     shared = built / "standalone" / "_oku" / "vendor" / "fonts"
-    assert sorted(p.name for p in shared.glob("*.woff2")) == sorted(n for n, _pkg in cli._VENDOR_FONTS)
+    assert sorted(p.name for p in shared.glob("*.woff2")) == sorted(cli._kit_fonts())
     assert "data:font" not in page.read_text(encoding="utf-8"), "a font got inlined"
 
 
@@ -202,7 +202,7 @@ def test_a_standalone_page_points_at_the_copy_beside_it(built) -> None:
     silently gets the system stack."""
     html = (built / "standalone" / "page.html").read_text(encoding="utf-8")
     urls = re.findall(r'url\("([^"]*fonts/[^"]+)"\)', html)
-    assert len(urls) == len(cli._VENDOR_FONTS), urls
+    assert len(urls) == len(cli._kit_fonts()), urls
     for u in urls:
         assert u.startswith("_oku/vendor/fonts/"), u
         assert (built / "standalone" / u).is_file(), u
@@ -211,7 +211,7 @@ def test_a_standalone_page_points_at_the_copy_beside_it(built) -> None:
 def test_the_site_stylesheet_keeps_its_own_relative_urls(built) -> None:
     css = (built / "site" / "_oku" / "chrome.css").read_text(encoding="utf-8")
     urls = re.findall(r'url\("([^"]*fonts/[^"]+)"\)', css)
-    assert len(urls) == len(cli._VENDOR_FONTS), urls
+    assert len(urls) == len(cli._kit_fonts()), urls
     for u in urls:
         assert (built / "site" / "_oku" / u).is_file(), u
 
@@ -230,7 +230,7 @@ def test_no_kit_file_names_a_font_host() -> None:
     a page did not reach out on the run that was watched."""
     named = []
     for f in cli.KIT_FILES:
-        text = (KIT / f).read_text(encoding="utf-8")
+        text = cli.kit_source(f)
         text = _rules_only(text) if f.endswith(".css") else text
         for host in ("fonts.googleapis.com", "fonts.gstatic.com", "use.typekit", "fontsource"):
             if host in text:
@@ -239,32 +239,34 @@ def test_no_kit_file_names_a_font_host() -> None:
 
 
 def test_the_stylesheet_declares_every_face_it_vendors() -> None:
-    css = _rules_only((KIT / "chrome.css").read_text(encoding="utf-8"))
-    for name, _pkg in cli._VENDOR_FONTS:
+    css = _rules_only(cli.kit_source("chrome.css"))
+    for name in cli._kit_fonts():
         assert f'url("vendor/fonts/{name}")' in css, name
-    assert css.count("@font-face") == len(cli._VENDOR_FONTS)
+    assert css.count("@font-face") == len(cli._kit_fonts())
 
 
 def test_without_the_fonts_the_rules_are_dropped_rather_than_repointed(monkeypatch) -> None:
     """A shipped @font-face whose file is absent costs a failed request
     per page for a fallback the font-family declarations already give."""
-    css = (KIT / "chrome.css").read_text(encoding="utf-8")
-    monkeypatch.setattr(cli, "vendor_fonts_present", lambda: False)
+    css = cli.kit_source("chrome.css")
+    monkeypatch.setattr(
+        cli, "_absent_font_families", lambda: {cli._font_family_of(n) for n in cli._kit_fonts()}
+    )
     out = _rules_only(cli._retarget_font_urls(css, "../_oku/vendor/"))
     css = _rules_only(css)
     assert "@font-face" not in out
     assert "vendor/fonts/" not in out
     # Everything else survives: this drops rules, it does not edit the
     # stylesheet.
-    assert out.count("font-family") == css.count("font-family") - len(cli._VENDOR_FONTS)
+    assert out.count("font-family") == css.count("font-family") - len(cli._kit_fonts())
     assert ":root" in out and "--accent" in out
 
 
 def test_with_the_fonts_every_url_is_repointed(monkeypatch) -> None:
-    css = (KIT / "chrome.css").read_text(encoding="utf-8")
-    monkeypatch.setattr(cli, "vendor_fonts_present", lambda: True)
+    css = cli.kit_source("chrome.css")
+    monkeypatch.setattr(cli, "_absent_font_families", set)
     out = cli._retarget_font_urls(css, "../../_oku/vendor/")
-    assert out.count('url("../../_oku/vendor/fonts/') == len(cli._VENDOR_FONTS)
+    assert out.count('url("../../_oku/vendor/fonts/') == len(cli._kit_fonts())
     assert 'url("vendor/fonts/' not in out
 
 
@@ -274,7 +276,7 @@ def test_half_a_font_set_counts_as_none(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(cli, "vendor_dir", lambda: tmp_path)
     fonts = tmp_path / "fonts"
     fonts.mkdir()
-    names = [n for n, _pkg in cli._VENDOR_FONTS]
+    names = cli._kit_fonts()
     for n in names[:-1]:
         (fonts / n).write_bytes(b"wOF2")
     assert cli.vendor_fonts_present() is False

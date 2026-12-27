@@ -4268,6 +4268,47 @@ var __okuChromeMenu = (function () {
     }
   });
 
+  /* Style: the page's own, then every style the kit has. Auto is where
+     a reader starts, and the way back to what the author chose, as System
+     is for the theme. */
+  register({
+    id: 'style', order: 25,
+    html: function () {
+      var stops = [{ name: '', label: 'Auto' }].concat(window.__okuStyles || []);
+      return '<div class="okt-menu-row" data-row="style">' +
+        '<span class="okt-menu-label">' + menuWord('Style') + '</span>' +
+        '<div class="okt-menu-seg" role="group">' +
+          stops.map(function (s) {
+            return '<button type="button" data-style-choice="' + s.name + '" aria-pressed="false">' +
+                   menuWord(s.label) + '</button>';
+          }).join('') +
+        '</div>' +
+      '</div>';
+    },
+    wire: function (root) {
+      root.querySelectorAll('[data-style-choice]').forEach(function (b) {
+        b.addEventListener('click', function () {
+          __okuStyle.choose(b.getAttribute('data-style-choice'));
+          // Diagrams read colours and faces off the page, so a new style
+          // is a new theme to them. A chart's labels follow by themselves
+          // and may be wider in the new face: the layout read asks for it,
+          // and the fit waits until it has arrived.
+          announceTheme();
+          void document.body.offsetHeight;
+          document.querySelectorAll('oku-chart').forEach(function (c) {
+            if (c._fitTextToViewBox) __okuScheduleFit(function () { c._fitTextToViewBox(); });
+          });
+        });
+      });
+    },
+    sync: function (root) {
+      var now = __okuStyle.chosen() || '';
+      root.querySelectorAll('[data-style-choice]').forEach(function (b) {
+        b.setAttribute('aria-pressed', b.getAttribute('data-style-choice') === now ? 'true' : 'false');
+      });
+    }
+  });
+
   /* The panel follows the state through the events the setters already
      fire, and never through the click handler that happened to call
      one. The theme case is the one that proves the rule — the OS can

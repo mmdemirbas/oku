@@ -1,0 +1,130 @@
+/* oku style: cards
+ *
+ * Every section is a white card on a quiet grey-green field, under a large
+ * tight title set straight on the field. One accent, spent on the summary,
+ * the eyebrow and the row being read; a callout is a card in its type's
+ * tint. Serif for reading, sans for everything else.
+ *
+ * An override layer over chrome.css; see calm.css for how tokens are
+ * scoped. Its two faces, Inter and Literata, are declared there: every
+ * style ships in one stylesheet, and a face costs nothing until a rule
+ * asks for it.
+ */
+:root:where([data-oku-style="cards"]) {
+  --font-read: 'Literata', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --lh-read: 1.7;
+  --r-xs: 4px; --r-sm: 6px; --r-ctl: 10px; --r-md: 14px; --r-lg: 20px;
+  --fs-read: 18px; --fs-lead: 20px; --fs-h3: 20px; --fs-h2: 31px; --fs-h1: 60px;
+  --card-gap: 28px;
+  --bg: #f3f4f0;
+  --surface: #ffffff;
+  --surface-2: #ebece8;
+  --table-head: #e9ebe6;
+  --text: #1a1e23;
+  --text-soft: #4b525a;
+  --text-faint: #5f666e;
+  --border: #dcdfd9;
+  --border-soft: #e7e9e4;
+  --primary: #1a1e23;
+  --accent: #5457e0;
+  --accent-soft: #e0e7ff;
+  --accent-strong: #4338ca;
+  --shadow-strong: rgba(18, 26, 36, 0.18);
+  --shadow-soft: rgba(18, 26, 36, 0.06);
+  --line-strong: #c5c9c2;
+  --code-bg: #f6f7f4;
+  --card-shadow: 0 0 0 1px var(--hairline), 0 1px 2px var(--shadow-soft), 0 10px 28px -16px var(--shadow-strong);
+}
+@media (max-width: 768px) {
+  :root:where([data-oku-style="cards"]) {
+    --lh-read: 1.65; --r-lg: 16px; --card-gap: 16px;
+    --fs-read: 17px; --fs-lead: 17px; --fs-h3: 19px; --fs-h2: 25px; --fs-h1: 38px;
+  }
+}
+@media not print {
+:root:where([data-oku-style="cards"])[data-theme="dark"] {
+  --bg: #0f1114;
+  --surface: #191c20;
+  --surface-2: #15171a;
+  --table-head: #262a2f;
+  --text: #e6e8eb;
+  --text-soft: #b9bfc7;
+  --text-faint: #8c939b;
+  --border: #2b2f35;
+  --border-soft: #202328;
+  --primary: #e6e8eb;
+  --accent: #a5b4fc;
+  --accent-soft: #1e1b4b;
+  --accent-strong: #c7d2fe;
+  --on-accent: #0f1114;
+  --shadow-strong: rgba(0, 0, 0, 0.5);
+  --shadow-soft: rgba(0, 0, 0, 0.25);
+  --line-strong: #464c54;
+  --code-bg: #15181b;
+}
+}
+/* One accent and no hue per section: every step of the section ramp is the
+   accent. On body, because renderer.js writes the page's own --hue-1 on
+   :root and what body sets is what everything under it inherits. */
+[data-oku-style="cards"] body {
+  --hue-1: var(--accent); --hue-2: var(--accent); --hue-3: var(--accent); --hue-4: var(--accent);
+  --hue-5: var(--accent); --hue-6: var(--accent); --hue-7: var(--accent); --hue-8: var(--accent);
+  --hue: var(--accent);
+  --hue-ink: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
+}
+
+/* The title stands on the field. The eyebrow is the accent's one place
+   there: a tinted pill. */
+[data-oku-style="cards"] header.cover {
+  overflow: visible;
+  margin: 0 0 40px; padding: 6px 0 14px;
+  border-radius: 0; background: none; box-shadow: none;
+}
+[data-oku-style="cards"] header.cover::before,
+[data-oku-style="cards"] header.cover .eyebrow::before { content: none; }
+[data-oku-style="cards"] header.cover .eyebrow {
+  width: fit-content; padding: 5px 12px; border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+}
+[data-oku-style="cards"] header.cover h1 { font-weight: 780; letter-spacing: -0.04em; line-height: 1.02; }
+[data-oku-style="cards"] h2 { font-weight: 760; letter-spacing: -0.03em; }
+[data-oku-style="cards"] h3 { font-weight: 660; letter-spacing: -0.015em; }
+[data-oku-style="cards"] main > section > h2:not(.okt-sr-only) { padding-left: 0; }
+[data-oku-style="cards"] main > section > h2:not(.okt-sr-only)::before { content: none; }
+
+/* The summary is the hero: the one card in the accent. */
+[data-oku-style="cards"] .tldr {
+  border-radius: 24px;
+  background:
+    radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--accent) 16%, transparent), transparent 60%),
+    color-mix(in srgb, var(--accent) 8%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 24%, transparent);
+}
+
+/* A callout is a tinted card with the icon drawn straight on it. */
+[data-oku-style="cards"] .callout {
+  min-height: 0; padding: 16px 20px 16px 54px; border-radius: 16px;
+  background: color-mix(in srgb, var(--callout-c) 9%, var(--surface));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--callout-c) 30%, transparent);
+}
+[data-oku-style="cards"] .callout::after { content: none; }
+[data-oku-style="cards"] .callout::before { left: 20px; top: 18px; background: var(--callout-c); }
+[data-oku-style="cards"] .callout .callout-title {
+  font-size: var(--fs-ui); letter-spacing: 0;
+  color: color-mix(in srgb, var(--callout-c) 62%, var(--text));
+}
+[data-oku-style="cards"] .insight { border-radius: 16px; box-shadow: none; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+
+/* The current page wears the accent, as an app's navigation does. */
+[data-oku-style="cards"] page-nav .page-nav-item.active > a {
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+  color: var(--hue-ink);
+}
+
+/* Paper is the card: the kit drops the bleed, so the tint would end at
+   the first letter of every line. */
+@media print {
+  [data-oku-style="cards"] .tldr { background: none; box-shadow: none; }
+}

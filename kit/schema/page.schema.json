@@ -43,6 +43,10 @@
           "type": "string",
           "description": "Kit color token (teal/amber/indigo/rose/violet/green/slate) or any CSS color."
         },
+        "style": {
+          "type": "string",
+          "description": "The visual style: spectrum (the default: coloured section cards), calm (prose on the page itself, only figures on sheets) or cards (white section cards, one accent). Wins over the tree's own in kit.json; a reader's choice in the presentation menu wins over both."
+        },
         "eyebrow": {
           "type": "string",
           "description": "Small label above the cover title. A category, not a sentence."

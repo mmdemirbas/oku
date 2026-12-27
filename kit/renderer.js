@@ -2427,6 +2427,11 @@
         document.documentElement.lang = meta.lang;
         this.lang = meta.lang;
       }
+      // The build stamped the first page's style on <html>; a page drawn in
+      // place of it brings its own. With neither a style nor a manifest to
+      // ask, what is stamped stands.
+      const tree = okuManifest();
+      if (window.__okuStyle && (meta.style || tree)) window.__okuStyle.setPage(meta.style, tree && tree.style);
       if (meta.accent) this._applyAccent(meta.accent);
       return page;
     }

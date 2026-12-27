@@ -146,6 +146,7 @@
   --fs-h3: 20px;
   --fs-h2: 27px;
   --fs-h1: 40px;
+  --lh-read: 1.62;        /* prose leading; a serif style wants more */
   /* A card bleeds outward by its own padding, so the text inside keeps
      the column's edges. One number, because the cover, the sections and
      the summary have to agree on it, and --card-gap between any two.
@@ -873,7 +874,9 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 .okt-chrome-menu:focus { outline: none; }
 .okt-menu-row {
   display: grid;
-  grid-template-columns: 1fr auto;
+  /* The control keeps its width and the label the rest, until there are
+     more stops than the panel holds: then the control wraps. */
+  grid-template-columns: minmax(64px, 1fr) minmax(0, auto);
   align-items: center;
   gap: 12px;
   padding: 6px 6px 6px 8px;
@@ -893,7 +896,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 /* A segmented control selects with a raised chip on a neutral track,
    not with a tinted cell. */
 .okt-menu-seg {
-  display: flex;
+  display: flex; flex-wrap: wrap;
   gap: 2px;
   padding: 2px;
   border-radius: var(--r-sm);
@@ -901,14 +904,13 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   background: var(--fill-selected);
 }
 .okt-menu-seg button {
-  display: inline-flex; align-items: center; gap: 5px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
   padding: 5px 9px;
-  border: 0; background: none; cursor: pointer;
+  border: 0; border-radius: var(--r-xs); background: none; cursor: pointer;
   font: 600 var(--fs-xs)/1.2 var(--font-ui); color: var(--text-soft);
   white-space: nowrap;
   transition: background var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
-.okt-menu-seg button { border-radius: var(--r-xs); }
 .okt-menu-seg button:hover { background: var(--fill-hover); color: var(--text); }
 .okt-menu-seg button[aria-pressed="true"] {
   background: var(--surface);
@@ -970,6 +972,9 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
 }
 .okt-menu-open:hover { background: var(--surface-2); color: var(--text); }
 .okt-menu-open svg { width: 14px; height: 14px; display: block; }
+@media (pointer: coarse) {
+  :is(.okt-menu-seg button, .okt-menu-btn, .okt-menu-readout, .okt-menu-open) { min-height: 44px; min-width: 44px; }
+}
 
 /* ============ Reading aids ============ *
  * The rail: a capsule in the row of the corner buttons, between the
@@ -2668,7 +2673,7 @@ p { margin: 0 0 18px 0; }
 :is(main, .okt-mdview-body) :is(.callout, .insight) :is(p, li),
 :is(main, .okt-mdview-body) .tldr li {
   font-size: var(--fs-read);
-  line-height: 1.62;
+  line-height: var(--lh-read);
 }
 :is(main, .okt-mdview-rendered) > section > :is(p, ul, ol, dl, blockquote),
 :is(main, .okt-mdview-rendered) > :is(p, ul, ol, dl, blockquote),
@@ -4068,7 +4073,7 @@ pre[class*="language-"] {
 .tldr .tldr-label {
   display: flex; align-items: center; gap: 8px;
   margin-bottom: 10px;
-  font-size: var(--fs-sm); font-weight: 700; color: var(--hue-ink);
+  font: 700 var(--fs-sm)/1.3 var(--font-ui); color: var(--hue-ink);
 }
 .tldr h2 { margin: 0 0 16px 0; font-size: var(--fs-h3); }
 .tldr .one-line { font-size: var(--fs-read); line-height: 1.55; font-weight: 450; color: var(--primary); margin: 0 0 16px 0; }

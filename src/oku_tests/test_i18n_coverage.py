@@ -19,6 +19,8 @@ from pathlib import Path
 
 import pytest
 
+from oku import cli
+
 # Patterns that only ever match a string a reader can see. Deliberately
 # narrower than "every literal": a heuristic that also catches selectors
 # and class names produces failures nobody can act on, and a test people
@@ -179,6 +181,9 @@ def _menu_words(source: str) -> set[str]:
     }
     for arg in _call_arguments(source, "menuWord"):
         if arg.startswith("'"):
+            continue
+        if arg == "s.label":  # the style row: the registry in chrome-boot.js, after Auto
+            words |= {"Auto", *(style["label"] for style in cli.kit_styles())}
             continue
         assert arg in handled, f"menuWord({arg}) — teach _menu_words where that word comes from"
         table, transform, field = handled[arg]

@@ -259,7 +259,8 @@ def _stub(pp: PackPage, kit: SharedKit | None) -> str:
     html = cli._stub_for(cli._page_title(pp.page) or pp.src.stem, lang=lang)
     depth = len(pp.rel.parts) - 1
     html = cli._retarget_kit_urls(html, depth) if kit is None else _at_shared_kit(html, kit, depth)
-    return cli._with_html_lang(cli._mark_built(html), lang)
+    html = cli._with_html_lang(cli._mark_built(html), lang)
+    return cli._with_html_style(html, cli._page_style(cli._page_meta(pp.page), pp.src))
 
 
 _STUB_KIT_TAG_RE = re.compile(r'((?:src|href)=")_oku/([^"?]+)(?:\?[^"]*)?"', re.I)

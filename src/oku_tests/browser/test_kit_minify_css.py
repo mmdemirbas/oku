@@ -26,7 +26,7 @@ def _rules(page, css: str) -> list[str]:
 
 
 def test_the_minified_stylesheet_parses_to_the_same_rules(page) -> None:
-    source = _rules(page, (cli.KIT_DIR / "chrome.css").read_text(encoding="utf-8"))
+    source = _rules(page, cli.kit_source("chrome.css"))
     shipped = _rules(page, cli.kit_file_text("chrome.css"))
     assert len(source) > 1000
     differ = [(a, b) for a, b in zip(source, shipped, strict=False) if a != b]

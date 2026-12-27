@@ -1,0 +1,183 @@
+/* oku style: calm
+ *
+ * Prose sits straight on a quiet grey-green field and only a figure is a
+ * sheet: a table, a chart, a diagram, a code block, a card. One accent,
+ * hairlines and no shadow at rest. A serif for reading, a sans for
+ * everything else, so a sentence and a datum are told apart by face.
+ *
+ * An override layer over chrome.css, under the attribute the build stamps
+ * on <html>. Tokens are written through :where(), which adds nothing to
+ * :root: a token this file does not restate for the dark theme falls back
+ * to the kit's dark value, not to the light one set here.
+ */
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("vendor/fonts/inter-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Inter';
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("vendor/fonts/inter-latin-ext-wght-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("vendor/fonts/literata-latin-opsz-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: normal;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("vendor/fonts/literata-latin-ext-opsz-normal.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("vendor/fonts/literata-latin-opsz-italic.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC,
+    U+0304, U+0308, U+0329, U+2000-206F, U+2074, U+20AC, U+2122, U+2191, U+2193, U+2212,
+    U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Literata';
+  font-style: italic;
+  font-weight: 200 900;
+  font-display: swap;
+  src: url("vendor/fonts/literata-latin-ext-opsz-italic.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF,
+    U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB,
+    U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+
+:root:where([data-oku-style="calm"]) {
+  --font-read: 'Literata', 'Iowan Old Style', 'Palatino Linotype', Georgia, serif;
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-display: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --lh-read: 1.7;
+  --r-xs: 4px; --r-sm: 6px; --r-ctl: 10px; --r-md: 14px; --r-lg: 14px;
+  --fs-read: 18px; --fs-lead: 20px; --fs-h3: 20px; --fs-h2: 28px; --fs-h1: 54px;
+  /* Nothing here is a card around prose, so nothing bleeds. */
+  --sec-pad: 0px;
+  --bg: #f3f4f0;
+  --surface: #ffffff;
+  --surface-2: #ebece8;
+  --table-head: #e9ebe6;
+  --text: #1a1e23;
+  --text-soft: #4b525a;
+  --text-faint: #5f666e;
+  --border: #dcdfd9;
+  --border-soft: #e7e9e4;
+  --primary: #1a1e23;
+  --accent: #5457e0;
+  --accent-soft: #e0e7ff;
+  --accent-strong: #4338ca;
+  --shadow-strong: rgba(18, 26, 36, 0.18);
+  --shadow-soft: rgba(18, 26, 36, 0.06);
+  --line-strong: #c5c9c2;
+  --code-bg: #f6f7f4;
+}
+@media (max-width: 768px) {
+  :root:where([data-oku-style="calm"]) { --lh-read: 1.65; --fs-read: 17px; --fs-lead: 17px; --fs-h3: 19px; --fs-h2: 24px; --fs-h1: 36px; }
+}
+@media not print {
+:root:where([data-oku-style="calm"])[data-theme="dark"] {
+  --bg: #0f1114;
+  --surface: #191c20;
+  --surface-2: #15171a;
+  --table-head: #262a2f;
+  --text: #e6e8eb;
+  --text-soft: #b9bfc7;
+  --text-faint: #8c939b;
+  --border: #2b2f35;
+  --border-soft: #202328;
+  --primary: #e6e8eb;
+  --accent: #a5b4fc;
+  --accent-soft: #1e1b4b;
+  --accent-strong: #c7d2fe;
+  --on-accent: #0f1114;
+  --shadow-strong: rgba(0, 0, 0, 0.5);
+  --shadow-soft: rgba(0, 0, 0, 0.25);
+  --line-strong: #464c54;
+  --code-bg: #15181b;
+}
+}
+/* One accent and no hue per section: every step of the section ramp is the
+   accent. On body, because renderer.js writes the page's own --hue-1 on
+   :root and what body sets is what everything under it inherits. */
+[data-oku-style="calm"] body {
+  --hue-1: var(--accent); --hue-2: var(--accent); --hue-3: var(--accent); --hue-4: var(--accent);
+  --hue-5: var(--accent); --hue-6: var(--accent); --hue-7: var(--accent); --hue-8: var(--accent);
+  --hue: var(--accent);
+  --hue-ink: color-mix(in srgb, var(--accent-strong) 85%, var(--text));
+}
+
+/* The cover is the page's opening line: no panel, one accent mark. An
+   eyebrow in the accent is that mark, so the rule stands down for it. */
+[data-oku-style="calm"] header.cover {
+  overflow: visible;
+  margin-bottom: 40px; padding: 6px 0 14px;
+  border-radius: 0; background: none; box-shadow: none;
+}
+[data-oku-style="calm"] header.cover::before {
+  position: static; display: block;
+  width: 52px; height: 3px; margin: 0 0 22px;
+  border-radius: var(--r-xs); background: var(--accent);
+}
+[data-oku-style="calm"] header.cover:has(.eyebrow)::before,
+[data-oku-style="calm"] header.cover .eyebrow::before,
+[data-oku-style="calm"] .tldr .tldr-label::before { content: none; }
+[data-oku-style="calm"] header.cover h1 { font-weight: 720; letter-spacing: -0.034em; line-height: 1.04; }
+
+/* Sections are separated by space alone. */
+[data-oku-style="calm"] main > section {
+  margin: 64px 0 0; padding: 0;
+  border-radius: 0; background: none; box-shadow: none;
+}
+[data-oku-style="calm"] main > header.cover + section { margin-top: 0; }
+[data-oku-style="calm"] main > section > h2:not(.okt-sr-only) { padding-left: 0; }
+[data-oku-style="calm"] main > section > h2:not(.okt-sr-only)::before { content: none; }
+[data-oku-style="calm"] h2 { font-weight: 700; letter-spacing: -0.024em; line-height: 1.18; }
+[data-oku-style="calm"] h3 { font-weight: 660; letter-spacing: -0.015em; }
+
+/* The summary, a callout and an insight are a rule beside the text. */
+[data-oku-style="calm"] :is(.tldr, .callout, .insight) {
+  border-radius: 0; background: none; box-shadow: none;
+}
+[data-oku-style="calm"] .tldr { margin-bottom: 0; padding: 2px 0 2px 28px; border-left: 3px solid var(--accent); }
+[data-oku-style="calm"] .insight { padding: 2px 0 2px 24px; border-left: 3px solid var(--accent); }
+[data-oku-style="calm"] .callout { min-height: 0; padding: 2px 0 2px 46px; border-left: 2px solid var(--callout-c); }
+[data-oku-style="calm"] .callout:is(.note, .info) { --callout-c: var(--text-soft); border-left-color: var(--line-strong); }
+[data-oku-style="calm"] .callout::after { content: none; }
+[data-oku-style="calm"] .callout::before { left: 16px; top: 4px; background: var(--callout-c); }
+[data-oku-style="calm"] .callout .callout-title { font-size: var(--fs-ui); letter-spacing: 0; }
+
+/* The contents are plain numbered lines; the one being read is written in
+   the accent. */
+[data-oku-style="calm"] .toc-head .num { background: none; color: var(--text-faint); font-weight: 600; }
+[data-oku-style="calm"] .toc-h2.active > .toc-head { background: none; }
+[data-oku-style="calm"] .toc-h2.active > .toc-head > :is(a, .num) { color: var(--hue-ink); }
+
+[data-oku-style="calm"] .okt-pre-host { background: var(--surface); }
+[data-oku-style="calm"] .step-card .step-num { border-radius: 50%; background: var(--accent); color: var(--on-accent); }

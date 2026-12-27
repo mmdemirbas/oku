@@ -154,21 +154,49 @@ KIT_FILES = ["chrome.css", "chrome.js", "chrome-boot.js", "renderer.js"]
 # collapses the whitespace of the TEXT. The kit has none, and
 # test_kit_minify.py compares token streams through a real parser so that
 # the first one fails a test rather than a page.
-_shipped: dict[tuple[str, int, int], str] = {}
+_shipped: dict[tuple, str] = {}
 
 
 def kit_file_text(name: str) -> str:
     """One of KIT_FILES as every build ships it: minified."""
-    path = KIT_DIR / name
-    st = path.stat()
-    key = (str(path), st.st_mtime_ns, st.st_size)
+    key = tuple((str(f), f.stat().st_mtime_ns, f.stat().st_size) for f in _kit_parts(name))
     if key not in _shipped:
         import rcssmin
         import rjsmin
 
-        src = path.read_text(encoding="utf-8")
+        src = kit_source(name)
         _shipped[key] = rcssmin.cssmin(src) if name.endswith(".css") else rjsmin.jsmin(src)
     return _shipped[key]
+
+
+def kit_source(name: str) -> str:
+    """One of KIT_FILES as written. The stylesheet carries every style's
+    layer under it, so whichever one the author or the reader picks is
+    already on the page: nothing to fetch, nothing to repaint, and no
+    delivery mode has a file of its own to remember."""
+    return "\n".join(f.read_text(encoding="utf-8") for f in _kit_parts(name))
+
+
+def _kit_parts(name: str) -> list[Path]:
+    path = KIT_DIR / name
+    if name != "chrome.css":
+        return [path]
+    return [path, *(KIT_DIR / "styles" / f"{style['name']}.css" for style in kit_styles()[1:])]
+
+
+_STYLES_RE = re.compile(r"window\.__okuStyles\s*=\s*(\[.*?\]);", re.S)
+
+
+def kit_styles() -> list[dict]:
+    """The styles a page can be drawn in, `{"name", "label"}` each, read out
+    of chrome-boot.js: the registry has to be in the page before its first
+    paint, and a second copy here would be one to keep in step. The first
+    is chrome.css itself; every other is a layer over it in
+    `kit/styles/<name>.css`."""
+    boot = (KIT_DIR / "chrome-boot.js").read_text(encoding="utf-8")
+    m = _STYLES_RE.search(boot)
+    assert m, "chrome-boot.js names no styles; kit_styles() reads window.__okuStyles by shape"
+    return json.loads(m.group(1))
 
 
 _DEFAULT_STUB_BODY_RE = re.compile(r"<body\s*>\s*</body>", re.IGNORECASE)
@@ -195,8 +223,7 @@ def _kit_version() -> int:
     forces a fresh fetch the moment any kit file is touched.
     """
     latest = 0.0
-    for name in KIT_FILES:
-        p = KIT_DIR / name
+    for p in (part for name in KIT_FILES for part in _kit_parts(name)):
         try:
             mt = p.stat().st_mtime
         except OSError:
@@ -1850,7 +1877,19 @@ def _tree_defaults(source: Path) -> dict:
     page is not a design, and `oku check` warns about exactly that.
     """
     data = _nearest_kit_data(source)
-    return {k: data[k] for k in ("accent", "audience") if isinstance(data.get(k), str)}
+    return {k: data[k] for k in ("accent", "audience", "style") if isinstance(data.get(k), str)}
+
+
+def _page_style(meta: dict | None, source: Path) -> str:
+    """The style a page is drawn in: its own `style`, else its tree's, else
+    the kit's default. A name the kit does not have is passed over here
+    and reported by `oku check` (`style-unknown`); the runtime answers the
+    same way (`__okuStyle` in chrome-boot.js)."""
+    names = [style["name"] for style in kit_styles()]
+    for asked in ((meta or {}).get("style"), _tree_defaults(source).get("style")):
+        if asked in names:
+            return asked
+    return names[0]
 
 
 def _tree_languages(source: Path) -> tuple[list[str], str]:
@@ -1943,6 +1982,7 @@ def _sole_language(data: dict) -> str | None:
 
 _HTML_OPEN_RE = re.compile(r"<html\b[^>]*>", re.I)
 _HTML_LANG_ATTR_RE = re.compile(r"""\blang\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.I)
+_HTML_STYLE_ATTR_RE = re.compile(r"""\bdata-oku-style\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)""", re.I)
 
 
 def _lang_of_page(page) -> str:
@@ -1981,12 +2021,21 @@ def _with_html_lang(html: str, lang: str) -> str:
     """
     if not lang or not _LANG_CODE_RE.match(lang):
         return html
+    return _with_html_attr(html, _HTML_LANG_ATTR_RE, f'lang="{lang}"')
 
+
+def _with_html_style(html: str, style: str) -> str:
+    """Stamp the page's style on its `<html>` element, beside its language
+    and for the same reason: the first paint has to be the right one."""
+    return _with_html_attr(html, _HTML_STYLE_ATTR_RE, f'data-oku-style="{style}"')
+
+
+def _with_html_attr(html: str, attr_re: re.Pattern, attr: str) -> str:
     def sub(m: re.Match) -> str:
         tag = m.group(0)
-        if _HTML_LANG_ATTR_RE.search(tag):
-            return _HTML_LANG_ATTR_RE.sub(f'lang="{lang}"', tag, count=1)
-        return tag[:-1].rstrip() + f' lang="{lang}">'
+        if attr_re.search(tag):
+            return attr_re.sub(attr, tag, count=1)
+        return f"{tag[:-1].rstrip()} {attr}>"
 
     return _HTML_OPEN_RE.sub(sub, html, count=1)
 
@@ -2435,6 +2484,7 @@ def _retarget_kit_urls(html: str, depth: int) -> str:
 
 _FONT_FACE_RE = re.compile(r"@font-face\s*\{[^}]*vendor/fonts/[^}]*\}\s*", re.S)
 _FONT_URL_RE = re.compile(r'url\("vendor/fonts/')
+_FONT_FILE_RE = re.compile(r'url\("vendor/fonts/([\w-]+\.woff2)"\)')
 
 
 def _retarget_font_urls(css: str, vendor_base: str) -> str:
@@ -2446,15 +2496,20 @@ def _retarget_font_urls(css: str, vendor_base: str) -> str:
     it names a directory that does not exist and the reader silently gets
     the system font stack.
 
-    When the fonts were never fetched the whole rule is dropped rather
-    than repointed. A shipped @font-face whose file is absent costs a
-    failed request per page for a fallback the font-family declarations
-    already provide — and the point of vendoring was that a delivered
-    page reaches for nothing.
+    A family that was never fetched whole loses its rules instead. A
+    shipped @font-face whose file is absent costs a failed request per
+    page for a fallback the font-family declarations already provide —
+    and the point of vendoring was that a delivered page reaches for
+    nothing.
     """
-    if not vendor_fonts_present():
-        return _FONT_FACE_RE.sub("", css)
-    return _FONT_URL_RE.sub(f'url("{vendor_base}fonts/', css)
+    absent = _absent_font_families()
+
+    def face(m: re.Match) -> str:
+        if _font_family_of(_FONT_FILE_RE.search(m.group(0)).group(1)) in absent:
+            return ""
+        return _FONT_URL_RE.sub(f'url("{vendor_base}fonts/', m.group(0))
+
+    return _FONT_FACE_RE.sub(face, css)
 
 
 def _is_page(data) -> bool:
@@ -4661,6 +4716,18 @@ def _nearest_kit_json(start: Path, root: Path) -> Path | None:
     return None
 
 
+def _unknown_style(asked: object) -> str | None:
+    """What to say about a `style` the kit does not have, or None."""
+    names = [style["name"] for style in kit_styles()]
+    if asked is None or asked in names:
+        return None
+    return (
+        f"style '{asked}' is not one the kit has.{_did_you_mean(str(asked).lower(), names)} "
+        f"It is ignored: the page takes its tree's style, or {names[0]}. "
+        f"The styles are {', '.join(names)}."
+    )
+
+
 def _kit_json_issues(path: Path) -> list[tuple[str, str]]:
     """Every way a `kit.json` disagrees with the schema describing it,
     as `(where, message)` pairs for the caller to file under one code.
@@ -5479,6 +5546,8 @@ def check_pages(
                         f"Front-matter key '{key}' is not one the kit reads.{near} "
                         "`oku spec front-matter` lists them.",
                     )
+        if "style" not in (meta.get("_derived") or ()) and (said := _unknown_style(meta.get("style"))):
+            add(p, "warning", "style-unknown", "meta.style", said)
         accent = meta.get("accent")
         if isinstance(accent, str) and accent.strip() and not is_materialised:
             token = accent.strip()
@@ -5687,6 +5756,8 @@ def check_pages(
     for kit_json in seen_kits:
         for where, message in _kit_json_issues(kit_json):
             add(kit_json, "warning", "kit-invalid", where, message)
+        if said := _unknown_style(_nearest_kit_data(kit_json).get("style")):
+            add(kit_json, "warning", "style-unknown", "style", said)
 
     # A block whose data file could not be read has nothing in it, so
     # the schema, the chart-shape rules and chart-no-data each restate
@@ -6736,6 +6807,8 @@ def _front_door(root: Path, entries: list[dict], langs: list[str]) -> dict:
     for key in ("name", "description"):
         if isinstance(data.get(key), str) and data[key].strip():
             out[key] = data[key].strip()
+    if data.get("style") in {style["name"] for style in kit_styles()}:
+        out["style"] = data["style"]
     paths = {e["path"] for e in entries}
     for home in ("index.html", "docs/index.html"):
         if home in paths or (root / home).is_file():
@@ -7346,8 +7419,9 @@ def build_site(srcs, out_dir: Path, src_root: Path, *, manifest: dict | None = N
                 "</script", "<\\/script"
             )
             html = _INLINE_MANIFEST_RE.sub(lambda m: f"window.__okuManifest={fresh};</script>", html, count=1)
+        html = _with_html_lang(_mark_built(html), _built_language(page_data, manifest))
         dest_html.write_text(
-            _with_html_lang(_mark_built(html), _built_language(page_data, manifest)), encoding="utf-8"
+            _with_html_style(html, _page_style(_page_meta(page or {}), src)), encoding="utf-8"
         )
 
 
@@ -7365,12 +7439,11 @@ def copy_site_kit(out_dir: Path) -> Path:
         (kit_out / f).write_text(kit_file_text(f), encoding="utf-8")
     # The stylesheet lands beside `_oku/vendor/`, so its own relative
     # font URLs already resolve — but only if the fonts were fetched.
-    # Passing an empty base leaves them untouched in that case and drops
-    # the rules in the other, so this tree never asks for a file it did
-    # not ship either.
-    if not vendor_fonts_present():
-        css_out = kit_out / "chrome.css"
-        css_out.write_text(_retarget_font_urls(css_out.read_text(encoding="utf-8"), ""), encoding="utf-8")
+    # The base they already have leaves them as they are and drops the
+    # rules of a family that was not, so this tree never asks for a file
+    # it did not ship either.
+    css_out = kit_out / "chrome.css"
+    css_out.write_text(_retarget_font_urls(css_out.read_text(encoding="utf-8"), "vendor/"), encoding="utf-8")
     # Shared registry directories → _oku/<name>/
     for d in ("glossary", "extrefs", "schema", "i18n"):
         src_dir = KIT_DIR / d
@@ -8387,8 +8460,7 @@ def build_standalone(
     """Inline kit CSS/JS + the page's JSON content into each HTML.
 
     Produces single self-contained files that render offline, with no
-    network fetches beyond Google Fonts (and Mermaid if a <diagram>
-    block is present). autoBoot picks up the inline JSON automatically.
+    network fetch. autoBoot picks up the inline JSON automatically.
 
     Output preserves the source's directory structure under out_dir.
     Returns, per page written, the page JSON it inlined — after the
@@ -8582,7 +8654,8 @@ def build_standalone(
         rel = src.relative_to(src_root)
         dest = out_dir / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_text(_with_html_lang(html, _built_language(page, manifest)), encoding="utf-8")
+        html = _with_html_lang(html, _built_language(page, manifest))
+        dest.write_text(_with_html_style(html, _page_style(_page_meta(page or {}), src)), encoding="utf-8")
         inlined[dest] = data_text
     return inlined
 
@@ -9210,9 +9283,15 @@ def _make_serve_handler(root: Path, *, local_only: bool = True):
             if not tail or ".." in tail.split("/"):
                 return False
             on_disk = (root / url_path.lstrip("/")).resolve()
+            assets = _kit_assets_dir()
+            # This kit's stylesheet, linked here or not: the file on disk is
+            # the base alone, and a page gets the styles' layers with it.
+            if tail == "chrome.css" and (
+                not on_disk.exists() or on_disk == (assets / tail).resolve() == (KIT_DIR / tail).resolve()
+            ):
+                return self._send_bytes(kit_source(tail).encode("utf-8"), "text/css; charset=utf-8")
             if on_disk.exists():
                 return False  # a real _oku/ here — let the static handler serve it
-            assets = _kit_assets_dir()
             try:
                 target = (assets / tail).resolve()
                 target.relative_to(assets.resolve())
@@ -9293,8 +9372,11 @@ def _make_serve_handler(root: Path, *, local_only: bool = True):
             body: bytes | None = None
             content_type: str | None = None
 
-            def _synth_stub(title: str, page_lang: str = "en") -> bytes:
-                stub = _stub_for(title, lang=page_lang)
+            def _synth_stub(page: dict, stem: str, source: Path) -> bytes:
+                stub = _with_html_style(
+                    _stub_for(_page_title(page) or stem, lang=_lang_of_page(page)),
+                    _page_style(_page_meta(page), source),
+                )
                 # Nested pages need their _oku/ references walked back
                 # up — to the NEAREST ancestor that holds the _oku kit
                 # dir (dev layouts carry the symlink per docs root,
@@ -9320,7 +9402,7 @@ def _make_serve_handler(root: Path, *, local_only: bool = True):
                     body = json.dumps(page, ensure_ascii=False, indent=2).encode("utf-8")
                     content_type = "application/json; charset=utf-8"
                 else:
-                    body = _synth_stub(_page_title(page) or fs.stem, _lang_of_page(page))
+                    body = _synth_stub(page, fs.stem, source_path)
                     content_type = "text/html; charset=utf-8"
             elif url_path.endswith(".html") and json_path.exists():
                 # The .json file IS on disk; only the .html shell is missing.
@@ -9331,7 +9413,7 @@ def _make_serve_handler(root: Path, *, local_only: bool = True):
                     return False
                 if not _is_page(page):
                     return False
-                body = _synth_stub(_page_title(page) or json_path.stem, _lang_of_page(page))
+                body = _synth_stub(page, json_path.stem, json_path)
                 content_type = "text/html; charset=utf-8"
             else:
                 return False
@@ -9360,15 +9442,15 @@ def _make_serve_handler(root: Path, *, local_only: bool = True):
             )
             text = _INLINE_MANIFEST_RE.sub(lambda m: f"window.__okuManifest={fresh};</script>", text, count=1)
             source = _source_sibling(fs)
-            lang = manifest.get("lang", "en")
+            lang, meta = manifest.get("lang", "en"), {}
             if source.is_file():
                 try:
-                    lang = _page_language(
-                        source, _strip_md_front_matter(source.read_text(encoding="utf-8"))[1]
-                    )
+                    meta = _strip_md_front_matter(source.read_text(encoding="utf-8"))[1] or {}
+                    lang = _page_language(source, meta)
                 except (OSError, UnicodeDecodeError):
                     pass
-            return self._send_bytes(_with_html_lang(text, lang).encode("utf-8"), "text/html; charset=utf-8")
+            text = _with_html_style(_with_html_lang(text, lang), _page_style(meta, fs))
+            return self._send_bytes(text.encode("utf-8"), "text/html; charset=utf-8")
 
         def _send_bytes(self, body: bytes, content_type: str) -> bool:
             try:
@@ -10104,10 +10186,10 @@ def front_matter_schema(dest: Path) -> str:
 
     The keys and their words are `oku spec front-matter`'s — `$defs.meta`
     of the page schema plus `title` — so an editor completing a key, or
-    showing what one does, says what the spec says. Two things are added
-    for an editor and checked nowhere else: `accent` offers the seven
-    tokens the kit tunes while still taking any CSS colour, and a derived
-    key says so. Unknown keys are allowed: `oku check` reports them, with
+    showing what one does, says what the spec says. Three things are
+    added for an editor: `accent` offers the seven tokens the kit tunes
+    while still taking any CSS colour, `style` offers the styles the kit
+    has, and a derived key says so. Unknown keys are allowed: `oku check` reports them, with
     the nearest known one, and a second report here would be noise.
     """
     schema = json.loads((KIT_DIR / "schema" / "page.schema.json").read_text(encoding="utf-8"))
@@ -10125,6 +10207,8 @@ def front_matter_schema(dest: Path) -> str:
             "description": rows["accent"].get("description", ""),
             "anyOf": [{"enum": list(_KIT_ACCENTS)}, {"type": "string"}],
         }
+    if "style" in rows:
+        rows["style"] = {**rows["style"], "enum": [style["name"] for style in kit_styles()]}
     doc = {
         "$schema": schema["$schema"],
         "title": "oku page front-matter",
@@ -10608,31 +10692,26 @@ def prism_carried_js(components: Iterable[str]) -> str:
     return f"window.__okuPrismCarried={payload};\n"
 
 
-# The three families chrome.css asks for, as variable woff2 — one file per
-# family per subset (and per style, for the reading face), every weight
-# inside. Fontsource publishes the same files Google Fonts serves, under
-# the same OFL-1.1 licence, at a URL that does not change per request.
+# Fontsource publishes the files Google Fonts serves, under the same
+# OFL-1.1 licence, at a URL that does not change per request: one variable
+# woff2 per family, subset and slope, every weight inside.
 #
-# Bricolage Grotesque is the display face (headings, the cover); its
-# `opsz` files carry the optical-size axis as well as weight, so a 48px
-# title is drawn from the display cut. Atkinson Hyperlegible Next is the
-# reading and interface face, upright and italic. Both replaced Literata
-# and Inter: a serif body read as a printed page from another decade.
-#
-# latin-ext is not optional here: Turkish `ş` and `ğ` live in it, and
-# this kit ships Turkish pages. Without it those two letters fall back to
-# the system font mid-word.
+# Which files is the stylesheets' to say, chrome.css and every style's
+# layer: a list here was a second copy of the @font-face rules. latin-ext
+# belongs in every family a style names: Turkish `ş` and `ğ` live in it,
+# and without it those two letters fall back to the system font mid-word.
 _FONTSOURCE = "https://cdn.jsdelivr.net/npm/@fontsource-variable/"
-_VENDOR_FONTS = (
-    ("atkinson-hyperlegible-next-latin-wght-normal.woff2", "atkinson-hyperlegible-next"),
-    ("atkinson-hyperlegible-next-latin-ext-wght-normal.woff2", "atkinson-hyperlegible-next"),
-    ("atkinson-hyperlegible-next-latin-wght-italic.woff2", "atkinson-hyperlegible-next"),
-    ("atkinson-hyperlegible-next-latin-ext-wght-italic.woff2", "atkinson-hyperlegible-next"),
-    ("bricolage-grotesque-latin-opsz-normal.woff2", "bricolage-grotesque"),
-    ("bricolage-grotesque-latin-ext-opsz-normal.woff2", "bricolage-grotesque"),
-    ("jetbrains-mono-latin-wght-normal.woff2", "jetbrains-mono"),
-    ("jetbrains-mono-latin-ext-wght-normal.woff2", "jetbrains-mono"),
-)
+
+
+def _kit_fonts() -> list[str]:
+    """Every font file an @font-face of the kit names, in that order."""
+    return list(dict.fromkeys(_FONT_FILE_RE.findall(kit_source("chrome.css"))))
+
+
+def _font_family_of(name: str) -> str:
+    """`inter-latin-ext-wght-normal.woff2` → `inter`, which is also the name
+    of the Fontsource package the file comes from."""
+    return name.split("-latin", 1)[0]
 
 
 def _stale_vendor_fonts(directory: str, names: list[str]) -> set[str]:
@@ -10645,19 +10724,26 @@ def _stale_vendor_fonts(directory: str, names: list[str]) -> set[str]:
     """
     if Path(directory).name != "fonts":
         return set()
-    wanted = {name for name, _pkg in _VENDOR_FONTS}
+    wanted = set(_kit_fonts())
     return {n for n in names if n.endswith(".woff2") and n not in wanted}
 
 
 def vendor_fonts_present() -> bool:
-    """True when every face chrome.css declares is on disk.
+    """True when every face the kit's stylesheets declare is on disk."""
+    return not _absent_font_families()
 
-    All or nothing on purpose: half the faces present means a page that
-    renders Latin in Inter and Turkish in the system font, which reads as
-    a rendering bug rather than as a missing dependency.
+
+def _absent_font_families() -> set[str]:
+    """The families with a file missing from the vendor directory.
+
+    A family is all or nothing on purpose: half its files present means a
+    page that renders Latin in Inter and Turkish in the system font, which
+    reads as a rendering bug rather than as a missing dependency. One
+    family's absence says nothing about another's, so a style whose faces
+    were never fetched does not take the default style's with it.
     """
     root = vendor_dir() / "fonts"
-    return all((root / name).exists() for name, _pkg in _VENDOR_FONTS)
+    return {_font_family_of(name) for name in _kit_fonts() if not (root / name).exists()}
 
 
 def _vendor_files() -> list[tuple[str, str]]:
@@ -10681,7 +10767,7 @@ def _vendor_files() -> list[tuple[str, str]]:
         (f"prism/components/prism-{ident}.min.js", f"{_PRISM_CDN}components/prism-{ident}.min.js")
         for ident in prism_components_needed(_PRISM_LANGS)
     ]
-    out += [(f"fonts/{name}", f"{_FONTSOURCE}{pkg}/files/{name}") for name, pkg in _VENDOR_FONTS]
+    out += [(f"fonts/{name}", f"{_FONTSOURCE}{_font_family_of(name)}/files/{name}") for name in _kit_fonts()]
     out += [(f"katex/{name}", _KATEX_CDN + name) for name in _KATEX_FILES]
     return out
 

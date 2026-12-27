@@ -230,11 +230,11 @@ def plain_url(tmp_path_factory):
     httpd.shutdown()
 
 
-def test_the_rows_that_are_always_there_are_the_first_three(page, site_url):
+def test_the_rows_that_are_always_there_come_first(page, site_url):
     _open(page, site_url, "docs/index.html")
     open_menu(page)
     rows = page.eval_on_selector_all(f"{MENU} .okt-menu-row", "els => els.map(e => e.dataset.row)")
-    assert rows[:3] == ["text-scale", "width", "theme"], rows
+    assert rows[:4] == ["text-scale", "width", "style", "theme"], rows
     # This repo's index.html has a .tr counterpart, so the switch is here.
     assert "language" in rows
     assert page.eval_on_selector_all(
@@ -255,7 +255,7 @@ def test_a_row_with_nowhere_to_go_does_not_appear(browser, plain_url):
         pg.wait_for_function("() => window.__okuRendered === true", timeout=20000)
         open_menu(pg)
         rows = pg.eval_on_selector_all(f"{MENU} .okt-menu-row", "els => els.map(e => e.dataset.row)")
-        assert rows == ["text-scale", "width", "theme"], (
+        assert rows == ["text-scale", "width", "style", "theme"], (
             f"a page with one language and no placeholders shows {rows}"
         )
     finally:
@@ -278,7 +278,7 @@ def test_every_control_in_the_panel_is_reachable_by_keyboard(page, site_url):
         page.keyboard.press("Tab")
         hit = page.evaluate(
             "() => { const a = document.activeElement;"
-            " return a && a.closest('.okt-chrome-menu') ? a.className + '|' + (a.dataset.width || a.dataset.themeChoice || a.dataset.step || a.dataset.lang || '') : null; }"
+            " return a && a.closest('.okt-chrome-menu') ? a.className + '|' + (a.dataset.width || a.dataset.styleChoice || a.dataset.themeChoice || a.dataset.step || a.dataset.lang || '') : null; }"
         )
         if hit:
             reached.add(hit)

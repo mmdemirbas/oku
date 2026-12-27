@@ -69,6 +69,7 @@ SEED = {
     "htmldoc-content-width": "comfortable",
     "oku-personalization": '{"env":"prod"}',
     "oku-text-scale": "1.5",
+    "oku-style": "calm",
     # A choice that cannot open on this platform must read as no choice.
     "oku-editor": "idea",
     # A kept reading place for this very page, pointing at a section the
