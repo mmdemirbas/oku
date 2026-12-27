@@ -337,3 +337,34 @@ def test_the_panel_and_every_row_fit_the_viewport(page, site_url, width):
     assert got["scroll"] <= 0, f"the panel scrolls sideways at {width}px: {got}"
     bad = [r for r in got["rows"] if r["overflows"] or r["wraps"]]
     assert bad == [], f"at {width}px these rows do not fit their own box: {bad}"
+
+
+@pytest.mark.parametrize("panel", [".okt-chrome-menu", ".personalize-panel", ".warning-panel"])
+@pytest.mark.parametrize("width", [320, 360])
+def test_a_corner_panel_fits_beside_a_scrollbar_that_takes_room(page, site_url, width, panel):
+    """Windows and most Linux desktops give the scrollbar its own 15px.
+    `100vw` counts them and `right: 16px` does not, so a panel sized from
+    the first and placed by the second hung 7px off the left edge. macOS
+    draws its scrollbar over the page and headless Chromium hides it, so
+    its geometry is set up instead: the box a fixed panel is placed in is
+    15px narrower than `100vw`."""
+    page.set_viewport_size({"width": width, "height": 800})
+    page.goto(f"{site_url}/docs/index.html")
+    page.wait_for_selector("main")
+    _wait.page_quiet(page)
+    page.add_style_tag(content="body{width:calc(100vw - 15px);transform:translate(0)}")
+    open_menu(page)
+    got = page.evaluate(
+        """(sel) => {
+          let p = document.querySelector(sel);
+          if (!p) { p = document.createElement('div'); p.className = sel.slice(1); document.body.appendChild(p); }
+          const probe = document.createElement('div');
+          probe.style.cssText = 'position:fixed;left:0;right:0;top:0';
+          document.body.appendChild(probe);
+          const r = p.getBoundingClientRect();
+          return { left: r.left, right: r.right, room: probe.getBoundingClientRect().width };
+        }""",
+        panel,
+    )
+    assert got["room"] == width - 15, f"precondition: the panel's box is as wide as 100vw: {got}"
+    assert got["left"] >= 8 and got["right"] <= got["room"], got

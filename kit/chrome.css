@@ -762,7 +762,7 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   top: 70px;
   right: 16px;
   width: 320px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100% - 32px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--r-md);
@@ -859,8 +859,10 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   z-index: 209;
   /* Sized to the widest row the kit can produce, label plus three stops,
      so no label wraps while its neighbours sit on one line; capped to
-     the viewport so a phone gets a panel and not a scroll. */
-  width: min(372px, calc(100vw - 24px));
+     the viewport so a phone gets a panel and not a scroll. `100%`, not
+     `100vw`, which counts the scrollbar: where one takes room, the panel
+     was that much too wide and hung off the left edge. */
+  width: min(372px, calc(100% - 24px));
   display: grid;
   gap: 4px;
   padding: 10px;
@@ -6304,7 +6306,7 @@ page-nav .page-nav-none {
   top: 70px;
   right: 16px;
   width: 360px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100% - 32px);
   max-height: 60vh;
   background: var(--surface);
   border: 1px solid var(--warning);
