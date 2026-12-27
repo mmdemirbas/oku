@@ -47,6 +47,22 @@ It costs $5 and $10, between $10-$20, and `$x$` is code.
 A refused one: $\Q + 1$ stays readable.
 """
 
+WORDS_MD = r"""---
+title: Read as words
+summary: Formulas where the kit reads text.
+---
+
+## Values {#values}
+
+Before the search word zebra stands $a_1$ in a sentence.
+
+### With $b_2$ in it {#with-b}
+
+| Name | $x_3$ | A long column one | A long column two | A long column three | A long column four |
+|---|---|---|---|---|---|
+| speed $y_4$ | 3 | averyveryverylongwordindeed | averyveryverylongwordindeed | averyveryverylongwordindeed | averyveryverylongwordindeed |
+""" + "\n\n".join(["Filler prose that gives the page its length. " * 40] * 8)
+
 PLAIN_MD = """---
 title: Plain
 summary: No formula anywhere.
@@ -64,7 +80,11 @@ def built(tmp_path_factory):
         pytest.skip("KaTeX not vendored — run `oku vendor`")
     docs = tmp_path_factory.mktemp("math") / "docs"
     docs.mkdir(parents=True)
-    for stem, md, title in (("math", MATH_MD, "Formulas"), ("plain", PLAIN_MD, "Plain")):
+    for stem, md, title in (
+        ("math", MATH_MD, "Formulas"),
+        ("words", WORDS_MD, "Read as words"),
+        ("plain", PLAIN_MD, "Plain"),
+    ):
         (docs / f"{stem}.md").write_text(md, encoding="utf-8")
         (docs / f"{stem}.html").write_text(cli._stub_for(title), encoding="utf-8")
     cwd = Path.cwd()
@@ -164,3 +184,55 @@ def test_a_page_with_no_formula_asks_for_no_katex(opened):
     asked, _reached, _calls = _load(page, url.format("plain"))
     assert [a for a in asked if "katex" in a] == []
     assert page.evaluate("() => document.querySelectorAll('oku-math').length") == 0
+
+
+def test_a_formula_is_read_once_as_its_tex(opened):
+    """KaTeX draws a formula as MathML, its TeX and a visual copy, side by
+    side. Read with `textContent`, a copied cell said `speed y4y_4y4`, and
+    so did a search excerpt and the rail's labels."""
+    page, url = opened
+    page.set_viewport_size({"width": 1000, "height": 900})
+    _load(page, url.format("words"))
+    page.wait_for_selector("td oku-math .katex")
+    page.evaluate(
+        "() => { window.__cp = []; navigator.clipboard.writeText = (t) => { __cp.push(t); return Promise.resolve(); }; }"
+        if page.evaluate("() => !!navigator.clipboard")
+        else "() => { window.__cp = []; document.execCommand = () => { __cp.push(document.activeElement.value); return true; }; }"
+    )
+    page.evaluate("() => document.querySelectorAll('.okt-table-wrap [data-copy]').forEach((b) => b.click())")
+    tsv, md = page.evaluate("() => __cp.map((t) => t.split('\\n'))")
+    assert tsv[0].split("\t")[:2] == ["Name", "$x_3$"] and tsv[1].split("\t")[0] == "speed $y_4$", tsv
+    assert md[2].startswith("| speed $y_4$ | 3 |"), md
+
+    page.set_viewport_size({"width": 1010, "height": 900})  # the rail is built again, now drawn
+    page.wait_for_timeout(300)
+    labels = page.evaluate(
+        "() => [...document.querySelectorAll('.okt-rail-marks button')].map((b) => b.getAttribute('aria-label'))"
+    )
+    assert any("With b_2 in it" in s for s in labels), labels
+
+    page.keyboard.press("Control+k")
+    page.fill(".search-input", "zebra")
+    page.wait_for_selector("li.search-result")
+    said = page.inner_text(".search-results")
+    # The site index holds the author's `$…$`, the page's own search the TeX.
+    assert "stands a_1 in a sentence" in said.replace("$", ""), said
+
+
+def test_the_header_that_sticks_draws_its_formula_too(opened):
+    """The sticky header of a wide table is a clone, and a cloned formula
+    read KaTeX's markup as TeX: an error over the column label."""
+    page, url = opened
+    page.set_viewport_size({"width": 500, "height": 900})
+    _load(page, url.format("words"))
+    page.wait_for_selector(".okt-table-ghost oku-math", state="attached")
+    # Drawn again from a header whose formula is already set.
+    page.set_viewport_size({"width": 480, "height": 900})
+    page.wait_for_timeout(400)
+    page_quiet(page)
+    got = page.evaluate(
+        """() => [...document.querySelectorAll('.okt-table-ghost oku-math')].map((m) =>
+          [m.querySelectorAll('.katex').length, m.classList.contains('okt-math-error')])"""
+    )
+    assert got and all(g == [1, False] for g in got), got
+    assert page.evaluate("() => __w.filter((w) => w.code === 'math-render-failed').length") == 0

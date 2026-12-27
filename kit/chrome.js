@@ -4519,11 +4519,28 @@ function appendPermalink(heading, id, label) {
  */
 function _okuHeadingText(el) {
   if (!el) return '';
-  var clone = el.cloneNode(true);
-  Array.prototype.forEach.call(clone.querySelectorAll('.permalink, .num'), function (n) {
-    n.remove();
-  });
-  return (clone.textContent || '').replace(/\s+/g, ' ').trim();
+  return __okuText(el, '.permalink, .num').replace(/\s+/g, ' ').trim();
+}
+
+/* The text of `el` as its author wrote it, for a place that shows or
+   copies words rather than the element: without `skip` (a selector or a node), and
+   a formula once, as TeX. KaTeX draws one as MathML, its TeX and a
+   visual copy side by side, so `textContent` reads `y_2` as `y2y_2y2`:
+   that is what a copied table, a search excerpt and a rail label said.
+   `mark` puts the author's `$` back around it, for a copy that goes to
+   another document. */
+function __okuText(el, skip, mark) {
+  var out = '';
+  (function walk(n) {
+    for (var c = n.firstChild; c; c = c.nextSibling) {
+      if (c.nodeType === 3) { out += c.nodeValue; continue; }
+      if (c.nodeType !== 1 || (skip && (c === skip || (typeof skip === 'string' && c.matches(skip))))) continue;
+      if (c.localName !== 'oku-math') { walk(c); continue; }
+      var d = !mark ? '' : c.hasAttribute('display') ? '$$' : '$';
+      out += d + (c.hasAttribute('data-oku-tex') ? c.getAttribute('data-oku-tex') : c.textContent) + d;
+    }
+  })(el);
+  return out;
 }
 
 /* buildTOC runs on every `oku:rendered` — the first render and every
@@ -6025,7 +6042,7 @@ function __okuBreakPaths(root) {
    copy and a pull-request copy that disagree about which rows are in
    the table is worse than either being wrong on its own. */
 function __okuCellText(cell) {
-  return (cell.textContent || '').trim().replace(/\s+/g, ' ');
+  return __okuText(cell, '', true).trim().replace(/\s+/g, ' ');
 }
 
 function __okuTableData(table) {
@@ -17347,8 +17364,15 @@ class OkuMath extends HTMLElement {
     // and the first pass replaced the TeX with KaTeX's markup.
     if (this._initialized) return;
     this._initialized = true;
-    var tex = this.textContent;
-    this._tex = tex;
+    /* A drawn formula cloned (the sticky header's ghost, a rail
+       thumbnail) is a new element holding KaTeX's markup: read as TeX,
+       that markup drew an error over the column label. The TeX stays on
+       the element, so a clone of a drawn one is left as it is and a
+       clone of one still waiting is drawn from it. */
+    var tex = this.getAttribute('data-oku-tex');
+    if (tex !== null && (this.firstElementChild || this.classList.contains('okt-math-error'))) return;
+    if (tex === null) tex = this.textContent;
+    this.setAttribute('data-oku-tex', tex);
     // A formula is never the kit's words: the localize pass leaves it be.
     this.setAttribute('data-oku-verbatim', '');
     var self = this;
@@ -20292,7 +20316,7 @@ var __okuSearch = (function () {
             var parts = [];
             var n = sec.nextElementSibling;
             while (n && !/^H[1-6]$/.test(n.tagName)) {
-              parts.push(n.textContent || '');
+              parts.push(__okuText(n));
               n = n.nextElementSibling;
             }
             return parts.join(' ');
@@ -20302,10 +20326,7 @@ var __okuSearch = (function () {
             // above the excerpt already, and the heading also carries
             // buildTOC's `#` permalink, so the excerpt read
             // "Deep sectionDeep section#The word…".
-            var copy = sec.cloneNode(true);
-            var own = copy.querySelector(':scope > h2, :scope > h3');
-            if (own) own.remove();
-            return copy.textContent || '';
+            return __okuText(sec, heading);
           })();
       var body = scopeEl.replace(/\s+/g, ' ').trim();
       var pos = __okuFuzzy.fold(body).indexOf(q);
