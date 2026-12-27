@@ -832,7 +832,10 @@ class TestPayloadBudget:
     # (`__okuLanding`): 1,586,542.
     # Then by a wide flowchart drawn top-down on a phone (`_renderReadable`,
     # `__okuTurnDown`): 1,595,029.
-    KIT_BUDGET_BYTES = 1_595_500
+    # Then by the sheet a page prints on (`@page`, page numbers, code and
+    # table labels that survive print, transitions off) and labels Mermaid
+    # can measure with Reduce Motion on: 1,598,567.
+    KIT_BUDGET_BYTES = 1_599_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
