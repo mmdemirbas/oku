@@ -10519,13 +10519,17 @@ var __okuLanding = (function () {
      where in it. A reload, Back into the page, a phone browser that
      discarded the tab: each draws the page again, and a page drawn after
      a fetch is drawn too late for the browser to put the reader back, so
-     they returned to the top of the page. Written as the reader leaves,
-     by a link within the page too, never while they scroll. */
+     they returned to the top of the page. Written when they stop
+     scrolling, because Chromium reads the entry as a reload starts and a
+     write on `pagehide` is too late for it; and as they leave, by a link
+     within the page too, for the scroll that has not stopped yet. */
   function keepPlace() {
     var el = document.getElementById(named(window.location.hash) || ' ');
     if (!el) return;
     try { history.replaceState({ okuTop: el.getBoundingClientRect().top }, ''); } catch (e) { /* no history here */ }
   }
+  var stopped = 0;
+  window.addEventListener('scroll', function () { clearTimeout(stopped); stopped = setTimeout(keepPlace, 300); }, { passive: true });
   window.addEventListener('pagehide', keepPlace);
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'hidden') keepPlace(); });
 
@@ -17408,7 +17412,7 @@ class OkuMath extends HTMLElement {
     this._initialized = true;
     /* A drawn formula cloned (the sticky header's ghost, a rail
        thumbnail) is a new element holding KaTeX's markup: read as TeX,
-       that markup drew an error over the column label. The TeX stays on
+       that markup drew `x3x_3x3` over the column label. The TeX stays on
        the element, so a clone of a drawn one is left as it is and a
        clone of one still waiting is drawn from it. */
     var tex = this.getAttribute('data-oku-tex');
