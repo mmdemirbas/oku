@@ -110,9 +110,7 @@ _NOT_LOCAL_RE = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//|#)", re.I)
 _PAGE_SUFFIXES = (".md", ".html")
 
 
-# A tag with its attributes, and one attribute in any of HTML's spellings:
-# quoted either way, or bare. The value may hold spaces and `>`.
-_TAG_RE = re.compile(r"""<([a-zA-Z][\w:-]*)((?:\s|/)(?:"[^"]*"|'[^']*'|[^'">])*)>""")
+# One attribute in any of HTML's spellings: quoted either way, or bare.
 _ATTR_RE = re.compile(r"""([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'<>=`]+))""")
 _STYLE_BODY_RE = re.compile(r"<style\b[^>]*>(.*?)</style\s*>", re.S | re.I)
 _CSS_URL_RE = re.compile(r"""url\(\s*["']?([^"')\s]+)|@import\s+["']([^"']+)""", re.I)
@@ -123,7 +121,7 @@ _FETCHING_ATTRS = ("src", "poster", "data", "srcset", "background", "ping")
 
 def _attrs(text: str) -> Iterator[tuple[str, str, str]]:
     """Every `(tag, attribute, value)` of a stretch of HTML."""
-    for tag in _TAG_RE.finditer(text):
+    for tag in cli._HTML_TAG_ATTRS_RE.finditer(text):
         for a in _ATTR_RE.finditer(tag.group(2)):
             value = next(v for v in a.groups()[1:] if v is not None)
             yield tag.group(1).lower(), a.group(1).lower(), html_lib.unescape(value).strip()

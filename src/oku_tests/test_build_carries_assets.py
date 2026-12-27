@@ -369,3 +369,33 @@ def test_an_image_through_a_symlinked_directory_lands_where_the_href_points(tmp_
     (docs / "page.html").write_text(cli._stub_for("Page"), encoding="utf-8")
     _build(docs)
     assert (docs / "dist" / "site" / "img" / "tiny.png").read_bytes() == PNG_8
+
+
+# ---------- however the attribute is spelled ----------
+
+
+@pytest.mark.parametrize(
+    ("tag", "name"),
+    [
+        ('<img src="ekran görüntüsü 1.png" alt="a">', "ekran görüntüsü 1.png"),
+        ("<img alt=a src=bare.png>", "bare.png"),
+        ('<img alt="a > b"\n  src="late.png">', "late.png"),
+    ],
+    ids=["spaces", "unquoted", "gt-in-attribute"],
+)
+def test_an_island_image_travels_however_it_is_written(tmp_path: Path, tag: str, name: str) -> None:
+    """A screenshot's own file name holds spaces. The reference was not seen,
+    so the file was copied nowhere and the build said nothing."""
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / name).write_bytes(PNG_8)
+    (docs / "p.md").write_text(
+        f"---\ntitle: P\nsummary: s\n---\n\n## A\n\n<div>\n{tag}\n</div>\n\nWrite src=bare.png there.\n",
+        encoding="utf-8",
+    )
+    _build(docs)
+    assert (docs / "dist" / "site" / name).read_bytes() == PNG_8
+    html = (docs / "dist" / "standalone" / "p.html").read_text(encoding="utf-8")
+    page = re.search(r'id="__oku_page__">(.*?)</script>', html, re.S).group(1)
+    assert page.count("data:image/png;base64,") == 1
+    assert "Write src=bare.png there." in page, "prose naming the attribute is prose"
