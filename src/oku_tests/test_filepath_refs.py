@@ -654,3 +654,12 @@ def test_an_ignored_page_still_gets_chips_to_the_files_ignored_beside_it(tmp_pat
     cli._forget_tree_state()
     assert cli.offers_a_chip("private/plan.txt", root / "private" / "page.md")
     assert not cli.offers_a_chip("private/plan.txt", root / "docs" / "page.md")
+
+
+def test_a_chip_an_author_wrote_to_a_secret_file_is_reported(tmp_path):
+    root = _project(tmp_path)
+    for name in (".env", ".env.example", "id_ed25519", "monkey.txt"):
+        (root / name).write_text("x\n", encoding="utf-8")
+    p, page = _page(root / "docs" / "p.md", "#f/.env", "#f/.env.example", "#f/id_ed25519", "#f/monkey.txt")
+    said = [i["where"] for i in cli.check_pages([(p, page)], root) if i["code"] == "filepath-secret"]
+    assert len(said) == 2 and "#f/.env" in said[0] and "#f/id_ed25519" in said[1], said
