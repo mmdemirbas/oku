@@ -9132,7 +9132,14 @@ def cmd_clean(args: argparse.Namespace) -> int:
     # Naming them is the point: a file here is either something the
     # project put there on purpose, or an old build product this version
     # no longer knows about, and only the author can tell which.
-    print(f"  Kept {len(kept)} entr{'y' if len(kept) == 1 else 'ies'} oku did not write: {', '.join(kept)}")
+    # `pdf` is oku's own and still kept: a PDF was asked for by name.
+    if "pdf" in kept:
+        kept.remove("pdf")
+        print("  Kept dist/pdf, the PDFs `oku pdf` printed")
+    if kept:
+        print(
+            f"  Kept {len(kept)} entr{'y' if len(kept) == 1 else 'ies'} oku did not write: {', '.join(kept)}"
+        )
     return 0
 
 

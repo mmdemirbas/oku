@@ -338,7 +338,7 @@ drives. The page is built the way `oku build` writes a standalone file,
 so the PDF is the delivered page on paper.
 
 ```bash
-oku pdf docs/report.md                  # → dist/pdf/report.pdf
+oku pdf docs/report.md                  # → dist/pdf/docs/report.pdf
 oku pdf docs/report.md -o report.pdf --format letter
 oku pdf dist/standalone/report.html     # a page the build already wrote
 ```
@@ -346,11 +346,19 @@ oku pdf dist/standalone/report.html     # a page the build already wrote
 `oku check` runs on the page first, inside its tree, as the build runs
 it. An error stops the command and no PDF is written. A `.html` that
 still loads the kit by reference is the stub `oku init` writes, so the
-`.md` beside it is printed. Any other `.html` is printed as it is, with
-no check, because it has no source to check.
+`.md` beside it is printed. A page of `dist/standalone/` is printed as it
+is, with no check, because it has no source to check. A page of
+`dist/site/` is refused: it fetches its content from a server, so the
+command names the two files to give instead.
+
+Without `-o` the PDF goes under `dist/pdf/`, at the page's own path, so
+two pages of the same name do not write one file. `-o` takes a `.pdf`
+file or a directory. The file is written whole or not at all, and
+`oku build` and `oku clean` leave `dist/pdf/` alone. Problems on the drawn
+page, such as a diagram that failed, are printed with the result.
 
 ```oku-table
-{"headers":["What the PDF does","Why"],"rows":[["Waits until the kit has drawn everything","Charts, diagrams and formulas finish at different times, so a fixed wait prints whichever happened to be done. The command waits for the page's own signals: the renderer's walk, every figure drawn (figures held back for the reader are drawn now, as print does), nothing still in flight, every diagram drawn, and the fonts loaded. A page that never gets there is an error, not a PDF with holes."],["Refuses the network","Every request that is not a local file is refused and named on the output. The kit, mermaid, Prism, KaTeX and the typefaces come from the vendored copy beside the built page, so the fonts embedded in the PDF are the vendored ones."],["Prints light, on A4","A fresh browser: no stored theme, text size, width or pinned drawer. A dark theme does not reach paper, and a table a reader filtered prints every row."],["Numbers the pages","A page number and the total, in the bottom margin of every sheet."],["Keeps blocks whole","A heading stays with the block after it. A figure, a code block or a callout is not split. A long table breaks between rows, and its column labels repeat at the top of every sheet."],["Leaves the screen behind","The sidebar, the rail, the corner buttons and every toolbar are not printed. A web link prints its address after its words and stays clickable, and the headings become the PDF's bookmarks."]]}
+{"headers":["What the PDF does","Why"],"rows":[["Waits until the kit has drawn everything","Charts, diagrams and formulas finish at different times, so a fixed wait prints whichever happened to be done. The command waits for the page's own signals: the renderer's walk, every figure drawn (figures held back for the reader are drawn now, as print does), nothing still in flight, every diagram drawn, and the fonts loaded. A page that never gets there is an error, not a PDF with holes."],["Refuses the network","Every request that is not a local file is refused and named on the output. The kit, mermaid, Prism, KaTeX and the typefaces come from the vendored copy beside the built page, so the fonts embedded in the PDF are the vendored ones."],["Prints light, on A4","A fresh browser: no stored theme, text size, width or pinned drawer. A dark theme does not reach paper, and a table a reader filtered prints every row."],["Numbers the pages","A page number and the total, in the bottom margin of every sheet."],["Keeps blocks whole","A heading stays with the block after it. A figure, a code block or a callout is not split. A long table breaks between rows, and its column labels repeat at the top of every sheet."],["Leaves the screen behind","The sidebar, the rail, the corner buttons and every toolbar are not printed. A web link prints its address after its words and stays clickable. A link to another page or file keeps its words only, because the PDF travels without them. The headings become the PDF's bookmarks."]]}
 ```
 
 The page rules are in `chrome.css` (`@page` and `@media print`), so a
