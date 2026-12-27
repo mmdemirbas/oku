@@ -61,10 +61,10 @@ def test_from_branch_gets_past_the_guard(tmp_path):
     # Replace the installer so the test reaches past the guard without
     # touching the machine's real global tool.
     ctl = (wt / "ctl").read_text()
-    ctl = ctl.replace(
-        "install_tool() {\n  deploy_guard\n",
-        "install_tool() {\n  deploy_guard\n  echo PAST-GUARD; return 0\n",
-    )
+    real = "install_tool() {\n  deploy_guard\n"
+    # Without this the test would go on and install the machine's global oku.
+    assert ctl.count(real) == 1, "install_tool changed shape; the stub no longer replaces it"
+    ctl = ctl.replace(real, real + "  echo PAST-GUARD; return 0\n")
     (wt / "ctl").write_text(ctl)
     r = _deploy(wt, "--from-branch")
     assert r.returncode == 0, r.stderr
