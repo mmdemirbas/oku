@@ -16772,8 +16772,9 @@ function okuBarNotes(host) {
 
     // What a column's note takes over the 24px the columns keep.
     var lift = up ? at.reduce(function (m, b) { return Math.max(m, crest - b.y); }, 0) : 0;
-    crest -= lift;
-    var shift = deep * step + lift;
+    var tall = tops.some(function (n) { return at.some(function (b) { return b.y < crest && b.x < n.x + n.w + 8 && n.x < b.x + b.w + 8; }); });
+    var shift = tall ? deep * step + lift : Math.max(deep * step, lift);
+    if (tall) crest -= lift;
     head.style.height = shift + 'px';
     [under, over].forEach(function (l) { l.textContent = ''; l.style.top = (P.y + shift) + 'px'; l.style.height = P.h + 'px'; });
     /* A box in the plot: held to its anchor in per cent, the rest in px. */

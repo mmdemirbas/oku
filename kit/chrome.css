@@ -6829,6 +6829,10 @@ oku-chart .okc-name-no { pointer-events: none; }
 /* Over the HTML bars: two layers the size of the bars' tracks, which is
    grid column 2 less the values' room, or every column of a vertical one. */
 .bar-chart.okc-has-notes { isolation: isolate; }
+/* The note layer moves these and measures them in the same turn. Under
+   reduced motion every element has a transition of 0.01ms, on every
+   property, so a measurement would read where they were. */
+.okc-has-notes > .bar-row, .okc-has-notes > .bar-row > :is(.bar-track, .bar-value), .okc-bar-head { transition-property: none; }
 /* The rows' own font: the room is written in em. */
 .okc-bar-notes { position: absolute; left: 0; right: var(--val-room, 0px); font: var(--okc-font-label); pointer-events: none; }
 .okc-bar-under { z-index: -1; }
