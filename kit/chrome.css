@@ -4279,10 +4279,11 @@ details.info-tip > *:not(summary) p:last-child { margin-bottom: 0; }
 
 /* Figure — embedded image (data: URI / URL) or inline author SVG, with
    optional caption. SVG scales via its own viewBox; raster caps at the
-   content width. Both center and pick up a quiet themed frame. */
+   content width. Both start at the column's left edge, as their caption
+   does, and pick up a quiet themed frame. */
 figure.okt-figure {
   margin: 18px 0;
-  text-align: center;
+  text-align: start;
 }
 figure.okt-figure img {
   max-width: 100%;
@@ -4296,7 +4297,6 @@ figure.okt-figure.okt-svg svg {
   max-width: 100%;
   height: auto;
   display: block;
-  margin: 0 auto;
 }
 figure.okt-figure figcaption {
   margin-top: 8px;
@@ -7938,13 +7938,18 @@ figure.okt-numbered {
   min-width: 0;
   text-align: initial;
 }
+/* One alignment for every caption: the line the figure's own title starts
+   on, which is the card's left edge plus its padding. A diagram draws its
+   caption inside the card and is there already. */
 figure.okt-numbered > figcaption.okt-numcap {
   margin: 8px 0 0;
   padding: 0 21px;
   font-size: var(--fs-sm);
   color: var(--text-soft);
-  text-align: center;
+  text-align: start;
 }
+/* A grid has no card of its own, and its title starts at the column's edge. */
+figure.okt-numbered:has(> .okt-chart-grid) > figcaption.okt-numcap { padding: 0; }
 figure.okt-numbered > figcaption.okt-numcap:first-child {
   margin: 0 0 8px;
 }
