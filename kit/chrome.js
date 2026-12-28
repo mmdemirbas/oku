@@ -11253,6 +11253,24 @@ function okuDomains(vars, records) {
    than its own offset plus 6 units from its dot gets a leader. */
 var POINT_LABEL_MIN_PX = 8;
 var LEADER_MIN = 6;
+// Where a number is tried round its dot: the sides and the corners first.
+var OKU_ROUND = [0, 180, 270, 90, 315, 225, 45, 135, 15, 165, 195, 345, 30, 150, 210, 330, 60, 120, 240, 300, 75, 105, 255, 285];
+/* Whether two leaders cross: each has the other's ends on its two sides. */
+function __okuCross(a, b) {
+  function side(l, x, y) { return (l.x2 - l.x1) * (y - l.y1) - (l.y2 - l.y1) * (x - l.x1); }
+  return side(a, b.x1, b.y1) * side(a, b.x2, b.y2) < 0 && side(b, a.x1, a.y1) * side(b, a.x2, a.y2) < 0;
+}
+/* Whether the segment `l` passes within `gap` of the box `b`. */
+function __okuSegmentHits(l, b, gap) {
+  var from = 0, to = 1;
+  return [[l.x1, l.x2 - l.x1, b.x1 - gap, b.x2 + gap], [l.y1, l.y2 - l.y1, b.y1 - gap, b.y2 + gap]].every(function (a) {
+    if (!a[1]) return a[0] > a[2] && a[0] < a[3];
+    var p = (a[2] - a[0]) / a[1], q = (a[3] - a[0]) / a[1];
+    from = Math.max(from, Math.min(p, q));
+    to = Math.min(to, Math.max(p, q));
+    return from < to;
+  });
+}
 
 /* ============ <oku-chart> Custom Element ============ *
  * Generic data-driven SVG chart. Scatter and line types.
@@ -12630,6 +12648,8 @@ class OkuChart extends HTMLElement {
       l.classList.remove('okc-label-hidden', 'okc-label-shifted');
       if (l.dataset.origY) l.setAttribute('y', l.dataset.origY);
       else l.dataset.origY = l.getAttribute('y');
+      if (l.dataset.origX) { l.setAttribute('x', l.dataset.origX); l.setAttribute('text-anchor', l.dataset.origAnchor); }
+      else { l.dataset.origX = l.getAttribute('x'); l.dataset.origAnchor = l.getAttribute('text-anchor') || 'start'; }
     });
     /* A label is set in viewBox units and the svg is drawn at whatever
        its column gives it: a 640-unit scatter at 360px wide drew its
@@ -12713,8 +12733,7 @@ class OkuChart extends HTMLElement {
       return !(a.x2 + GAP_PX < b.x1 || b.x2 + GAP_PX < a.x1
             || a.y2 + 1 < b.y1 || b.y2 + 1 < a.y1);
     }
-    var offsets = [0, -lineH, lineH, -2 * lineH, 2 * lineH, -3 * lineH, 3 * lineH];
-    var placed = (this._noteBoxes || []).slice();
+    var placed = (this._noteBoxes || []).slice(), leads = [];
     /* A label is not drawn over another point either: the stagger only
        knew about labels, so at 390px a name landed on a neighbour's dot
        and read 1.46:1 on its fill. Dots block with a 1-unit margin, not
@@ -12726,49 +12745,73 @@ class OkuChart extends HTMLElement {
       if (db && db.width) dots.push({ x1: db.x - 1, x2: db.x + db.width + 1, y1: db.y - 1, y2: db.y + db.height + 1 });
     });
     // A level is a line across the whole plot: a name on it reads as struck out.
-    if (band) (this._levels || []).forEach(function (y) { dots.push({ x1: band.x1, x2: band.x2, y1: y - 1, y2: y + 1 }); });
-    function onDot(c) {
-      for (var q = 0; q < dots.length; q++) {
-        var d = dots[q];
-        if (c.x1 < d.x2 && d.x1 < c.x2 && c.y1 < d.y2 && d.y1 < c.y2) return true;
-      }
-      return false;
+    var rules = band ? (this._levels || []).map(function (y) { return { x1: band.x1, x2: band.x2, y1: y - 1, y2: y + 1, rule: true }; }) : [];
+    function over(c, list) {
+      return list.some(function (d) { return c.x1 < d.x2 && d.x1 < c.x2 && c.y1 < d.y2 && d.y1 < c.y2; });
     }
-    function hitsNoFly(cand) {
+    /* From a dot to the nearest edge of a box, or null where the box is
+       close enough to need no leader. */
+    function leaderTo(el, c) {
+      var dx = parseFloat(el.dataset.dotX), dy = parseFloat(el.dataset.dotY);
+      if (!isFinite(dx) || !isFinite(dy)) return null;
+      var l = { x1: dx, y1: dy, x2: Math.max(c.x1, Math.min(dx, c.x2)), y2: Math.max(c.y1, Math.min(dy, c.y2)) };
+      return Math.hypot(l.x2 - dx, l.y2 - dy) <= (parseFloat(el.dataset.dotOff) || 0) + LEADER_MIN ? null : l;
+    }
+    function apart(a, b) { return Math.hypot(Math.max(a.x1 - b.x2, b.x1 - a.x2, 0), Math.max(a.y1 - b.y2, b.y1 - a.y2, 0)); }
+    function fits(el, c, home) {
+      var dx = parseFloat(el.dataset.dotX), dy = parseFloat(el.dataset.dotY);
       // The plot clip is a no-fly zone from the outside in: an offset
       // that solves a collision by moving the label past the clip has
       // not solved anything, it has cut the label instead.
       // The fit asks for its slack inside the same edge (__okuFitSlack),
       // and hides what is nearer.
-      return !!band && (cand.y1 < band.y1 + 2 || cand.y2 > band.y2 - 2);
+      if (band && (c.y1 < band.y1 + 2 || c.y2 > band.y2 - 2 || (!home && (c.x1 < band.x1 + 2 || c.x2 > band.x2 - 2)))) return false;
+      if (over(c, dots) || over(c, rules) || placed.some(function (p) { return clash(p, c); })) return false;
+      if (leads.some(function (l) { return __okuSegmentHits(l, c, 1); })) return false;
+      var l = leaderTo(el, c);
+      function own(d) { return dx > d.x1 && dx < d.x2 && dy > d.y1 && dy < d.y2; }
+      // With no leader the nearest dot is the one the name is read with.
+      if (!l) {
+        var mine = dots.filter(own).map(function (d) { return apart(c, d); });
+        return !mine.length || !dots.some(function (d) { return !own(d) && apart(c, d) < mine[0] - 1; });
+      }
+      return !leads.some(function (o) { return __okuCross(l, o); }) &&
+        !placed.some(function (p) { return !own(p) && __okuSegmentHits(l, p, 1); }) &&
+        !dots.some(function (d) { return !own(d) && __okuSegmentHits(l, d, 0); });
     }
-    boxes.forEach(function (box) {
-      var found = null;
-      for (var k = 0; k < offsets.length; k++) {
-        var oy = offsets[k];
-        var cand = { x1: box.x1, x2: box.x2, y1: box.y1 + oy, y2: box.y2 + oy };
-        if (hitsNoFly(cand) || onDot(cand)) continue;
-        var hit = false;
-        for (var p = 0; p < placed.length; p++) {
-          if (clash(placed[p], cand)) { hit = true; break; }
-        }
-        if (!hit) { found = oy; break; }
+    /* Beside its dot, on the side it was drawn on, is where a name belongs,
+       so every name that fits there is placed first. The others then try
+       the other side, over and under the dot, and further off with a
+       leader, which goes through no name and no other dot. */
+    boxes.filter(function (box) {
+      if (!fits(box.el, box, true)) return true;
+      placed.push(box);
+      return false;
+    }).forEach(function (box) {
+      var el = box.el, dx = parseFloat(el.dataset.dotX), dy = parseFloat(el.dataset.dotY), off = parseFloat(el.dataset.dotOff);
+      var w = box.x2 - box.x1, spots = [], right = el.getAttribute('text-anchor') !== 'end';
+      function at(x1, oy, x, anchor) { spots.push({ x1: x1, x2: x1 + w, y1: box.y1 + oy, y2: box.y2 + oy, oy: oy, x: x, anchor: anchor }); }
+      function beside(k) { at(box.x1, k * lineH, el.getAttribute('x'), right ? 'start' : 'end'); }
+      function across(k) { if (isFinite(dx + off)) at(right ? dx - off - w : dx + off, k * lineH, right ? dx - off : dx + off, right ? 'end' : 'start'); }
+      across(0);
+      if (isFinite(dx + dy + off)) {
+        at(dx - w / 2, dy - off + 4 - box.y2, dx, 'middle');
+        at(dx - w / 2, dy + off - 4 - box.y1, dx, 'middle');
       }
-      if (found !== null) {
-        if (found !== 0) {
-          var oy0 = parseFloat(box.el.dataset.origY) || parseFloat(box.el.getAttribute('y')) || 0;
-          box.el.setAttribute('y', oy0 + found);
-          box.el.classList.add('okc-label-shifted');
-        }
-        placed.push({ x1: box.x1, x2: box.x2, y1: box.y1 + found, y2: box.y2 + found });
-      } else {
-        // Too crowded OR every offset lands on a no-fly zone — hide.
-        // The existing dot-hover sync (.hovered) reveals it on demand
-        // via the CSS reveal rule.
-        box.el.classList.add('okc-label-hidden');
-      }
+      [-1, 1, -2, 2, -3, 3].forEach(function (k) { beside(k); across(k); });
+      var spot = spots.find(function (c) { return fits(el, c); });
+      // Too crowded. The dot-hover sync (.hovered) shows the name on demand
+      // via the CSS reveal rule.
+      if (!spot) { el.classList.add('okc-label-hidden'); return; }
+      el.setAttribute('x', spot.x);
+      el.setAttribute('y', (parseFloat(el.dataset.origY) || 0) + spot.oy);
+      el.setAttribute('text-anchor', spot.anchor);
+      el.classList.add('okc-label-shifted');
+      placed.push(spot);
+      var l = leaderTo(el, spot);
+      if (l) leads.push(l);
     });
-    this._numberNames(svg, labels, dots, placed, band);
+    this._numberNames(svg, labels, dots.concat(rules), placed, band, leads);
     /* A label the stagger moved off its dot names a dot it no longer
        sits beside: on a 40-point scatter, names floated where no point
        was. A leader runs from the dot to the nearest edge of the
@@ -12802,7 +12845,7 @@ class OkuChart extends HTMLElement {
      the name is in the list under the plot, after the notes. Which names
      those are is decided when the figure is laid out and kept through a
      zoom, so the list under the reader's finger does not move. */
-  _numberNames(svg, labels, dots, placed, band) {
+  _numberNames(svg, labels, dots, placed, band, leads) {
     var vb = svg.viewBox.baseVal, self = this;
     svg.querySelectorAll('.okc-name-no').forEach(function (g) { g.remove(); });
     if (vb.width >= OKU_TIGHT_W || !band) return;
@@ -12810,29 +12853,60 @@ class OkuChart extends HTMLElement {
     var R = 8.5;
     function free(c) {
       if (c.x1 < band.x1 || c.x2 > band.x2 || c.y1 < band.y1 || c.y2 > band.y2) return false;
-      return !dots.concat(placed).some(function (d) { return c.x1 < d.x2 && d.x1 < c.x2 && c.y1 < d.y2 && d.y1 < c.y2; });
+      return !leads.some(function (l) { return __okuSegmentHits(l, c, 1); }) &&
+        !dots.concat(placed).some(function (d) { return c.x1 < d.x2 && d.x1 < c.x2 && c.y1 < d.y2 && d.y1 < c.y2; });
     }
-    labels.filter(function (el) { return first ? el.classList.contains('okc-label-hidden') : key[el.dataset.pointKey]; }).sort(function (a, b) {
+    var list = labels.filter(function (el) { return first ? el.classList.contains('okc-label-hidden') : key[el.dataset.pointKey]; }).sort(function (a, b) {
       return a.dataset.dotX - b.dataset.dotX || a.dataset.dotY - b.dataset.dotY;
-    }).forEach(function (el) {
-      var x = +el.dataset.dotX, y = +el.dataset.dotY, off = +el.dataset.dotOff || 11, spot = null;
-      if (x < band.x1 - 1 || x > band.x2 + 1 || y < band.y1 - 1 || y > band.y2 + 1) return;
-      [off + 3, off + 9, off + 17].some(function (d) {
-        return [0, 180, 270, 90, 315, 225, 45, 135].some(function (deg) {
-          var a = deg * Math.PI / 180, cx = x + d * Math.cos(a), cy = y + d * Math.sin(a), c = { x1: cx - R, x2: cx + R, y1: cy - R, y2: cy + R };
-          if (free(c)) spot = { x: cx, y: cy, box: c };
-          return spot;
+    }).map(function (el) { return { el: el, spot: null }; });
+    // A number close by takes less than one at the end of a leader, so the
+    // close ones are all given out first.
+    function place(one, reach) {
+      var el = one.el, x = +el.dataset.dotX, y = +el.dataset.dotY, off = +el.dataset.dotOff || 11;
+      if (one.spot || x < band.x1 - 1 || x > band.x2 + 1 || y < band.y1 - 1 || y > band.y2 + 1) return;
+      // Close by, where the nearest dot is its own; else further off, at the
+      // end of a leader that passes nothing.
+      function own(d) { return x > d.x1 && x < d.x2 && y > d.y1 && y < d.y2; }
+      function apart(c, d) { return Math.hypot(Math.max(c.x1 - d.x2, d.x1 - c.x2, 0), Math.max(c.y1 - d.y2, d.y1 - c.y2, 0)); }
+      reach.some(function (far) {
+        return OKU_ROUND.some(function (deg) {
+          var a = deg * Math.PI / 180, d = off + far, cos = Math.cos(a), sin = Math.sin(a), cx = x + d * cos, cy = y + d * sin, c = { x1: cx - R, x2: cx + R, y1: cy - R, y2: cy + R };
+          if (!free(c)) return false;
+          var lead = null;
+          if (far > 17) {
+            lead = { x1: x + (off - 6) * cos, y1: y + (off - 6) * sin, x2: cx - R * cos, y2: cy - R * sin };
+            if (dots.concat(placed).some(function (o) { return !own(o) && !o.rule && __okuSegmentHits(lead, o, 1); }) || leads.some(function (o) { return __okuCross(lead, o); })) return false;
+          } else {
+            var mine = dots.filter(own).map(function (o) { return apart(c, o); });
+            if (mine.length && dots.some(function (o) { return !own(o) && !o.rule && apart(c, o) < mine[0] - 1; })) return false;
+          }
+          one.spot = { x: cx, y: cy, box: c, lead: lead };
+          placed.push(c);
+          if (lead) leads.push(lead);
+          return true;
         });
       });
+    }
+    [[3, 6, 9, 13, 17], [26, 34, 44, 56]].forEach(function (reach) { list.forEach(function (one) { place(one, reach); }); });
+    list.forEach(function (one) {
+      var el = one.el, spot = one.spot;
       // No room for a number either: its dot's reading still names it.
       if (!spot) return;
       if (first) { names.push((el.querySelector('title') || el).textContent); key[el.dataset.pointKey] = from + names.length; }
       el.classList.add('okc-label-hidden');
-      placed.push(spot.box);
       var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
       g.setAttribute('class', 'okc-name-no');
       g.setAttribute('data-point-key', el.dataset.pointKey);
+      g.setAttribute('data-dot-x', el.dataset.dotX);
+      g.setAttribute('data-dot-y', el.dataset.dotY);
       g.setAttribute('aria-hidden', 'true');
+      if (spot.lead) {
+        var line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+        line.setAttribute('class', 'okc-label-leader');
+        line.setAttribute('data-point-key', el.dataset.pointKey);
+        ['x1', 'y1', 'x2', 'y2'].forEach(function (k) { line.setAttribute(k, spot.lead[k].toFixed(1)); });
+        el.parentNode.appendChild(line);
+      }
       g.innerHTML = '<circle cx="' + spot.x.toFixed(1) + '" cy="' + spot.y.toFixed(1) + '" r="' + R + '"/><text x="' + spot.x.toFixed(1) + '" y="' + (spot.y + 4).toFixed(1) + '" text-anchor="middle">' + key[el.dataset.pointKey] + '</text>';
       el.parentNode.appendChild(g);
     });
