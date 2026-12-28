@@ -2,8 +2,9 @@
 
 A deleted line was painted with the page's accent and an added one with
 the green of success, so on a green page both were green. The colours are
-the diff's own now, each line has a band, and the sign in front is bold,
-which says the same to a reader who does not see the colours.
+the diff's own now: each line has a soft band with an edge in its colour,
+and the sign in front is bold, which says the same to a reader who does
+not see the colours. The code keeps the ink it is read in.
 """
 
 from __future__ import annotations
@@ -61,7 +62,8 @@ def dist(tmp_path_factory) -> Path:
 LINES = """() => [...document.querySelectorAll('#change .okt-code-line')].map((l) => {
   const t = l.querySelector('.token.deleted, .token.inserted'), sign = l.querySelector('.token.prefix');
   return { text: l.querySelector('.okt-code-content').textContent.trim(), band: getComputedStyle(l).backgroundColor,
-    ink: t && getComputedStyle(t).color, sign: sign && getComputedStyle(sign).fontWeight };
+    ink: t && getComputedStyle([...t.querySelectorAll('.token.line')].pop() || t).color, edge: getComputedStyle(l).boxShadow,
+    mark: sign && getComputedStyle(sign).color, sign: sign && getComputedStyle(sign).fontWeight };
 })"""
 
 
@@ -75,9 +77,14 @@ def test_each_line_says_which_it_is(browser, dist, theme):
         """() => { const s = document.createElement('i'); s.style.color = 'var(--accent)';
           document.body.append(s); return getComputedStyle(s).color; }"""
     )
-    page.close()
     gone, came, kept = lines["-old = one(1)"], lines["+new = two(2)"], lines["kept"]
-    assert len({gone["ink"], came["ink"], accent}) == 3, (gone, came, accent)
+    assert len({gone["mark"], came["mark"], accent}) == 3, (gone, came, accent)
+    text = page.evaluate("() => getComputedStyle(document.body).color")
+    page.close()
+    assert gone["ink"] == came["ink"] == text, "the code is read in the page's ink"
+    for line in (gone, came):
+        assert line["mark"] in line["edge"] and "inset" in line["edge"], line
+    assert kept["edge"] == "none"
     assert len({gone["band"], came["band"], kept["band"]}) == 3, "each kind has its own band"
     assert int(gone["sign"]) >= 700 and int(came["sign"]) >= 700
-    assert lines["-gone"]["ink"] == gone["ink"]
+    assert lines["-gone"]["mark"] == gone["mark"]

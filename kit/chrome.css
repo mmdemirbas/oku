@@ -4121,14 +4121,15 @@ pre[class*="language-"] {
 .token.string,
 .token.char,
 .token.builtin     { color: var(--success); }
-/* A changed line: its colour, a band of it across the block, and the `-`
-   or `+` it starts with in bold, which says the same without a colour.
-   `:where` keeps the band under a line a reference points at. */
-.token.deleted  { color: var(--diff-del); }
-.token.inserted { color: var(--diff-ins); }
-.token.prefix:is(.deleted, .inserted) { font-weight: 800; }
-.okt-code-line:has(:where(.token.deleted))  { background: var(--diff-del-bg); }
-.okt-code-line:has(:where(.token.inserted)) { background: var(--diff-ins-bg); }
+/* A changed line: a soft band across the block with an edge in its colour,
+   and the `-` or `+` it starts with in bold, which says the same without a
+   colour. The code itself keeps the ink it is read in. `:where` keeps the
+   band under a line a reference points at. */
+.token.deleted, .token.inserted { color: var(--text); }
+.token.prefix.deleted  { color: var(--diff-del); font-weight: 800; }
+.token.prefix.inserted { color: var(--diff-ins); font-weight: 800; }
+.okt-code-line:has(:where(.token.deleted))  { background: var(--diff-del-bg); box-shadow: inset 3px 0 var(--diff-del); }
+.okt-code-line:has(:where(.token.inserted)) { background: var(--diff-ins-bg); box-shadow: inset 3px 0 var(--diff-ins); }
 .token.operator,
 .token.entity,
 .token.url         { color: var(--text-soft); }
