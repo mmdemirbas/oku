@@ -180,4 +180,8 @@
 [data-oku-style="calm"] .toc-h2.active > .toc-head > :is(a, .num) { color: var(--hue-ink); }
 
 [data-oku-style="calm"] .okt-pre-host { background: var(--surface); }
+/* With no section card under it, a figure brings its own sheet. */
+[data-oku-style="calm"] :is(main, .okt-mdview-body) :is(oku-chart, .bar-chart, oku-diagram):not(.compare-card *, .bar-chart *, oku-chart *) {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md);
+}
 [data-oku-style="calm"] .step-card .step-num { border-radius: 50%; background: var(--accent); color: var(--on-accent); }
