@@ -12059,7 +12059,12 @@ function okuPlace(items, env) {
       if (hit(c, at[i], 4)) cost += 100;
       if (onLine(c.lead, at[i]) || onLine(at[i].lead, c)) cost += 50;
     }
-    for (i = 0; i < env.blocks.length; i++) if (hit(c, env.blocks[i], 2)) cost += env.blocks[i].cost || 40;
+    for (i = 0; i < env.blocks.length; i++) {
+      p = env.blocks[i];
+      if (hit(c, p, 2)) cost += p.cost || 40;
+      // A leader starts on its own mark, and goes through no other thing.
+      else if (onLine(c.lead, p) && !hit({ x: c.lead.x, y: c.lead.y1, w: 0, h: 0 }, p, 1)) cost += p.cost || 40;
+    }
     if (cost >= 100) return cost;
     for (i = 0; i < env.ink.length; i++) {
       p = env.ink[i];
@@ -17780,6 +17785,20 @@ function okuBarNotes(host) {
       layer.appendChild(el);
     }
     function pct(w) { return (w / P.w * 100).toFixed(3) + '%'; }
+    /* A line through a bar's number stops on both sides of it. Beside the
+       halo the number has: a quiet number is half transparent, halo too. */
+    function line(cls, at, from, to, upright) {
+      var gaps = blocks.filter(function (b) { return !b.cost && (upright ? b.x - 2 < at && b.x + b.w + 2 > at : b.y - 1 < at && b.y + b.h + 1 > at); }).map(function (b) {
+        return upright ? { mid: b.y + b.h / 2, half: b.h / 2 + 1 } : { mid: b.x + b.w / 2, half: b.w / 2 + 4 };
+      }).sort(function (a, b) { return a.mid - b.mid; });
+      var a = { mid: from, half: 0 };
+      gaps.concat({ mid: to, half: 0 }).forEach(function (b) {
+        var len = b.mid - b.half - a.mid - a.half;
+        if (len > 1 && upright) put(over, cls, at, at, a.mid + a.half, null, len);
+        else if (len > 1) put(over, cls, a.mid, a.mid + a.half, at, 'calc(' + pct(b.mid - a.mid) + ' - ' + (a.half + b.half).toFixed(1) + 'px)', null);
+        if (b.mid + b.half > a.mid + a.half) a = b;
+      });
+    }
     function word(i, b, anchor) {
       if (numbers) put(over, 'okc-bar-no', anchor, b.x, b.y, null, null, String(i + 1));
       else put(over, 'okc-bar-note', anchor, b.x, b.y, null, null, (b.lines || [notes[i].text]).join('\n'));
@@ -17792,12 +17811,12 @@ function okuBarNotes(host) {
         var t0 = tracks[n.x], t1 = tracks[n.x2];
         if (up) put(under, 'okc-note-zone', t0.x - P.x, t0.x - P.x, -24, pct(t1.x + t1.w - t0.x), P.h + 24);
         else put(under, 'okc-note-zone', 0, 0, t0.y - P.y - 4, '100%', t1.y + t1.h - t0.y + 8);
-      } else if (n.kind === 'level' && up) put(over, 'okc-bar-level', 0, 0, along(n.y), '100%', null);
+      } else if (n.kind === 'level' && up) line('okc-bar-level', along(n.y), 0, P.w, false);
     });
     tops.forEach(function (b) {
       // Over the plot; over the 24px the columns keep, too.
       var y = crest - (b.r + 1) * step;
-      if (b.rule !== null) put(over, 'okc-bar-level okc-bar-upright', b.rule, b.rule, y + (numbers ? OKU_NOTE_NO : 3), null, P.h - y - (numbers ? OKU_NOTE_NO : 3));
+      if (b.rule !== null) line('okc-bar-level okc-bar-upright', b.rule, y + (numbers ? OKU_NOTE_NO : 3), P.h, true);
       word(b.i, { x: b.x, y: y + 1 }, b.mid);
     });
     items.forEach(function (item, k) {
