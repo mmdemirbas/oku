@@ -15,7 +15,8 @@ jobs:
     # Pinned: the Playwright in uv.lock has no Chromium for the 26.04 image
     # `ubuntu-latest` now names. Move both together.
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    # The suite alone has taken 25; the browsers come on top.
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
