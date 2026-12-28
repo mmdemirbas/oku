@@ -212,7 +212,13 @@ MEASURE = """(section) => {
 def _show(page, touch: bool, fig: str) -> None:
     """At the desk the toolbar comes with the pointer, so put it on the figure."""
     host = page.locator(f"#{fig}").locator("xpath=ancestor-or-self::section").locator(HOSTS).first
-    host.scroll_into_view_if_needed()
+    # Clear of the band across the top, and in one step. A corner under the
+    # band is one `hover` scrolls out itself, and the page scrolls smoothly:
+    # the pointer was put down on an edge still moving, and on a busy
+    # machine the figure had left it before the toolbar came.
+    host.evaluate(
+        "(h) => scrollTo({ top: scrollY + h.getBoundingClientRect().top - 120, behavior: 'instant' })"
+    )
     if not touch:
         # Where a reader reaching for the toolbar puts the pointer: the
         # figure's top corner, not a mark whose reading would cover it.
@@ -223,6 +229,29 @@ def _show(page, touch: bool, fig: str) -> None:
             ".every((b) => +getComputedStyle(b).opacity > 0.99)",
             what=f"{fig}: the toolbar shown on hover",
         )
+
+
+def test_the_pointer_is_put_down_on_a_figure_that_stands_still(view):
+    """What failed now and then on CI, made to happen: the figure's corner
+    under the band, on a slow machine."""
+    page, touch = view
+    if touch:
+        pytest.skip("no pointer")
+    host = page.locator("#chart-chord").locator("xpath=ancestor-or-self::section").locator(HOSTS).first
+    cdp = page.context.new_cdp_session(page)
+    try:
+        for under in (20, 40):
+            page.mouse.move(1, 1)
+            host.evaluate(
+                "(h, y) => scrollTo({ top: scrollY + h.getBoundingClientRect().top - y, behavior: 'instant' })",
+                under,
+            )
+            cdp.send("Emulation.setCPUThrottlingRate", {"rate": 6})
+            _show(page, touch, "chart-chord")
+            cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
+            assert host.evaluate("(h) => h.matches(':hover')"), under
+    finally:
+        cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
 
 
 @pytest.mark.parametrize("fig", FIGURES)
