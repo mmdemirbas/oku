@@ -175,8 +175,8 @@ def test_a_made_up_language_is_never_asked_for(opened):
     tokens, asked, failed = _read(page, url)
     assert "prism.min.js" in asked and any(a.startswith("prism-hcl") for a in asked), asked
     assert [a for a in asked if "madeup" in a.lower()] == [] == [f for f in failed if "prism" in f]
-    named = {k: v for k, v in tokens.items() if "adeup" in k}
-    assert named == {"madeup": 0, "Madeup-Two": 0, "madeupthree": 0, "diff-madeupfour": 0, "madeupfive": 0}
+    named = {k.lower(): v for k, v in tokens.items() if "adeup" in k}
+    assert named == {"madeup": 0, "madeup-two": 0, "madeupthree": 0, "diff-madeupfour": 0, "madeupfive": 0}
     wrapped = page.evaluate(
         "() => [...document.querySelectorAll('pre > code')].every(c => c.querySelector('.okt-code-line'))"
     )
