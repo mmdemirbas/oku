@@ -5258,8 +5258,6 @@ def _table_marker_issues(text: str, prose: list) -> list[tuple[str, str, str, st
     return issues
 
 
-
-
 # A date an axis can stand on: `2025-09`, `2025-09-03`, or with a time.
 # `OKU_DATE_RE` in chrome.js is the same pattern, and
 # `test_chart_dates.py` holds the two together.
