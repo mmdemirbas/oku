@@ -4930,15 +4930,17 @@ table.okt-nowrap td code:is([data-oku-phrase], [data-oku-path]) { white-space: n
    good news by itself. */
 :is(table, .okt-table-ghost) .okt-num { text-align: right; }
 /* The sort arrow goes before the label there: after it, the label ended
-   an arrow's width short of its digits. */
+   an arrow's width short of its digits. Its gap is a no-break space, so
+   the column is as wide as arrow and word together: a margin was not
+   counted, and at 390px `Tutar` broke before its last letter. */
 .okt-num.okt-sortable > .okt-sort-btn::after { content: none; }
 .okt-num.okt-sortable > .okt-sort-btn::before {
-  content: '⇅'; margin-right: 6px; font-size: var(--fs-xs); opacity: 0.35;
+  content: '⇅\a0\a0'; font-size: var(--fs-xs); opacity: 0.35;
   transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
 }
 .okt-num.okt-sortable:hover > .okt-sort-btn::before { opacity: 0.65; }
-.okt-num.okt-sortable.okt-sort-asc > .okt-sort-btn::before { content: '↑'; opacity: 1; color: var(--accent); }
-.okt-num.okt-sortable.okt-sort-desc > .okt-sort-btn::before { content: '↓'; opacity: 1; color: var(--accent); }
+.okt-num.okt-sortable.okt-sort-asc > .okt-sort-btn::before { content: '↑\a0\a0'; opacity: 1; color: var(--accent); }
+.okt-num.okt-sortable.okt-sort-desc > .okt-sort-btn::before { content: '↓\a0\a0'; opacity: 1; color: var(--accent); }
 table td.okt-num { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 table td.okt-dotted { white-space: nowrap; }
 .okt-dot {
@@ -4969,7 +4971,7 @@ table td.okt-dotted { white-space: nowrap; }
   content: ''; position: absolute; top: -3px; bottom: -3px; left: var(--z);
   border-left: 1px solid var(--line-strong);
 }
-.okt-cellline { position: relative; display: inline-block; vertical-align: middle; width: 116px; height: 30px; border-radius: var(--r-sm); }
+.okt-cellline { position: relative; display: inline-block; vertical-align: middle; width: 116px; height: 30px; margin-block: -4px; border-radius: var(--r-sm); }
 .okt-cellline:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
 /* 44px to touch, in a row that stays as tall as it was. */
 .okt-cellline::after { content: ''; position: absolute; inset: -7px 0; }
@@ -4984,7 +4986,9 @@ table td.okt-dotted { white-space: nowrap; }
   position: absolute; right: -2.5px; width: 5px; height: 5px; margin-top: -2.5px;
   border-radius: var(--r-full); background: var(--series-1);
 }
-.okc-tooltip.okt-cell-tip { min-width: 0; padding-right: 10px; }
+/* As wide as its rows: beside the screen's edge a fixed box shrinks to
+   the room on its right, and `en küçük` took two lines. */
+.okc-tooltip.okt-cell-tip { width: max-content; min-width: 0; padding-right: 10px; }
 .okt-cellbar-t > i, .okt-dot, .okt-cellline-p i { forced-color-adjust: none; }
 @media (max-width: 640px) {
   .okt-table-scroll .okt-cellbar { grid-template-columns: 1fr; gap: 5px; width: max(62px, var(--n)); }

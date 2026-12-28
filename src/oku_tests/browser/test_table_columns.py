@@ -327,6 +327,9 @@ def test_on_a_phone_a_tap_reads_a_line_and_nothing_scrolls_sideways(browser, dis
     assert reach >= 43
     line.tap()
     until(page, f"() => ({SHOWN})().includes('412')", what="a tap reads the line")
+    assert page.evaluate(
+        "() => [...document.querySelectorAll('.okt-cell-tip :is(dt, dd)')].every(e => e.offsetHeight < 24)"
+    )
     line.tap()
     until(page, f"() => !({SHOWN})()", what="a second tap closes it")
     # The card view keeps the drawing, on the same scale, and the reading.
@@ -348,6 +351,24 @@ def test_a_turkish_page_reads_turkish_numbers_and_words(browser, dist) -> None:
     assert page.evaluate(MARKS, ["satis", 0])[3] == "number"
     # 1.250 is a thousand here: the 625 beside it is half its bar.
     assert page.evaluate(BARS, "satis") == [[0, 1], [0, 0.5]]
+    page.context.close()
+
+
+def test_a_phone_breaks_no_label_inside_a_word(browser, dist) -> None:
+    page = _open(
+        browser,
+        (dist / "standalone" / "tr.html").as_uri(),
+        viewport={"width": 390, "height": 664},
+        has_touch=True,
+        is_mobile=True,
+    )
+    # The column is as wide as arrow and word together.
+    assert (
+        page.evaluate("""() => { const b = T('satis', 1).tHead.rows[0].cells[2].querySelector('.okt-sort-btn');
+      const r = document.createRange(); r.setStart(b.firstChild, 0); r.setEnd(b.firstChild, 'Tutar'.length);
+      return r.getClientRects().length; }""")
+        == 1
+    )
     page.context.close()
 
 
