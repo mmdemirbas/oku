@@ -167,7 +167,7 @@ Kod blokları. `language` bilgilendirme amaçlıdır; işleyici iç `<code>` ö�
 
 ### annotated-code {#annotated-code}
 
-Numaralı kod açıklamaları. Kaynağın içindeki `(1)` / `(2)` gibi imler, yanlarında numaralı bir yan panelle eşleşen dairesel vurgu rozetlerine dönüşür. Bir rozetin üzerine gelmek, ipucunu satırın ALTINA açar (kodu hiç örtmez) ve gösterdiği satırı vurgular. Rozetle panel öğesi arasında gidip gelmek için tıklayın.
+Numaralı kod açıklamaları. Kaynağın içindeki `(1)` / `(2)` gibi imler, yanlarında numaralı bir yan panelle eşleşen dairesel vurgu rozetlerine dönüşür. Bir rozetin üzerine gelmek, ipucunu satırın ALTINA açar (kodu hiç örtmez) ve gösterdiği satırı vurgular. Rozetle panel öğesi arasında gidip gelmek için tıklayın. İçinde imden başka bir şey olmayan yorum, `# (1)` ya da `// (1)`, hem sayfada hem kopyalama düğmesinin verdiği metinde imle birlikte kalkar.
 
 Her açıklama ayrıca bir aralık ya da küme işaretlemek için `lines` (1'den başlayan satır belirtimi — `"3"`, `"1-3"`, `"1,5-7"`) ve/veya üzerine gelindiğinde belirli metin parçalarını vurgulamak için `match` (dizge ya da dizi) taşıyabilir. `lines` verilmiş ve satır içinde `(N)` imi yoksa rozet kendiliğinden listelenen ilk satırın başına yerleşir — kaynak temiz kalır.
 

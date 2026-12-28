@@ -18936,6 +18936,19 @@ function _annoHostCode(host) {
   return parts.join('').replace(/^\n/, '').replace(/\s+$/, '');
 }
 
+/* A comment made of `(N)` markers alone, to the end of its line, with the
+   space before it: [1] the space, [2] the sign, [3] the markers. A sign
+   counts only where the language has it: `//` divides in Python and `;` ends
+   a statement in C. */
+function okuBareNoteRe(lang) {
+  var l = String(lang || '').toLowerCase(), signs = ['#', '\\/\\/', '<!--', '\\/\\*'];
+  if (/^(py|python|perl|pl|julia|jl|lua|r)$/.test(l)) signs.splice(1, 1);
+  if (/sql|^(lua|haskell|hs|ada|elm|vhdl)$/.test(l)) signs.push('--');
+  if (/^(clojure|clj|lisp|elisp|scheme|racket|ini|asm\w*|nasm|wasm)$/.test(l)) signs.push(';+');
+  if (/^(latex|tex|matlab|erlang|prolog)$/.test(l)) signs.push('%');
+  return new RegExp('([ \\t]*)(' + signs.join('|') + ')[ \\t]*((?:\\(\\d+\\)[ \\t]*)+)(?:-->|\\*\\/)?[ \\t]*(?=\\n|$)', 'g');
+}
+
 class OkuAnnotatedCode extends HTMLElement {
   connectedCallback() {
     // Same re-init guard as OkuChart / OkuDiagram: the init below wipes
@@ -18979,7 +18992,10 @@ class OkuAnnotatedCode extends HTMLElement {
     // shared copy button reads this instead of `code.textContent`,
     // which by then also holds the chips and the tooltip prose.
     this.setAttribute('data-oku-copy-source', '');
-    this._okuCopyText = code;
+    // A comment that holds markers and nothing else goes with them.
+    var bareNote = okuBareNoteRe(lang);
+    function allPlaced(ids) { return ids.match(/\d+/g).every(function (id) { return annos.some(function (a) { return String(a.id) === id; }); }); }
+    this._okuCopyText = code.replace(bareNote, function (all, space, open, ids) { return allPlaced(ids) ? '' : all; });
 
     var pre = document.createElement('pre');
     var codeEl = document.createElement('code');
@@ -19075,16 +19091,31 @@ class OkuAnnotatedCode extends HTMLElement {
         // Their prose is commentary, not program text — scanning it
         // would let an annotation body place a chip for itself.
         if (n.parentElement && n.parentElement.closest('.okc-anno-tip')) continue;
-        nodes.push({ node: n, start: text.length, len: n.nodeValue.length });
+        // A line's end is an element's end here, not a character.
+        var row = n.parentElement && n.parentElement.closest('.okt-code-line');
+        if (nodes.length && row !== nodes[nodes.length - 1].row) text += '\n';
+        nodes.push({ node: n, row: row, start: text.length, len: n.nodeValue.length });
         text += n.nodeValue;
       }
 
-      var hits = [];
+      var hits = [], notes = [], note;
+      bareNote.lastIndex = 0;
+      while ((note = bareNote.exec(text)) !== null) {
+        if (allPlaced(note[3])) notes.push({ start: note.index + note[1].length, end: note.index + note[0].length });
+      }
       var pattern = /\((\d+)\)/g;
       var m;
       while ((m = pattern.exec(text)) !== null) {
         if (validIds[m[1]]) hits.push({ id: m[1], start: m.index, end: m.index + m[0].length });
       }
+      // The first marker of such a comment takes its sign, the last its end.
+      notes.forEach(function (c) {
+        var held = hits.filter(function (h) { return h.start >= c.start && h.end <= c.end; });
+        held.forEach(function (h, i) {
+          h.start = i ? held[i - 1].end : c.start;
+          if (i === held.length - 1) h.end = c.end;
+        });
+      });
 
       function locate(offset) {
         for (var i = 0; i < nodes.length; i++) {
