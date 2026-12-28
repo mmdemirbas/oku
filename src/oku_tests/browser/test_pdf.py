@@ -353,7 +353,7 @@ def test_a_chart_of_bars_is_on_one_sheet_with_its_notes(tmp_path: Path, browser,
     chart = {"type": "bar", "title": "Foxtitle", **bars}
     panels = {"title": "Foxtitle", "child_type": "bar", "panels": [{"label": "p", **bars}]}
     body = f"```oku-chart{'-grid' if grid else ''}\n{json.dumps(panels if grid else chart)}\n```\n"
-    runs = _sheets(tmp_path, browser, body, range(560, 780, 20))
+    runs = _sheets(tmp_path, browser, body, range(400, 780, 20))
     first = [_on(sheets, "Foxtitle") for sheets in runs]
     assert {0, 1} == set(first), "the sweep never reached the foot of the sheet"
     for word in ("Foxone", "Foxlast", "Foxnote"):
