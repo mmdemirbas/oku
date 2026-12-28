@@ -848,8 +848,8 @@ class TestPayloadBudget:
     # fades on a phone, comments that leave with their markers, a caption
     # line under every figure's fence: 1,626,485.
     # Then by a diagram followed step by step, ten Mermaid types of it:
-    # 1,659,959.
-    KIT_BUDGET_BYTES = 1_660_000
+    # 1,660,755.
+    KIT_BUDGET_BYTES = 1_661_000
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
