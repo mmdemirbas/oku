@@ -114,7 +114,10 @@ def test_the_target_is_built_from_the_matched_prefix(page, site_url, prefix):
 
     page.evaluate(BUILD, _manifest(prefix))
     page.click('.okt-chrome-menu [data-row="language"] [aria-pressed="false"]')
-    page.wait_for_load_state()
+    # Not a wait for "loaded": the page being left is itself a loaded one, so
+    # that returned at once when the click's navigation had not begun yet,
+    # and the address read below was still the old page's.
+    page.wait_for_url(lambda url: "/reference.html" not in url)
 
     from urllib.parse import urlparse
 
