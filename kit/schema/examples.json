@@ -401,40 +401,44 @@
     },
     "area": {
       "type": "area",
-      "title": "Active users — first week",
-      "x_label": "Day",
+      "title": "Active users — a forecast week",
       "y_label": "Active users",
+      "forecast_from": "2026-03-05",
       "series": [
         {
           "label": "Daily",
           "data": [
             {
-              "x": 1,
+              "x": "2026-03-01",
               "y": 40
             },
             {
-              "x": 2,
+              "x": "2026-03-02",
               "y": 65
             },
             {
-              "x": 3,
+              "x": "2026-03-03",
               "y": 55
             },
             {
-              "x": 4,
+              "x": "2026-03-04",
               "y": 80
             },
             {
-              "x": 5,
+              "x": "2026-03-05",
               "y": 95
             },
             {
-              "x": 6,
-              "y": 110
+              "x": "2026-03-06",
+              "y": 110,
+              "lo": 99,
+              "hi": 126
             },
             {
-              "x": 7,
-              "y": 130
+              "x": "2026-03-07",
+              "y": 130,
+              "lo": 117,
+              "hi": 150
             }
           ]
         }
@@ -457,6 +461,12 @@
           "label": "Trino",
           "value": 75,
           "display": "75 / 100"
+        }
+      ],
+      "annotate": [
+        {
+          "y": 85,
+          "text": "Pass mark"
         }
       ]
     },
@@ -641,6 +651,9 @@
     "bump": {
       "type": "bump",
       "title": "Top-3 cities by visits",
+      "highlight": [
+        "Berlin"
+      ],
       "categories": [
         "2020",
         "2021",
@@ -1276,8 +1289,21 @@
     "line": {
       "type": "line",
       "title": "P50 latency over 7 days",
+      "subtitle": "Three services, milliseconds",
+      "source": "Gateway metrics",
       "x_label": "Day",
       "y_label": "ms",
+      "annotate": [
+        {
+          "y": 130,
+          "text": "Target: 130 ms"
+        },
+        {
+          "x": 3,
+          "y": 138,
+          "text": "Cache on"
+        }
+      ],
       "series": [
         {
           "label": "api-gateway",

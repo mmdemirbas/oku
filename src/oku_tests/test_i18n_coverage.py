@@ -221,7 +221,7 @@ def _file_kinds(source: str) -> set[str]:
 # a word or `[template, arg…]`; a mark's `<title>` goes through
 # `okuReadingTitle('template', …)`, anything else through `readingWord`.
 _READING_SPEC = re.compile(r"\b(?:kit|vkit|labelKit|footerKit):\s*\[?\s*'([^']+)'")
-_READING_CALL = re.compile(r"(?:readingWord\(\s*\[?|okuReadingTitle\()\s*'([^']+)'")
+_READING_CALL = re.compile(r"(?:(?:readingWord|okuKitWord)\(\s*\[?|okuReadingTitle\()\s*'([^']+)'")
 
 
 def _reading_words(source: str) -> set[str]:

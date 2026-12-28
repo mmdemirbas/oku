@@ -10900,6 +10900,7 @@ function okuChartData(el) {
   // What the author says about the figure rather than in its data (the
   // renderer's `STORY_FIELDS`), with each place on the x axis as a number.
   out._story = out._extras.story || {};
+  out._notes = OKU_RENDERERS[out._type] ? [] : okuNotes(out._story.annotate, function (v, end) { return okuPlaceX(v, out._xDate, end); });
   out._from = out._type === 'line' || out._type === 'area' ? okuPlaceX(out._story.forecast_from, out._xDate) : null;
   return out;
 }
@@ -10979,6 +10980,196 @@ function okuFront(host, labels, tones, wanted, changed) {
   host._okuFront = f;
   return f;
 }
+/* ---- Notes on a figure ----
+   `annotate` writes the reason on the plot: at a point, along a value (a
+   target), at a moment, over a period, over a band of values. Which one a
+   note is follows from what it was given. `place` turns an author's x into
+   the axis's number, or null, and a note with no place is left out here
+   and reported by `oku check`. */
+function okuNotes(list, place) {
+  return (Array.isArray(list) ? list : []).map(function (n) {
+    if (!n || typeof n.text !== 'string' || !n.text.trim()) return null;
+    var xr = Array.isArray(n.x), yr = Array.isArray(n.y), has = { x: n.x !== undefined && n.x !== null, y: n.y !== undefined && n.y !== null };
+    function num(v) { return typeof v === 'number' && isFinite(v) ? v : null; }
+    var out = { text: n.text.trim(), x: xr ? place(n.x[0]) : has.x ? place(n.x) : null, y: yr ? num(n.y[0]) : has.y ? num(n.y) : null };
+    if (xr) out.x2 = place(n.x[1], true);
+    if (yr) out.y2 = num(n.y[1]);
+    if ((has.x && out.x === null) || (has.y && out.y === null) || (xr && out.x2 === null) || (yr && out.y2 === null) || (!has.x && !has.y)) return null;
+    if (xr && out.x2 < out.x) { var x = out.x; out.x = out.x2; out.x2 = x; }
+    if (yr && out.y2 < out.y) { var y = out.y; out.y = out.y2; out.y2 = y; }
+    out.kind = xr ? 'period' : yr ? (has.x ? 'period' : 'band') : has.x ? (has.y ? 'point' : 'moment') : 'level';
+    if (out.kind === 'period' && !xr) out.x2 = out.x;
+    return out;
+  }).filter(Boolean);
+}
+/* Where a note is, in words, for the list a screen reader hears and a
+   phone shows. */
+function okuNotePlace(n, xw) {
+  var x = n.x === null ? '' : xw(n.x) + (n.x2 !== undefined && n.x2 !== n.x ? ' – ' + xw(n.x2) : '');
+  var y = n.y === null ? '' : fmtReading(n.y) + (n.y2 !== undefined ? ' – ' + fmtReading(n.y2) : '');
+  return x && y ? x + ', ' + y : x || y;
+}
+/* The text on `n` lines, as narrow as it goes: the longest line is as short
+   as the words allow. */
+function okuWrap(text, n, kind) {
+  var words = text.split(/\s+/), best = null;
+  function lay(w) {
+    var out = [];
+    words.forEach(function (word) {
+      var last = out[out.length - 1];
+      if (last !== undefined && okuTextW(last + ' ' + word, kind) <= w) out[out.length - 1] = last + ' ' + word; else out.push(word);
+    });
+    return out;
+  }
+  var lo = 0, hi = okuTextW(text, kind);
+  for (var i = 0; i < 12; i++) {
+    var mid = (lo + hi) / 2, got = lay(mid);
+    if (got.length <= n) { best = got; hi = mid; } else lo = mid;
+  }
+  return best || lay(okuTextW(text, kind) + 1);
+}
+var OKU_NOTE_LINE = 16;    // a line of note text
+var OKU_NOTE_NO = 21;      // the disc a number stands on
+/* A note's text in the shapes it can take: one line, two, three. */
+function okuNoteShapes(text, most) {
+  var seen = {}, out = [];
+  [1, 2, 3].forEach(function (n) {
+    var lines = okuWrap(text, n, 'label'), w = Math.max.apply(null, lines.map(function (l) { return okuTextW(l, 'label'); }));
+    if (seen[lines.length] || (w > most && n < 3)) return;
+    seen[lines.length] = true;
+    out.push({ lines: lines, w: w, h: lines.length * OKU_NOTE_LINE, cost: (n - 1) * 0.6 + (w > most ? 100 : 0) });
+  });
+  return out;
+}
+/* Put every item where it covers nothing. Each brings its own candidate
+   boxes, cheapest first in its own opinion; what they would cover is
+   charged here: another note, the frame, a dot or a name, the line itself
+   (`env.ink`, points a few px apart along everything drawn), and for a
+   leader the lines it would cross. Then each is asked again with the
+   others in place. The answer is always a place; `ok` says whether it is
+   a clean one. */
+function okuPlace(items, env) {
+  var f = env.frame, at = items.map(function () { return null; });
+  function hit(a, b, gap) { return a.x < b.x + b.w + gap && b.x < a.x + a.w + gap && a.y < b.y + b.h + gap && b.y < a.y + a.h + gap; }
+  function onLine(l, b) {
+    // A leader stands straight up, so its box is the test.
+    return l && hit({ x: l.x - 2, y: Math.min(l.y1, l.y2), w: 4, h: Math.abs(l.y2 - l.y1) }, b, 0);
+  }
+  function price(c, me) {
+    var cost = c.cost, i, p;
+    var out = Math.max(0, f.x1 - c.x, c.x + c.w - f.x2) + Math.max(0, f.y1 - c.y, c.y + c.h - f.y2);
+    if (out > 0.5) cost += 100 + out;
+    for (i = 0; i < at.length; i++) {
+      if (i === me || !at[i]) continue;
+      if (hit(c, at[i], 4)) cost += 100;
+      if (onLine(c.lead, at[i]) || onLine(at[i].lead, c)) cost += 50;
+    }
+    for (i = 0; i < env.blocks.length; i++) if (hit(c, env.blocks[i], 2)) cost += env.blocks[i].cost || 40;
+    if (cost >= 100) return cost;
+    for (i = 0; i < env.ink.length; i++) {
+      p = env.ink[i];
+      if (p.of === items[me]) continue;
+      if (p.x > c.x - 3 && p.x < c.x + c.w + 3 && p.y > c.y - 1 && p.y < c.y + c.h + 1) cost += 4 * p.w;
+      else if (c.lead && Math.abs(p.x - c.lead.x) < 2.5 && p.y > Math.min(c.lead.y1, c.lead.y2) + 4 && p.y < Math.max(c.lead.y1, c.lead.y2) - 4) cost += 1.5 * p.w;
+    }
+    return cost;
+  }
+  for (var pass = 0; pass < 3; pass++) {
+    items.forEach(function (item, me) {
+      var best = null;
+      item.cands.forEach(function (c) {
+        var cost = c.cost < (best ? best.price : Infinity) ? price(c, me) : Infinity;
+        if (!best || cost < best.price) best = Object.assign({}, c, { price: cost });
+      });
+      at[me] = best;
+    });
+  }
+  return at.map(function (b) { if (b) b.ok = b.price < 8; return b; });
+}
+/* The lowest row over a plot where a name of width `w` at `x` is clear of
+   the names already there. A rule climbs from the plot to its own row, so
+   it passes the ones below. */
+function okuHeadRow(rows, x, w, rule) {
+  for (var r = 0; r < 6; r++) {
+    var clear = rows.every(function (b) {
+      if (b.r === r && b.x < x + w + 8 && x < b.x + b.w + 8) return false;
+      if (rule !== null && b.r < r && b.x < rule + 3 && rule - 3 < b.x + b.w) return false;
+      return !(b.rule !== null && b.r > r && x < b.rule + 3 && b.rule - 3 < x + w);
+    });
+    if (clear) return r;
+  }
+  return r;
+}
+/* Where a note at a point may stand: beside it, or above and below at
+   growing distances with a leader. */
+function okuPointSpots(x, y, shapes, f, gap) {
+  var out = [];
+  shapes.forEach(function (s) {
+    function put(bx, by, cost, lead) { out.push({ x: bx, y: by, w: s.w, h: s.h, lines: s.lines, cost: cost + s.cost, lead: lead }); }
+    put(x + gap + 5, y - s.h / 2, 0);
+    put(x - gap - 5 - s.w, y - s.h / 2, 0.4);
+    [gap + 1, 22, 34, 48, 64, 82, 102, 124, 148, 174].forEach(function (d, k) {
+      [-1, 1].forEach(function (up) {
+        [-7, -s.w / 2, 7 - s.w].forEach(function (dx, a) {
+          var bx = Math.max(f.x1, Math.min(f.x2 - s.w, x + dx)), by = up < 0 ? y - d - s.h : y + d;
+          put(bx, by, 0.5 + k * 0.35 + (up > 0 ? 0.3 : 0) + (a === 1 && !k ? -0.2 : a * 0.1), k ? { x: x, y1: y + up * 6, y2: up < 0 ? by + s.h - 1 : by + 1 } : null);
+        });
+      });
+    });
+  });
+  return out;
+}
+/* Along a level or in a band: over the line, anywhere along it. */
+function okuLevelSpots(shapes, f, over, under) {
+  var out = [];
+  shapes.forEach(function (s) {
+    for (var x = f.x1 + 6, k = 0; k === 0 || x + s.w <= f.x2; x += 22, k++) {
+      out.push({ x: x, y: over - s.h, w: s.w, h: s.h, lines: s.lines, cost: s.cost + k * 0.04 });
+      out.push({ x: x, y: under, w: s.w, h: s.h, lines: s.lines, cost: s.cost + k * 0.04 + 0.7 });
+    }
+  });
+  return out;
+}
+/* A line through `pts` as points a few px apart, for what may not cover it. */
+function okuInk(pts, out, weight) {
+  pts.forEach(function (p, i) {
+    var q = pts[i + 1];
+    if (!isFinite(p.x) || !isFinite(p.y)) return;
+    var k = q && isFinite(q.x) && isFinite(q.y) ? Math.max(1, Math.min(400, Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) / 5))) : 1;
+    for (var j = 0; j < k; j++) out.push({ x: p.x + (q ? (q.x - p.x) * j / k : 0), y: p.y + (q ? (q.y - p.y) * j / k : 0), w: weight });
+  });
+  return out;
+}
+/* The numbered list under a figure. It is always in the document, because
+   it is what a screen reader hears of the notes; the eye gets it where the
+   plot has numbers instead of words. `names` are the points a crowded plot
+   numbers, after the notes. */
+function okuNoteList(host, notes, names, xw, seen) {
+  var old = host.querySelector(':scope > .okc-notes');
+  if (old) old.remove();
+  if (!notes.length && !names.length) return;
+  var ol = document.createElement('ol');
+  ol.className = 'okc-notes' + (seen || names.length ? '' : ' okt-sr-only');
+  ol.setAttribute('aria-label', okuT('Notes on the figure'));
+  notes.forEach(function (n) {
+    var li = document.createElement('li'), place = document.createElement('span');
+    li.setAttribute('data-oku-verbatim', '');
+    place.className = 'okt-sr-only';
+    place.textContent = okuNotePlace(n, xw) + ': ';
+    li.append(place, n.text);
+    ol.appendChild(li);
+  });
+  names.forEach(function (name) {
+    var li = document.createElement('li');
+    li.className = 'okc-key-name';
+    li.setAttribute('data-oku-verbatim', '');
+    li.textContent = name;
+    ol.appendChild(li);
+  });
+  if (names.length && !notes.length) ol.classList.add('okc-notes-names');
+  host.insertBefore(ol, host.querySelector(':scope > :is(.okc-source, .okt-bar)'));
+}
+
 /* A tap anywhere else lets go. One listener for every figure on the page. */
 document.addEventListener('pointerdown', function (e) {
   document.querySelectorAll('.okc-has-front').forEach(function (host) {
@@ -11112,6 +11303,7 @@ class OkuChart extends HTMLElement {
     this._xDate    = data._xDate || null;
     this._story    = data._story;
     this._from     = data._from;
+    this._notes    = data._notes;
     var self = this, grid = this.closest('.okt-chart-grid');
     this._peers = !grid || grid.dataset.scales === 'separate' ? [] :
       Array.prototype.filter.call(grid.querySelectorAll('oku-chart'), function (el) { return el !== self && okuChartType(el) === self._type; })
@@ -11246,6 +11438,8 @@ class OkuChart extends HTMLElement {
     }
     // Cache the inverse mappings for the pan/zoom logic.
     this._sx = sx; this._sy = sy;
+    var notes = this._layNotes(sx, sy);
+    H = this._H;
     var x0 = pad.left, x1 = pad.left + plotW, yFoot = pad.top + plotH;
 
     var parts = [this._open(W, H, '', type + ' chart')];
@@ -11311,11 +11505,7 @@ class OkuChart extends HTMLElement {
     parts.push('<g clip-path="url(#' + clipId + ')">');
     var plotMidX = x0 + plotW / 2;
     var ends = [];
-    if (this._from !== null && sx(this._from) >= x0 - 1 && sx(this._from) <= x1 + 1) {
-      var fx = sx(this._from), word = okuKitWord('Forecast'), flip = fx + 8 + okuTextW(word.text) > W;
-      parts.splice(-1, 0, '<line x1="' + fx.toFixed(1) + '" y1="' + (pad.top - 16) + '" x2="' + fx.toFixed(1) + '" y2="' + yFoot + '" class="okc-forecast-from"/>' +
-        '<text x="' + (fx + (flip ? -6 : 6)).toFixed(1) + '" y="' + (pad.top - 6) + '" text-anchor="' + (flip ? 'end' : 'start') + '" class="okc-note"' + word.attrs + '>' + escapeXml(word.text) + '</text>');
-    }
+    parts.splice(-1, 0, notes.under);
     series.forEach(function (s, i) {
       // Author-named colour wins; otherwise the categorical ramp.
       var color = __okuPickColor(s.color, i);
@@ -11401,6 +11591,7 @@ class OkuChart extends HTMLElement {
       parts.push('</g>');
     });
     parts.push('</g>'); // /clip
+    parts.push(notes.over);
     parts.push(quadrantLabelParts.join(''));
     var palette = series.map(function (s, i) { return __okuPickColor(s.color, i); });
     if (this._legend.ends) {
@@ -11821,7 +12012,7 @@ class OkuChart extends HTMLElement {
             || a.y2 + 1 < b.y1 || b.y2 + 1 < a.y1);
     }
     var offsets = [0, -lineH, lineH, -2 * lineH, 2 * lineH, -3 * lineH, 3 * lineH];
-    var placed = [];
+    var placed = (this._noteBoxes || []).slice();
     /* A label is not drawn over another point either: the stagger only
        knew about labels, so at 390px a name landed on a neighbour's dot
        and read 1.46:1 on its fill. Dots block with a 1-unit margin, not
@@ -11873,6 +12064,7 @@ class OkuChart extends HTMLElement {
         box.el.classList.add('okc-label-hidden');
       }
     });
+    this._numberNames(svg, labels, dots, placed, band);
     /* A label the stagger moved off its dot names a dot it no longer
        sits beside: on a 40-point scatter, names floated where no point
        was. A leader runs from the dot to the nearest edge of the
@@ -11900,6 +12092,50 @@ class OkuChart extends HTMLElement {
       line.setAttribute('y2', ny.toFixed(1));
       el.parentNode.insertBefore(line, el);
     });
+  }
+
+  /* On a narrow figure a name with no room is a number beside its dot, and
+     the name is in the list under the plot, after the notes. Which names
+     those are is decided when the figure is laid out and kept through a
+     zoom, so the list under the reader's finger does not move. */
+  _numberNames(svg, labels, dots, placed, band) {
+    var vb = svg.viewBox.baseVal, self = this;
+    svg.querySelectorAll('.okc-name-no').forEach(function (g) { g.remove(); });
+    if (vb.width >= OKU_TIGHT_W || !band) return;
+    var first = !this._ptKey, key = this._ptKey || {}, names = [], from = (this._notes || []).length;
+    var R = 8.5;
+    function free(c) {
+      if (c.x1 < band.x1 || c.x2 > band.x2 || c.y1 < band.y1 || c.y2 > band.y2) return false;
+      return !dots.concat(placed).some(function (d) { return c.x1 < d.x2 && d.x1 < c.x2 && c.y1 < d.y2 && d.y1 < c.y2; });
+    }
+    labels.filter(function (el) { return first ? el.classList.contains('okc-label-hidden') : key[el.dataset.pointKey]; }).sort(function (a, b) {
+      return a.dataset.dotX - b.dataset.dotX || a.dataset.dotY - b.dataset.dotY;
+    }).forEach(function (el) {
+      var x = +el.dataset.dotX, y = +el.dataset.dotY, off = +el.dataset.dotOff || 11, spot = null;
+      if (x < band.x1 - 1 || x > band.x2 + 1 || y < band.y1 - 1 || y > band.y2 + 1) return;
+      [off + 3, off + 9, off + 17].some(function (d) {
+        return [0, 180, 270, 90, 315, 225, 45, 135].some(function (deg) {
+          var a = deg * Math.PI / 180, cx = x + d * Math.cos(a), cy = y + d * Math.sin(a), c = { x1: cx - R, x2: cx + R, y1: cy - R, y2: cy + R };
+          if (free(c)) spot = { x: cx, y: cy, box: c };
+          return spot;
+        });
+      });
+      // No room for a number either: its dot's reading still names it.
+      if (!spot) return;
+      if (first) { names.push(el.textContent); key[el.dataset.pointKey] = from + names.length; }
+      el.classList.add('okc-label-hidden');
+      placed.push(spot.box);
+      var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      g.setAttribute('class', 'okc-name-no');
+      g.setAttribute('data-point-key', el.dataset.pointKey);
+      g.setAttribute('aria-hidden', 'true');
+      g.innerHTML = '<circle cx="' + spot.x.toFixed(1) + '" cy="' + spot.y.toFixed(1) + '" r="' + R + '"/><text x="' + spot.x.toFixed(1) + '" y="' + (spot.y + 4).toFixed(1) + '" text-anchor="middle">' + key[el.dataset.pointKey] + '</text>';
+      el.parentNode.appendChild(g);
+    });
+    if (!first) return;
+    this._ptKey = key;
+    if (names.length) okuNoteList(this, this._notes || [], names, function (x) { return self._xWord(x); }, true);
+    else if (this._type === 'connected-scatter') okuNoteList(this, [], [], null, false);
   }
 
   /* The rect the plot clip cuts at, in the svg's own user units —
@@ -11987,6 +12223,155 @@ class OkuChart extends HTMLElement {
     __okuInk(this);
   }
 
+  /* ---- The notes, laid out ----
+     Words where every one of them finds a clean place, numbers and a list
+     under the figure where one does not or the card is narrow: half of
+     each would have the reader look in two places. What belongs to a
+     stretch of the x axis (a period, a moment, the start of a forecast) is
+     named in rows over the plot; a point and a level are named beside
+     what they are about. Decided once per layout and kept through a zoom. */
+  _layNotes(sx, sy) {
+    var self = this, pad = this._pad, W = this._W, first = !this._noted, plotH = this._plotH;
+    var x0 = pad.left, x1 = pad.left + this._plotW, lift = this._type === 'quadrant' ? 20 : 0;
+    var list = this._notes, ahead = this._from !== null ? okuKitWord('Forecast') : null;
+    function inView(v) { return v >= x0 - 1 && v <= x1 + 1; }
+    function header(numbers) {
+      var rows = [], fits = true, at = [];
+      function put(item, w) {
+        var a = sx(item.x), z = item.x2 === undefined ? a : sx(item.x2);
+        if (item.x2 !== undefined) { a = Math.max(a, x0); z = Math.min(z, x1); if (z < x0 || a > x1) return; } else if (!inView(a)) return;
+        var mid = (a + z) / 2, disc = numbers && !item.word;
+        var x = item.kind === 'period' || disc ? Math.max(0, Math.min(W - w, mid - w / 2)) : mid + 6 + w <= W ? mid + 6 : mid - 6 - w;
+        if (w > W * 0.7) fits = false;
+        var rule = item.kind === 'period' ? null : mid, r = okuHeadRow(rows, x, w, rule);
+        var box = { r: r, x: x, w: w, rule: rule, item: item, a: a, z: z };
+        rows.push(box);
+        at.push(box);
+      }
+      if (ahead) put({ kind: 'moment', x: self._from, word: ahead }, okuTextW(ahead.text, 'label'));
+      list.forEach(function (n) {
+        if (n.kind === 'period' || n.kind === 'moment') put(n, numbers ? OKU_NOTE_NO : okuTextW(n.text, 'label'));
+      });
+      var deep = rows.reduce(function (m, b) { return Math.max(m, b.r + 1); }, 0);
+      return { at: at, rows: deep, fits: fits && deep <= 3 };
+    }
+    function body(numbers) {
+      var f = { x1: x0 + 2, x2: self._legend.ends ? x1 - 2 : W - 2, y1: pad.top + 1, y2: pad.top + plotH - 3 };
+      var items = [], ink = [], blocks = [], front = self._front && !self._frontPoints ? self._front.author : null;
+      var lines = self._type === 'line' || self._type === 'area';
+      self._series.forEach(function (s, i) {
+        var pts = (s.data || []).map(function (p) { return { x: sx(p.x), y: sy(p.y) }; });
+        if (lines) okuInk(pts, ink, front && front.indexOf(i) < 0 ? 0.4 : 1);
+        pts.forEach(function (p, j) {
+          var d = s.data[j], r = self._rMax ? Math.max(4, Math.sqrt((Math.abs(+d.size) || 0) / self._sizeMax) * self._rMax) : 6;
+          if (!lines && isFinite(p.x) && isFinite(p.y)) blocks.push({ x: p.x - r, y: p.y - r, w: 2 * r, h: 2 * r, cost: 30 });
+          if (d.label) { var w = okuTextW(d.label, 'tick'), right = p.x < x0 + self._plotW / 2; blocks.push({ x: right ? p.x + r + 7 : p.x - r - 7 - w, y: p.y - 8, w: w, h: 14, cost: 5 }); }
+        });
+      });
+      var disc = [{ w: OKU_NOTE_NO, h: OKU_NOTE_NO, cost: 0 }], most = Math.max(110, Math.min(240, self._plotW * 0.42));
+      list.forEach(function (n, i) {
+        if (n.kind === 'moment') { okuInk([{ x: sx(n.x), y: pad.top }, { x: sx(n.x), y: f.y2 }], ink, 1); return; }
+        if (n.kind === 'period') return;
+        var item = { n: n, i: i, cands: [] }, y = sy(n.y);
+        if (n.kind === 'point') {
+          item.x = sx(n.x); item.y = y;
+          if (!inView(item.x) || y < pad.top - 1 || y > pad.top + plotH + 1) return;
+          item.cands = okuPointSpots(item.x, y, numbers ? disc : okuNoteShapes(n.text, most), f, 7);
+          // The dot itself is not to be covered by another note.
+          blocks.push({ x: item.x - 5, y: y - 5, w: 10, h: 10, cost: 20 });
+        } else {
+          var top = n.kind === 'band' ? sy(n.y2) : y;
+          if (y < pad.top - 1 || top > pad.top + plotH + 1) return;
+          item.level = true;
+          var shapes = numbers ? disc : okuNoteShapes(n.text, self._plotW * 0.8);
+          if (n.kind === 'level') {
+            okuInk([{ x: x0, y: y }, { x: x1, y: y }], [], 1).forEach(function (p) { p.of = item; p.w = 0.8; ink.push(p); });
+            if (numbers) for (var x = x1 - OKU_NOTE_NO, k = 0; x > x0; x -= 24, k++) item.cands.push({ x: x, y: y - OKU_NOTE_NO / 2, w: OKU_NOTE_NO, h: OKU_NOTE_NO, cost: k * 0.05 });
+            else item.cands = okuLevelSpots(shapes, f, y - 4, y + 4);
+          } else {
+            var thick = y - top >= shapes[0].h + 6;
+            item.cands = okuLevelSpots(shapes, f, thick ? top + 3 + shapes[0].h : top - 3, y + 3);
+          }
+        }
+        items.push(item);
+      });
+      // Beside a line of dates the first, the highest and the last value are
+      // written out: three numbers most readers would go looking for.
+      var one = self._series.length === 1 ? self._series[0].data || [] : [];
+      if (self._xDate && self._type === 'line' && one.length > 2 && !one.some(function (p) { return p.label; })) {
+        var high = one.reduce(function (m, p, j) { return p.y > one[m].y ? j : m; }, 0);
+        [0, high, one.length - 1].filter(function (j, k, all) { return all.indexOf(j) === k; }).forEach(function (j) {
+          var p = one[j], x = sx(p.x), y = sy(p.y);
+          if (!inView(x) || list.some(function (n) { return n.kind === 'point' && n.x === p.x; })) return;
+          items.push({ value: true, cands: okuPointSpots(x, y, [{ lines: [fmtReading(p.y)], w: okuTextW(fmtReading(p.y), 'value'), h: 14, cost: 0 }], { x1: 0, x2: W, y1: pad.top - 6, y2: f.y2 }, 7).filter(function (c) { return !c.lead; }) });
+        });
+        f = Object.assign({}, f, { x1: x0 - 4, y1: f.y1 - 6 });
+      }
+      var spots = okuPlace(items, { frame: f, ink: ink, blocks: blocks });
+      return { items: items, at: spots, fits: spots.every(function (b, i) { return items[i].value || (b && b.ok); }) };
+    }
+    var step = 0, head, got;
+    function open(numbers) {
+      head = header(numbers);
+      step = numbers ? 25 : 20;
+      if (!first) return;
+      var rows = Math.min(4, Math.max(head.rows, (self._peers || []).some(function (c) { return c._from !== null || (c._notes || []).some(function (n) { return n.kind === 'period' || n.kind === 'moment'; }); }) ? 1 : 0));
+      pad.top += rows * step;
+      self._H += rows * step;
+      self._noted = { numbers: numbers, rows: rows };
+    }
+    if (first) {
+      var narrow = W < OKU_TIGHT_W, top = pad.top, H = this._H;
+      open(narrow);
+      got = body(narrow);
+      if (!narrow && list.length && !(head.fits && got.fits)) {
+        pad.top = top; this._H = H;
+        open(true);
+        got = body(true);
+      }
+      okuNoteList(this, list, [], function (x) { return self._xWord(x); }, this._noted.numbers);
+    } else { open(this._noted.numbers); got = body(this._noted.numbers); }
+
+    var numbers = this._noted.numbers, under = [], over = [], foot = pad.top + plotH;
+    function n1(v) { return v.toFixed(1); }
+    function words(lines, x, y, cls, attrs) {
+      return '<text x="' + n1(x) + '" y="' + n1(y) + '" class="okc-note' + cls + '"' + (attrs || '') + '>' + (lines.length === 1 ? escapeXml(lines[0]) : lines.map(function (l, k) {
+        return '<tspan x="' + n1(x) + '"' + (k ? ' dy="' + OKU_NOTE_LINE + '"' : '') + '>' + escapeXml(l) + '</tspan>';
+      }).join('')) + '</text>';
+    }
+    function number(i, x, y) {
+      return '<g class="okc-note-no"><circle cx="' + n1(x) + '" cy="' + n1(y) + '" r="' + (OKU_NOTE_NO / 2) + '"/><text x="' + n1(x) + '" y="' + n1(y + 4.2) + '" text-anchor="middle">' + (i + 1) + '</text></g>';
+    }
+    function rule(x, y1, y2, cls) { return '<line x1="' + n1(x) + '" y1="' + n1(y1) + '" x2="' + n1(x) + '" y2="' + n1(y2) + '" class="okc-note-rule ' + cls + '"/>'; }
+    list.forEach(function (n) {
+      if (n.kind !== 'period' && n.kind !== 'band') return;
+      var a = n.kind === 'band' ? x0 : Math.max(x0, sx(n.x)), z = n.kind === 'band' ? x1 : Math.min(x1, sx(n.x2));
+      var t = n.y === null ? pad.top : Math.max(pad.top, sy(n.y2 === undefined ? n.y : n.y2)), b = n.y === null ? foot : Math.min(foot, sy(n.y));
+      if (z < a || b < t) return;
+      under.push('<rect x="' + n1(a) + '" y="' + n1(t) + '" width="' + n1(markSize(z - a)) + '" height="' + n1(markSize(b - t)) + '" class="okc-note-zone"/>');
+    });
+    head.at.forEach(function (h) {
+      var y = pad.top - lift - Math.min(h.r, Math.max(0, this._noted.rows - 1)) * step, i = list.indexOf(h.item), disc = numbers && !h.item.word;
+      if (h.rule !== null) over.push(rule(h.rule, disc ? y - 4 : y - step + 4, foot, h.item.word ? 'okc-forecast-from' : 'okc-note-moment'));
+      over.push(disc ? number(i, h.x + h.w / 2, y - 13) : words([h.item.word ? h.item.word.text : h.item.text], h.x, y - 7, '', h.item.word ? h.item.word.attrs : ''));
+    }, this);
+    list.forEach(function (n) { if (n.kind === 'level' && sy(n.y) >= pad.top - 1 && sy(n.y) <= foot + 1) over.push('<line x1="' + x0 + '" y1="' + n1(sy(n.y)) + '" x2="' + x1 + '" y2="' + n1(sy(n.y)) + '" class="okc-note-level"/>'); });
+    this._noteBoxes = [];
+    got.items.forEach(function (item, k) {
+      var b = got.at[k];
+      if (item.n && item.n.kind === 'point') {
+        if (b && b.lead) over.push(rule(b.lead.x, b.lead.y1, b.lead.y2, 'okc-note-lead'));
+        over.push('<circle cx="' + n1(item.x) + '" cy="' + n1(item.y) + '" r="4.5" class="okc-note-ring"/>');
+        self._noteBoxes.push({ x1: item.x - 5, x2: item.x + 5, y1: item.y - 5, y2: item.y + 5 });
+      }
+      if (!b || (item.value && !b.ok)) return;
+      over.push(item.value ? words(b.lines, b.x, b.y + 11, ' okc-note-value') : numbers ? number(item.i, b.x + b.w / 2, b.y + b.h / 2) : words(b.lines, b.x, b.y + 12, ''));
+      self._noteBoxes.push({ x1: b.x, x2: b.x + b.w, y1: b.y, y2: b.y + b.h });
+    });
+    function layer(parts) { return parts.length ? '<g class="okc-note-marks" aria-hidden="true" pointer-events="none">' + parts.join('') + '</g>' : ''; }
+    return { under: layer(under), over: layer(over) };
+  }
+
   /* ---- What has not happened yet ----
      `forecast_from` is the last x that was measured. The line is dashed
      after it, a dotted rule with the word over it stands on it, and a
@@ -12044,7 +12429,9 @@ class OkuChart extends HTMLElement {
     var self = this, says = this.querySelector(':scope > .okc-scale-says');
     if (!says) return;
     this.querySelectorAll(':scope > .okc-scale-switch button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.scale === self._yScale)); });
-    var word = okuKitWord(this._yScale === 'log' ? 'Logarithmic axis: equal steps up are equal multiples.' : 'Even axis: equal steps up are equal amounts.');
+    // Whole decades, every one of them drawn: then it can be said plainly.
+    var log = this._doms.log, tens = Math.log10(log[1] / log[0]) + 1, plain = tens >= 4 && tens * 20 <= this._plotH;
+    var word = this._yScale !== 'log' ? okuKitWord('The axis is evenly spaced.') : plain ? okuKitWord('Each gridline is ten times the one below.') : okuKitWord('Equal steps are equal multiples.');
     says.innerHTML = '<span' + word.attrs + '>' + escapeXml(word.text) + '</span>';
   }
   _setYScale(scale) {
@@ -14555,7 +14942,8 @@ class OkuChart extends HTMLElement {
         icon: ICON_CAMERA,
         run: function (btn) {
           var svg = self.querySelector('.okc-svg');
-          __okuVisualTools.svgToPng(svg, chartTitle, self.querySelector(':scope > .okc-title'))
+          var lines = self.querySelectorAll(':scope > :is(.okc-subtitle, .okc-scale-says, .okc-notes:not(.okt-sr-only), .okc-source)');
+          __okuVisualTools.svgToPng(svg, chartTitle, self.querySelector(':scope > .okc-title'), Array.from(lines))
             .then(function () { __okuVisualTools.flash(btn, 'ok', ICON_CAMERA); })
             .catch(function () { __okuVisualTools.flash(btn, 'fail', ICON_CAMERA); });
         }
@@ -15538,6 +15926,7 @@ class OkuChart extends HTMLElement {
    change; the toolbar, the title and the reader's state outlive it. */
   _paint() {
     this._drawnW = this._figW();
+    this._ptKey = null;
     // Too narrow for words on the plot, or a switch beside the title.
     this.classList.toggle('okc-tight', this._drawnW < OKU_TIGHT_W);
     var nonCartesian = OKU_RENDERERS[this._type];
@@ -15648,9 +16037,17 @@ class OkuChart extends HTMLElement {
     var sizes = t === 'bubble' ? allPoints.map(function (p) { return Math.abs(+p.size) || 0; }) : [];
     this._sizeMax = Math.max.apply(null, sizes.concat([0]));
     this._rMax = this._sizeMax ? Math.max(14, Math.min(38, W * 0.045)) : 0;
-    var xs = alongX.map(function (p) { return p.x; });
+    // A note is written to be seen: a target above every value, or a day
+    // after the last one, is inside the frame.
+    function noted(axis, of) {
+      return [].concat.apply([], of.map(function (c) {
+        return [].concat.apply([], (c._notes || []).map(function (n) { return [n[axis], n[axis + '2']]; }));
+      })).filter(function (v) { return typeof v === 'number'; });
+    }
+    var kin = [this].concat(this._peers || []);
+    var xs = alongX.map(function (p) { return p.x; }).concat(noted('x', kin.filter(function (c) { return !c._xDate === !own._xDate; })));
     if (own._peers.length) xs = xs.filter(isFinite);
-    var ys = [].concat.apply([], allPoints.map(function (p) { return lines && okuHasRange(p) ? [p.y, +p.lo, +p.hi] : [p.y]; }));
+    var ys = [].concat.apply([], allPoints.map(function (p) { return lines && okuHasRange(p) ? [p.y, +p.lo, +p.hi] : [p.y]; })).concat(noted('y', kin));
     var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
     var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
     var one = this._xDate ? OKU_UNIT_MS[{ month: 'month', day: 'day', time: 'hour' }[this._xDate]] : 1;
@@ -15671,7 +16068,7 @@ class OkuChart extends HTMLElement {
     }
     var isQuadrant = t === 'quadrant', named = this._axisNames();
     this._pad = {
-      top: (named.y ? 27 : 8) + (isQuadrant ? 20 : 0) + (this._from !== null ? 20 : 0),
+      top: (named.y ? 27 : 8) + (isQuadrant ? 20 : 0),
       right: 14,
       bottom: 26 + (named.x ? 20 : 0) + (isQuadrant ? 20 : 0) + (this._xDate ? 16 : 0),
       left: 0,
@@ -15690,8 +16087,11 @@ class OkuChart extends HTMLElement {
       this._doms.linear = [yMin, yMax];
     }
     yMin = this._doms[this._yScale][0]; yMax = this._doms[this._yScale][1];
-    // A fresh layout takes the legend's row afresh (see _render).
+    // A fresh layout takes the legend's row afresh (see _render), and
+    // decides again whether the notes are words or numbers.
     this._legend = null;
+    this._noted = null;
+    this._ptKey = null;
     var before = this._view && JSON.stringify(this._view) !== JSON.stringify(this._origView) ? this._view : null;
     this._origView = { xMin: xMin, xMax: xMax, yMin: yMin, yMax: yMax };
     this._view = before || Object.assign({}, this._origView);
@@ -16187,6 +16587,7 @@ function __okuEnhanceBarCharts(root) {
       });
     }
     var front = okuBarFront(host);
+    okuBarNotes(host);
     // Legend toggle — click a chip to dim the matching series across
     // every category row. Mirrors the Cartesian chart legend chip
     // behaviour. State is purely visual (CSS class), no data
@@ -16229,6 +16630,175 @@ function __okuEnhanceBarCharts(root) {
     });
   });
 }
+/* ---- Notes on bars ----
+   The same notes over the HTML bars. `x` names a row or a column whichever
+   way the bars run, and `y` is a value, so turning the chart needs no new
+   payload. Everything is placed in per cent of the bars' own tracks with a
+   px offset: at another width (print) a target still stands on its value. */
+function okuBarNotes(host) {
+  var story = okuBarStory(host), rows = Array.prototype.slice.call(host.querySelectorAll(':scope > .bar-row'));
+  var words = rows.map(function (r) { return r.querySelector('.bar-label').textContent; });
+  var notes = okuNotes(story.annotate, function (v) { var at = okuNamed(words, v); return at.length ? at[0] : null; });
+  if (!notes.length || !(story.max > 0)) return;
+  var up = host.classList.contains('bar-chart-vertical'), max = story.max, room = host.style.getPropertyValue('--val-room') || '0px';
+  // The chart was one picture to a screen reader; the list in it is text.
+  host.setAttribute('role', 'group');
+  var under = document.createElement('div'), over = document.createElement('div'), head = document.createElement('div');
+  under.className = 'okc-bar-notes okc-bar-under';
+  over.className = 'okc-bar-notes';
+  head.className = 'okc-bar-head';
+  [under, over].forEach(function (l) { l.setAttribute('aria-hidden', 'true'); host.appendChild(l); });
+  host.insertBefore(head, rows[0]);
+  host.classList.add('okc-has-notes');
+  var lastW = 0;
+
+  function lay() {
+    var W = __okuHostWidth(host);
+    if (!W) return;
+    lastW = W;
+    var got = W < OKU_TIGHT_W ? null : draw(false);
+    if (!got) draw(true);
+  }
+  /* One layout, in words or in numbers; false when the words do not fit. */
+  function draw(numbers) {
+    var W = __okuHostWidth(host), z = __okuZoomOf(host);
+    // Words beside a row's value need room after the longest bar.
+    var beside = up || numbers ? [] : notes.filter(function (n) { return n.kind === 'point' || n.kind === 'moment'; });
+    var most = Math.min(230, W * 0.32), shape = {};
+    beside.forEach(function (n) { var s = okuNoteShapes(n.text, most); shape[n.text] = s; });
+    var extra = beside.reduce(function (m, n) { return Math.max(m, Math.min.apply(null, shape[n.text].filter(function (s) { return s.lines.length < 3; }).map(function (s) { return s.w; }).concat([most]))); }, 0);
+    host.style.setProperty('--val-room', extra && !host.closest('.okt-chart-grid') ? 'calc(' + room + ' + ' + Math.ceil(extra + 14) + 'px)' : room);
+    var step = numbers ? 25 : 20;
+    head.style.height = '0px';
+
+    var home = host.getBoundingClientRect();
+    function box(el) { var r = el.getBoundingClientRect(); return { x: (r.left - home.left) / z, y: (r.top - home.top) / z, w: r.width / z, h: r.height / z }; }
+    var tracks = rows.map(function (r) { return box(r.querySelector('.bar-track')); }), first = tracks[0], last = tracks[tracks.length - 1];
+    // The plot: where a value has a place. Columns keep 24px over it.
+    var P = up ? { x: first.x, y: first.y + 24, w: last.x + last.w - first.x, h: first.h - 25 } : { x: first.x, y: first.y, w: first.w, h: last.y + last.h - first.y };
+    if (P.w < 20 || P.h < 10) return true;
+    function rel(b, cost) { return { x: b.x - P.x, y: b.y - P.y, w: b.w, h: b.h, cost: cost }; }
+    function along(v) { return up ? P.h * (1 - v / max) : P.w * v / max; }
+    var end = [], after = [], blocks = [];
+    rows.forEach(function (r, i) {
+      var tip = 0;
+      r.querySelectorAll('.bar-fill').forEach(function (f) {
+        var b = rel(box(f), 12);
+        b.row = i;
+        blocks.push(b);
+        tip = Math.max(tip, up ? P.h - b.y : b.x + b.w);
+        if (host.classList.contains('bar-values-each')) {
+          var w = okuTextW(f.dataset.value, 'value');
+          blocks.push(up ? { x: b.x + b.w / 2 - w / 2, y: b.y - 19, w: w, h: 15 } : { x: b.x + b.w + 7, y: b.y, w: w, h: b.h });
+        }
+      });
+      end[i] = tip;
+      var v = rel(box(r.querySelector('.bar-value')));
+      if (v.w > 2) blocks.push(v);
+      after[i] = up ? 0 : blocks.reduce(function (m, b) { return b.y < tracks[i].y - P.y + tracks[i].h && b.y + b.h > tracks[i].y - P.y ? Math.max(m, b.x + b.w) : m; }, 0);
+    });
+    var frame = { x1: up ? 0 : 0, x2: home.width / z - P.x - (parseFloat(getComputedStyle(host).paddingRight) || 0), y1: up ? -22 : -2, y2: P.h + (up ? -2 : 2) };
+
+    var tops = [], items = [], ink = [], fits = true, disc = [{ w: OKU_NOTE_NO, h: OKU_NOTE_NO, cost: 0 }];
+    function top(n, i, a, b, rule) {
+      var w = numbers ? OKU_NOTE_NO : okuTextW(n.text, 'label'), mid = (a + b) / 2, x;
+      if (w > W * 0.7) fits = false;
+      if (rule === null || numbers) x = Math.max(-P.x, Math.min(frame.x2 - w, mid - w / 2)); else x = mid + 6 + w <= frame.x2 ? mid + 6 : mid - 6 - w;
+      tops.push({ n: n, i: i, x: x, w: w, mid: mid, rule: rule, r: okuHeadRow(tops, x, w, rule) });
+    }
+    notes.forEach(function (n, i) {
+      var item = { n: n, i: i, cands: [] }, shapes = numbers ? disc : shape[n.text] || okuNoteShapes(n.text, up ? Math.min(230, P.w * 0.45) : P.w * 0.8);
+      if (n.kind === 'period' && n.x === null) n.kind = 'band';
+      if (n.kind === 'level' || n.kind === 'band') {
+        var a = along(n.y), b = n.kind === 'band' ? along(n.y2) : a;
+        if (!up) { top(n, i, a, b, n.kind === 'level' ? a : null); return; }
+        if (n.kind === 'level') {
+          okuInk([{ x: 0, y: a }, { x: P.w, y: a }], [], 0.8).forEach(function (p) { p.of = item; ink.push(p); });
+          if (numbers) for (var x = P.w - OKU_NOTE_NO, k = 0; x > 0; x -= 14, k++) item.cands.push({ x: x, y: a - OKU_NOTE_NO / 2, w: OKU_NOTE_NO, h: OKU_NOTE_NO, cost: k * 0.05 });
+          else item.cands = okuLevelSpots(shapes, frame, a - 3, a + 3);
+        } else item.cands = okuLevelSpots(shapes, frame, a - b > shapes[0].h + 6 ? b + 3 + shapes[0].h : b - 3, a + 3);
+      } else if (n.kind === 'period') {
+        var t0 = tracks[n.x], t1 = tracks[n.x2];
+        if (up) { top(n, i, t0.x - P.x, t1.x + t1.w - P.x, null); return; }
+        // Rows: the name goes where the shaded rows have air on the right.
+        var y0 = t0.y - P.y, y1 = t1.y + t1.h - P.y;
+        shapes.forEach(function (s) { for (var y = y0; y + s.h <= y1 + 1; y += 4) item.cands.push({ x: frame.x2 - s.w - 4, y: y, w: s.w, h: s.h, lines: s.lines, cost: s.cost + Math.abs(y + s.h / 2 - (y0 + y1) / 2) * 0.01 }); });
+        if (!item.cands.length) item.cands.push({ x: frame.x2 - shapes[0].w - 4, y: (y0 + y1) / 2 - shapes[0].h / 2, w: shapes[0].w, h: shapes[0].h, lines: shapes[0].lines, cost: 0 });
+      } else {
+        var at = n.kind === 'moment' ? end[n.x] : n.y / max * (up ? P.h : P.w), t = tracks[n.x];
+        item.ring = n.kind === 'point';
+        if (up) {
+          item.x = t.x - P.x + t.w / 2; item.y = P.h - at;
+          item.cands = okuPointSpots(item.x, item.y, shapes, frame, item.ring ? 7 : 3);
+        } else {
+          item.x = at; item.y = t.y - P.y + t.h / 2;
+          shapes.forEach(function (s) { item.cands.push({ x: after[n.x] + (numbers ? 6 : 12), y: item.y - s.h / 2, w: s.w, h: s.h, lines: s.lines, cost: s.cost }); });
+          // The longest bar leaves no room after its number: on the bar.
+          if (numbers) item.cands.push({ x: Math.max(0, end[n.x] - OKU_NOTE_NO - 5), y: item.y - OKU_NOTE_NO / 2, w: OKU_NOTE_NO, h: OKU_NOTE_NO, cost: -8 });
+        }
+      }
+      items.push(item);
+    });
+    var at = okuPlace(items, { frame: frame, ink: ink, blocks: blocks });
+    var deep = tops.reduce(function (m, b) { return Math.max(m, b.r + 1); }, 0);
+    if (!numbers && !(fits && deep <= 3 && at.every(function (b) { return b && b.ok; }))) return false;
+
+    var shift = deep * step;
+    head.style.height = shift + 'px';
+    [under, over].forEach(function (l) { l.textContent = ''; l.style.top = (P.y + shift) + 'px'; l.style.height = P.h + 'px'; });
+    /* A box in the plot: held to its anchor in per cent, the rest in px. */
+    function put(layer, cls, anchor, x, y, w, h, text) {
+      var el = document.createElement('div');
+      el.className = cls;
+      el.style.left = 'calc(' + (anchor / P.w * 100).toFixed(3) + '% + ' + (x - anchor).toFixed(1) + 'px)';
+      el.style.top = y.toFixed(1) + 'px';
+      if (w !== null) el.style.width = w;
+      if (h !== null) el.style.height = h.toFixed(1) + 'px';
+      if (text !== undefined) el.textContent = text;
+      layer.appendChild(el);
+    }
+    function pct(w) { return (w / P.w * 100).toFixed(3) + '%'; }
+    function word(i, b, anchor) {
+      if (numbers) put(over, 'okc-bar-no', anchor, b.x, b.y, null, null, String(i + 1));
+      else put(over, 'okc-bar-note', anchor, b.x, b.y, null, null, (b.lines || [notes[i].text]).join('\n'));
+    }
+    notes.forEach(function (n) {
+      if (n.kind === 'band') {
+        var a = along(n.y), b = along(n.y2);
+        if (up) put(under, 'okc-note-zone', 0, 0, b, '100%', a - b); else put(under, 'okc-note-zone', a, a, 0, pct(b - a), P.h);
+      } else if (n.kind === 'period') {
+        var t0 = tracks[n.x], t1 = tracks[n.x2];
+        if (up) put(under, 'okc-note-zone', t0.x - P.x, t0.x - P.x, -24, pct(t1.x + t1.w - t0.x), P.h + 24);
+        else put(under, 'okc-note-zone', 0, 0, t0.y - P.y - 4, '100%', t1.y + t1.h - t0.y + 8);
+      } else if (n.kind === 'level' && up) put(over, 'okc-bar-level', 0, 0, along(n.y), '100%', null);
+    });
+    tops.forEach(function (b) {
+      // Over the plot; over the 24px the columns keep, too.
+      var y = (up ? -24 : -4) - (b.r + 1) * step;
+      if (b.rule !== null) put(over, 'okc-bar-level okc-bar-upright', b.rule, b.rule, y + (numbers ? OKU_NOTE_NO : 3), null, P.h - y - (numbers ? OKU_NOTE_NO : 3));
+      word(b.i, { x: b.x, y: y + 1 }, b.mid);
+    });
+    items.forEach(function (item, k) {
+      var b = at[k], anchor = item.x === undefined ? b.x : item.x;
+      if (b.lead && item.x !== undefined) put(over, 'okc-bar-lead', item.x, item.x, Math.min(b.lead.y1, b.lead.y2), null, Math.abs(b.lead.y1 - b.lead.y2));
+      if (item.ring) put(over, 'okc-bar-ring', item.x, item.x - 5.5, item.y - 5.5, null, null);
+      word(item.i, b, anchor);
+    });
+    okuNoteList(host, notes, [], function (x) { return words[x]; }, numbers);
+    return true;
+  }
+  lay();
+  if (typeof ResizeObserver === 'function') {
+    var queued = false;
+    new ResizeObserver(function () {
+      if (queued || !host.isConnected || Math.abs(__okuHostWidth(host) - lastW) < 2) return;
+      queued = true;
+      __okuWork.track(new Promise(function (done) { requestAnimationFrame(function () { queued = false; try { lay(); } finally { done(); } }); }));
+    }).observe(host);
+  }
+  if (!__okuFacesReady() && document.fonts.ready) document.fonts.ready.then(function () { if (__okuFacesReady()) lay(); });
+}
+
 /* `highlight` on a chart of bars: a row of a plain one; in a grouped or a
    stacked one a series, or a category when no series has the name. */
 function okuBarStory(host) {
@@ -17051,7 +17621,7 @@ var __okuVisualTools = (function () {
      CSS variables don't survive serialization (they resolve against
      the document, not the cloned SVG), so we inline currentColor and
      a fixed --bg fallback. 2× DPR for crisp output. */
-  function svgToPng(svgEl, filename, title) {
+  function svgToPng(svgEl, filename, title, lines) {
     if (!svgEl) { return Promise.reject(new Error('no svg')); }
     return new Promise(function (resolve, reject) {
       try {
@@ -17084,30 +17654,73 @@ var __okuVisualTools = (function () {
         img.onload = function () {
           var scale = Math.max(window.devicePixelRatio || 1, 2);
           var canvas = document.createElement('canvas');
-          // The title is not part of the drawing, so it is written over it
-          // here: a picture sent alone still says what it shows.
-          var M = 20, ts = title && getComputedStyle(title), lines = [], lh = ts ? parseFloat(ts.lineHeight) || 22 : 0;
-          var ctx = canvas.getContext('2d');
-          if (ts) {
-            ctx.font = ts.fontWeight + ' ' + ts.fontSize + ' ' + ts.fontFamily;
-            title.textContent.trim().split(/\s+/).forEach(function (word) {
-              var last = lines[lines.length - 1];
-              if (last && ctx.measureText(last + ' ' + word).width <= w) lines[lines.length - 1] = last + ' ' + word;
-              else lines.push(word);
+          // The title and the lines round the figure are not part of the
+          // drawing, so they are written here: a picture sent alone still
+          // says what it shows, whose numbers they are, and what the ones
+          // on the plot stand for.
+          var M = 20, ctx = canvas.getContext('2d'), above = [title], below = [];
+          (lines || []).forEach(function (el) { (el && svgEl.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING ? below : above).push(el); });
+          function set(el, disc) {
+            if (!el) return null;
+            var cs = getComputedStyle(el), left = disc ? 30 : 0, out = [];
+            // Words with the colour each stands in: the name in a title.
+            var words = [], open = false;
+            (function walk(node, color) {
+              node.childNodes.forEach(function (c) {
+                if (c.nodeType === 3) {
+                  c.nodeValue.split(/(\s+)/).forEach(function (t) {
+                    if (!t) return;
+                    if (/^\s+$/.test(t)) { open = false; return; }
+                    if (open) words[words.length - 1].push([t, color]); else words.push([[t, color]]);
+                    open = true;
+                  });
+                } else if (c.nodeType === 1 && !c.matches('.okt-sr-only')) walk(c, getComputedStyle(c).color);
+              });
+            })(el, cs.color);
+            var font = cs.fontWeight + ' ' + cs.fontSize + ' ' + cs.fontFamily;
+            ctx.font = font;
+            var space = ctx.measureText(' ').width, x = 0;
+            words.forEach(function (word) {
+              var width = word.reduce(function (n, p) { return n + ctx.measureText(p[0]).width; }, 0);
+              if (!out.length || (x && x + space + width > w - left)) { out.push([]); x = 0; } else x += space;
+              word.forEach(function (p) { out[out.length - 1].push([p[0], x, p[1]]); x += ctx.measureText(p[0]).width; });
             });
+            return { font: font, lh: parseFloat(cs.lineHeight) || 20, left: left, disc: disc, rows: out, color: cs.color, el: el };
           }
-          var top = M + (lines.length ? lines.length * lh + 10 : 0);
+          function tall(b) { return b.rows.length * b.lh; }
+          var upper = above.map(function (el) { return set(el); }).filter(Boolean), lower = [];
+          below.forEach(function (el) {
+            if (el.matches('ol')) el.querySelectorAll('li').forEach(function (li, i) { lower.push(set(li, String(i + 1))); });
+            else lower.push(set(el));
+          });
+          var top = M + upper.reduce(function (n, b) { return n + tall(b) + 4; }, upper.length ? 6 : 0);
+          var foot = lower.reduce(function (n, b) { return n + tall(b) + 6; }, lower.length ? 8 : 0);
           canvas.width  = Math.round((w + M * 2) * scale);
-          canvas.height = Math.round((h + top + M) * scale);
+          canvas.height = Math.round((h + top + foot + M) * scale);
           ctx.fillStyle = bg;
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.setTransform(scale, 0, 0, scale, 0, 0);
-          if (ts) {
-            ctx.font = ts.fontWeight + ' ' + ts.fontSize + ' ' + ts.fontFamily;
-            ctx.fillStyle = ts.color;
-            lines.forEach(function (line, i) { ctx.fillText(line, M, M + (i + 0.78) * lh); });
+          function write(blocks, y, gap) {
+            blocks.forEach(function (b) {
+              ctx.font = b.font;
+              b.rows.forEach(function (row, i) {
+                row.forEach(function (p) { ctx.fillStyle = p[2]; ctx.fillText(p[0], M + b.left + p[1], y + (i + 0.76) * b.lh); });
+              });
+              if (b.disc) {
+                var name = b.el.matches('.okc-key-name'), cx = M + 10.5, cy = y + b.lh / 2;
+                ctx.beginPath(); ctx.arc(cx, cy, 10, 0, 7);
+                ctx.fillStyle = name ? bg : b.color; ctx.strokeStyle = b.color; ctx.lineWidth = 1;
+                ctx.fill(); if (name) ctx.stroke();
+                ctx.fillStyle = name ? b.color : bg;
+                ctx.font = b.font.replace(/^\S+ \S+/, '700 12px');
+                ctx.textAlign = 'center'; ctx.fillText(b.disc, cx, cy + 4.2); ctx.textAlign = 'start';
+              }
+              y += tall(b) + gap;
+            });
           }
+          write(upper, M, 4);
           ctx.drawImage(img, M, top, w, h);
+          write(lower, top + h + 14, 6);
           URL.revokeObjectURL(url);
           canvas.toBlob(function (pngBlob) {
             if (!pngBlob) { reject(new Error('toBlob failed')); return; }

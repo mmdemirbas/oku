@@ -6814,9 +6814,59 @@ oku-chart .okc-sparkline-cursor { stroke: var(--text-soft); stroke-width: 1; }
 
 /* ---- What is a forecast, and on which scale. ---- */
 oku-chart .okc-note { fill: var(--text); font: var(--okc-font-label); paint-order: stroke fill; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+:is(oku-chart, .bar-chart) .okc-note-zone { fill: color-mix(in srgb, var(--text) 7%, transparent); }
+oku-chart .okc-note-level { stroke: var(--text-soft); stroke-width: 1.5; stroke-dasharray: 5 4; }
+oku-chart .okc-note-rule { stroke: var(--text-soft); stroke-width: 1; }
+oku-chart .okc-note-moment { stroke-width: 1.25; stroke-dasharray: 5 4; }
+oku-chart .okc-note-ring { fill: var(--surface); stroke: var(--text); stroke-width: 2; }
+oku-chart .okc-note-value { font: var(--okc-font-value); }
+oku-chart .okc-note-no circle { fill: var(--text); stroke: var(--surface); stroke-width: 2; }
+oku-chart .okc-note-no text { fill: var(--surface); font: 700 12px var(--font-ui); }
+oku-chart .okc-name-no circle { fill: var(--surface); stroke: var(--chart-axis); stroke-width: 1; }
+oku-chart .okc-name-no text { fill: var(--text); font: 600 11px var(--font-ui); }
+oku-chart .okc-name-no { pointer-events: none; }
+/* Over the HTML bars: two layers the size of the bars' tracks, which is
+   grid column 2 less the values' room, or every column of a vertical one. */
+.bar-chart.okc-has-notes { isolation: isolate; }
+.okc-bar-notes { position: absolute; left: 0; right: var(--val-room, 0px); pointer-events: none; }
+.okc-bar-under { z-index: -1; }
+.bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 2; }
+.bar-chart-vertical > .okc-bar-notes { grid-column: 1 / -1; right: 0; }
+.bar-chart > :is(.okc-bar-head, .okc-notes) { grid-column: 1 / -1; min-width: 0; }
+.okc-bar-notes > * { position: absolute; box-sizing: border-box; }
+.okc-bar-level { height: 0; border-top: 1.5px dashed var(--text-soft); }
+.okc-bar-upright { width: 0; border-top: 0; border-left: 1.5px dashed var(--text-soft); }
+.okc-bar-lead { width: 1px; background: var(--text-soft); }
+.okc-bar-ring { width: 11px; height: 11px; border-radius: var(--r-full); border: 2px solid var(--text); background: var(--surface); }
+.okc-bar-note {
+  white-space: pre; font: var(--okc-font-label); line-height: 16px; color: var(--text);
+  /* The card's colour round the letters, where a gridline passes. */
+  text-shadow: 0 0 2px var(--surface), 0 0 3px var(--surface), 0 0 4px var(--surface);
+}
+.okc-bar-no { width: 21px; height: 21px; border-radius: var(--r-full); background: var(--text); color: var(--surface); box-shadow: 0 0 0 2px var(--surface); font: 700 12px/21px var(--font-ui); text-align: center; }
+@container okbar (max-width: 340px) {
+  .bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 1 / -1; }
+  .bar-chart:not(.bar-chart-vertical, .bar-values-each) > .okc-bar-notes { right: 0; }
+}
+/* The same numbers with their words, under the figure. */
+.okc-notes { display: grid; gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; counter-reset: okc-note; }
+.okc-notes li {
+  counter-increment: okc-note;
+  display: grid; grid-template-columns: 21px minmax(0, 1fr); gap: 9px; align-items: start;
+  margin: 0; font: 400 var(--fs-ui)/1.4 var(--font-ui); color: var(--text); overflow-wrap: anywhere;
+}
+.okc-notes li::before {
+  content: counter(okc-note);
+  width: 21px; height: 21px; box-sizing: border-box; border-radius: var(--r-full);
+  background: var(--text); color: var(--surface);
+  font: 700 12px/21px var(--font-ui); text-align: center;
+}
+.okc-notes li.okc-key-name::before { background: var(--surface); color: var(--text); border: 1px solid var(--chart-axis); font-weight: 600; line-height: 19px; }
+.okc-notes li::marker { content: ""; }
+.okc-notes-names { grid-template-columns: repeat(auto-fill, minmax(min(100%, 130px), 1fr)); gap: 6px 12px; }
 oku-chart .okc-line.okc-forecast { stroke-dasharray: 2 6; }
 oku-chart .okc-forecast-band { fill-opacity: 0.16; pointer-events: none; }
-oku-chart .okc-forecast-from { stroke: var(--text-soft); stroke-width: 1; stroke-dasharray: 2 3; pointer-events: none; }
+oku-chart .okc-forecast-from { stroke-dasharray: 2 3; }
 /* The switch stands at the end of the title's lines, and under them where
    the card is narrow. */
 oku-chart.okc-has-switch { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 20px; }
