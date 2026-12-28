@@ -18232,15 +18232,11 @@ function __okuEdgeWords(label) {
   return t.replace(/^<<(.*)>>$/, '$1').replace(/^["`]+|["`]+$/g, '').replace(/\s+/g, ' ').trim();
 }
 
-/* What is in the drawing, by the names a path uses:
- *   nodes  — Map name → ids; `[*]` is every start and end of a state diagram
- *   els    — Map id → the element drawn for it (none for a C4 boundary)
- *   edges  — [{ start, end, name, words, line: [el], more: [el] }]
- *   messages — a sequence diagram's, in order, in place of the two above
- *   frames — boxes drawn round others; units — everything that can step back
- * null for a type a step cannot walk. */
-function __okuStepIndex(mermaid, text, svg) {
-  var all = function (sel, root) { return Array.prototype.slice.call((root || svg).querySelectorAll(sel)); };
+/* What Mermaid knows of the source: its type, its boxes and its arrows.
+ * Asked before the drawing goes on the page, so a new one (theme, style,
+ * direction) is on its step from its first frame. null for a type a step
+ * cannot walk. */
+function __okuStepRead(mermaid, text) {
   return __okuMermaidTurn(function () {
     return mermaid.mermaidAPI.getDiagramFromText(text).then(function (d) {
       var kind = OKU_STEP_KINDS[d.type], db = d.db;
@@ -18278,82 +18274,96 @@ function __okuStepIndex(mermaid, text, svg) {
             ends: [e.startLabelLeft, e.startLabelRight, e.endLabelLeft, e.endLabelRight].filter(Boolean).length };
         }) };
     });
-  }).then(function (read) {
-    if (!read) return null;
-    var own = svg.id + '-';
-    var bare = function (el) { return el.id.indexOf(own) === 0 ? el.id.slice(own.length) : el.id; };
-    if (read.kind === 'sequence') return __okuStepMessages(all, bare);
-    var index = { kind: read.kind, nodes: new Map(), els: new Map(), edges: [], frames: [], units: [] };
-
-    var prefix = { flowchart: 'flowchart', state: 'state', 'class': 'classId' }[read.kind];
-    var numbered = prefix && new RegExp('^' + prefix + '-(.+)-\\d+$');
-    all('.node[id], .cluster[id], .statediagram-cluster[id], .architecture-services > g[id], .architecture-groups > [id]').forEach(function (el) {
-      var id = bare(el), m = numbered && numbered.exec(id);
-      if (m) id = m[1];
-      else if (read.kind === 'architecture') id = id.replace(/^(?:service|junction|group)-/, '').replace(/^node-/, '');
-      if (!index.els.has(id)) index.els.set(id, el);
-      index.units.push(el);
-      if (el.matches('.cluster, .statediagram-cluster, .architecture-groups > *') || el.querySelector(':scope > .composite')) index.frames.push(el);
-    });
-    read.nodes.forEach(function (n) {
-      var name = n.id;
-      if (read.kind === 'state' && /^state(?:Start|End)$/.test(n.shape || '')) name = '[*]';
-      if (read.kind === 'er') name = name.replace(/^entity-(.+)-\d+$/, '$1');
-      if (!index.nodes.has(name)) index.nodes.set(name, []);
-      index.nodes.get(name).push(n.id);
-    });
-
-    // Each arrow's own elements: the line, and what is written on it.
-    var lines = {}, labels = {}, rows = [];
-    if (read.kind === 'architecture') {
-      rows = all('.architecture-edges > g').map(function (g) { return Array.prototype.slice.call(g.children); });
-    } else if (read.kind === 'c4') {
-      // One group, every relation in turn: its line, then its words.
-      all(':scope > g > [marker-end], :scope > g > [marker-start]').forEach(function (line) {
-        var row = [line];
-        for (var n = line.nextElementSibling; n && n.tagName === 'text'; n = n.nextElementSibling) row.push(n);
-        rows.push(row);
-      });
-    } else if (read.kind === 'git') {
-      rows = all('.commit-arrows > path').map(function (a) { return [a]; });
-      var names = all('.commit-labels > g');
-      read.nodes.forEach(function (n) {
-        // A commit is one to three marks, joined only by their class.
-        var parts = all('.commit-bullets > *').filter(function (b) {
-          return (b.getAttribute('class') || '').replace(/^commit (?:commit-\w+ )?/, '').replace(/(?: commit[\w-]*)+\s*$/, '') === n.id;
-        });
-        if (!parts.length) return;
-        index.els.set(n.id, parts[0]);
-        parts[0].__okdWith = parts.slice(1).concat(names.filter(function (l) { return l.textContent.trim() === n.id; }));
-      });
-      index.units = all('.commit-bullets > *, .commit-labels > *');
-    } else {
-      all('path[data-edge][data-id]').forEach(function (p) { lines[p.getAttribute('data-id').replace(own, '')] = p; });
-      all('.edgeLabel .label[data-id]').forEach(function (l) { labels[l.getAttribute('data-id')] = l.closest('g.edgeLabel'); });
-    }
-    read.edges.forEach(function (e, i) {
-      var row = rows[i] || [lines[e.id], labels[e.id]].filter(Boolean);
-      index.edges.push({ id: e.id, start: e.start, end: e.end, name: e.id || '', words: __okuEdgeWords(e.label),
-        ends: e.ends || 0, line: row.slice(0, 1), more: row.slice(1) });
-    });
-    // A class relation's "1" and "n" stand apart from its line, unnamed,
-    // in the order of the labels beside them.
-    all('.edgeLabels').forEach(function (box) {
-      var marks = all(':scope > .edgeTerminals', box), at = 0;
-      var here = all(':scope > .edgeLabel > .label[data-id]', box).map(function (l) {
-        return index.edges.filter(function (e) { return e.id === l.getAttribute('data-id'); })[0];
-      }).filter(Boolean);
-      if (here.reduce(function (n, e) { return n + e.ends; }, 0) !== marks.length) return;
-      here.forEach(function (e) { e.more = e.more.concat(marks.slice(at, at += e.ends)); });
-      index.units = index.units.concat(marks);
-    });
-    // Every line and label, a note's too, which no step can name.
-    // `g`: Mermaid gives the words inside a label the same class, and a
-    // part inside a part would step back twice.
-    index.units = index.units.concat(all('path[data-edge], g.edgeLabel'));
-    index.edges.forEach(function (e) { index.units = index.units.concat(e.line, e.more); });
-    return index;
+  }).catch(function (e) {
+    // The diagram drew, so it stays; its sentences are a plain list.
+    if (window.console && console.warn) console.warn('[oku] a diagram has no steps: ' + ((e && e.message) || e));
+    return null;
   });
+}
+
+/* What is in the drawing, by the names a path uses:
+ *   nodes  — Map name → ids; `[*]` is every start and end of a state diagram
+ *   els    — Map id → the element drawn for it (none for a C4 boundary)
+ *   edges  — [{ start, end, name, words, line: [el], more: [el] }]
+ *   messages — a sequence diagram's, in order, in place of the two above
+ *   frames — boxes drawn round others; units — everything that can step back
+ * null for a type a step cannot walk. */
+function __okuStepIndex(read, svg) {
+  if (!read) return null;
+  var all = function (sel, root) { return Array.prototype.slice.call((root || svg).querySelectorAll(sel)); };
+  var own = svg.id + '-';
+  var bare = function (el) { return el.id.indexOf(own) === 0 ? el.id.slice(own.length) : el.id; };
+  if (read.kind === 'sequence') return __okuStepMessages(all, bare);
+  var index = { kind: read.kind, nodes: new Map(), els: new Map(), edges: [], frames: [], units: [] };
+
+  var prefix = { flowchart: 'flowchart', state: 'state', 'class': 'classId' }[read.kind];
+  var numbered = prefix && new RegExp('^' + prefix + '-(.+)-\\d+$');
+  all('.node[id], .cluster[id], .statediagram-cluster[id], .architecture-services > g[id], .architecture-groups > [id]').forEach(function (el) {
+    var id = bare(el), m = numbered && numbered.exec(id);
+    if (m) id = m[1];
+    else if (read.kind === 'architecture') id = id.replace(/^(?:service|junction|group)-/, '').replace(/^node-/, '');
+    if (!index.els.has(id)) index.els.set(id, el);
+    index.units.push(el);
+    if (el.matches('.cluster, .statediagram-cluster, .architecture-groups > *') || el.querySelector(':scope > .composite')) index.frames.push(el);
+  });
+  read.nodes.forEach(function (n) {
+    var name = n.id;
+    if (read.kind === 'state' && /^state(?:Start|End)$/.test(n.shape || '')) name = '[*]';
+    if (read.kind === 'er') name = name.replace(/^entity-(.+)-\d+$/, '$1');
+    if (!index.nodes.has(name)) index.nodes.set(name, []);
+    index.nodes.get(name).push(n.id);
+  });
+
+  // Each arrow's own elements: the line, and what is written on it.
+  var lines = {}, labels = {}, rows = [];
+  if (read.kind === 'architecture') {
+    rows = all('.architecture-edges > g').map(function (g) { return Array.prototype.slice.call(g.children); });
+  } else if (read.kind === 'c4') {
+    // One group, every relation in turn: its line, then its words.
+    all(':scope > g > [marker-end], :scope > g > [marker-start]').forEach(function (line) {
+      var row = [line];
+      for (var n = line.nextElementSibling; n && n.tagName === 'text'; n = n.nextElementSibling) row.push(n);
+      rows.push(row);
+    });
+  } else if (read.kind === 'git') {
+    rows = all('.commit-arrows > path').map(function (a) { return [a]; });
+    var names = all('.commit-labels > g');
+    read.nodes.forEach(function (n) {
+      // A commit is one to three marks, joined only by their class.
+      var parts = all('.commit-bullets > *').filter(function (b) {
+        return (b.getAttribute('class') || '').replace(/^commit (?:commit-\w+ )?/, '').replace(/(?: commit[\w-]*)+\s*$/, '') === n.id;
+      });
+      if (!parts.length) return;
+      index.els.set(n.id, parts[0]);
+      parts[0].__okdWith = parts.slice(1).concat(names.filter(function (l) { return l.textContent.trim() === n.id; }));
+    });
+    index.units = all('.commit-bullets > *, .commit-labels > *');
+  } else {
+    all('path[data-edge][data-id]').forEach(function (p) { lines[p.getAttribute('data-id').replace(own, '')] = p; });
+    all('.edgeLabel .label[data-id]').forEach(function (l) { labels[l.getAttribute('data-id')] = l.closest('g.edgeLabel'); });
+  }
+  read.edges.forEach(function (e, i) {
+    var row = rows[i] || [lines[e.id], labels[e.id]].filter(Boolean);
+    index.edges.push({ id: e.id, start: e.start, end: e.end, name: e.id || '', words: __okuEdgeWords(e.label),
+      ends: e.ends || 0, line: row.slice(0, 1), more: row.slice(1) });
+  });
+  // A class relation's "1" and "n" stand apart from its line, unnamed,
+  // in the order of the labels beside them.
+  all('.edgeLabels').forEach(function (box) {
+    var marks = all(':scope > .edgeTerminals', box), at = 0;
+    var here = all(':scope > .edgeLabel > .label[data-id]', box).map(function (l) {
+      return index.edges.filter(function (e) { return e.id === l.getAttribute('data-id'); })[0];
+    }).filter(Boolean);
+    if (here.reduce(function (n, e) { return n + e.ends; }, 0) !== marks.length) return;
+    here.forEach(function (e) { e.more = e.more.concat(marks.slice(at, at += e.ends)); });
+    index.units = index.units.concat(marks);
+  });
+  // Every line and label, a note's too, which no step can name.
+  // `g`: Mermaid gives the words inside a label the same class, and a
+  // part inside a part would step back twice.
+  index.units = index.units.concat(all('path[data-edge], g.edgeLabel'));
+  index.edges.forEach(function (e) { index.units = index.units.concat(e.line, e.more); });
+  return index;
 }
 
 /* A sequence diagram's messages: the line, the words before it, the number
@@ -18567,7 +18577,10 @@ function __okuStepBar(host, list) {
   function paint(still) {
     var svg = host.querySelector(':scope > .okd-render svg');
     if (!svg || !index) return;
+    // A new drawing starts on its step: it does not fade into it.
+    if (still) svg.setAttribute('data-okd-still', '');
     var lit = __okuPaintStep(svg, index, at ? items[at - 1].path : null);
+    if (still) { svg.getBoundingClientRect(); getComputedStyle(svg.querySelector('[data-okd-step]') || svg).opacity; svg.removeAttribute('data-okd-still'); }
     blind = !!at && !svg.getBoundingClientRect().width;
     if (lit) reveal(svg, lit, still);
   }
@@ -18769,15 +18782,16 @@ class OkuDiagram extends HTMLElement {
           return parsed
             .then(function () { return self._renderReadable(mermaid, text, renderHost); })
             .then(function (drawn) {
+              return (self._steps ? __okuStepRead(mermaid, text) : Promise.resolve(null)).then(function (read) { return [drawn, read]; });
+            })
+            .then(function (both) {
+              var drawn = both[0];
               self._turned = drawn.down;
               self.toggleAttribute('data-okd-turned', drawn.down);
               var svg = self._place(renderHost, drawn.markup, drawn.id);
               if (svg && n < 3 && __okuDrewBlind(svg)) return attempt(n + 1);
-              if (!svg || !self._steps) return svg;
-              return __okuStepIndex(mermaid, text, svg).then(function (index) {
-                self._steps.index(index);
-                return svg;
-              });
+              if (svg && self._steps) self._steps.index(__okuStepIndex(both[1], svg));
+              return svg;
             });
         });
     }

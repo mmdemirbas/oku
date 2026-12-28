@@ -7228,7 +7228,7 @@ oku-diagram .okd-caption {
 /* ---- A diagram followed step by step (__okuStepBar in chrome.js) ----
    A step marks every part of the drawing: `lit` a box, `line` an arrow,
    `around` a frame something lit stands in, `off` the rest. */
-oku-diagram .okd-render svg [data-okd-step] { transition: opacity var(--dur-3) var(--ease); }
+oku-diagram .okd-render svg:not([data-okd-still]) [data-okd-step] { transition: opacity var(--dur-3) var(--ease); }
 @media screen {
   oku-diagram .okd-render svg [data-okd-step="off"] { opacity: 0.22; }
   /* `.outer-path` is a box drawn as two paths, its fill and its edge. */
@@ -7316,16 +7316,16 @@ oku-diagram .okd-render svg [data-okd-step] { transition: opacity var(--dur-3) v
   .okd-steps-nav button { flex: 1; }
   .okd-steps-plain { display: block; }
 }
-/* On paper the sentences are a numbered list under the whole drawing. A
-   long list runs onto the next sheet; the drawing does not. */
+/* On paper the sentences are a numbered list under the whole drawing, on
+   its sheet. A list longer than the sheet runs on, never one line alone. */
 @media print {
   .okd-steps { display: block; padding: 0; background: none; }
   .okd-steps :is(p, button) { display: none !important; }
   .okd-steps .okd-steps-list.okd-steps-list { display: block; visibility: visible; margin: 0; padding-left: 1.6em; }
   .okd-steps .okd-steps-list.okd-steps-list > li { display: list-item; list-style: decimal; margin: 0 0 4px; break-inside: avoid; }
   .okd-steps .okd-steps-list.okd-steps-list > li::before { content: none; }
-  oku-diagram:has(.okd-steps) { break-inside: auto; }
-  oku-diagram:has(.okd-steps) :is(.okd-render, .okd-caption) { break-inside: avoid; break-after: avoid; }
+  oku-diagram:has(.okd-steps) :is(.okd-render, .okd-caption),
+  .okd-steps .okd-steps-list.okd-steps-list > li:is(:first-child, :nth-last-child(2)) { break-inside: avoid; break-after: avoid; }
 }
 
 /* ============================================================
