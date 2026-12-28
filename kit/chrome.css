@@ -1762,6 +1762,9 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
 /* Under the stage, never in it: a pan must not take the buttons away. */
 .okt-lightbox-content:has(> .okd-steps) { flex-direction: column; }
 .okt-lightbox-content > .okd-steps { width: 100%; max-width: 960px; margin: 8px auto; flex: none; }
+/* The stage is shorter by the bar, and on a phone the drawing's own tools
+   came to stand under the zoom buttons: that row is theirs. */
+.okt-lightbox-content:has(> .okd-steps) .okt-lightbox-pz-inner { height: calc(100% - 48px); }
 .okt-lightbox-content > .okt-lightbox-pz {
   position: relative;
   flex: 1;
