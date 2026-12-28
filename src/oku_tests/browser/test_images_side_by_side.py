@@ -228,6 +228,16 @@ def test_a_finger_scrolls_the_page_over_it_and_drags_it_sideways(browser, dist):
     assert dragged["size"] == [44, 44] and button["width"] >= 44 and button["height"] >= 44
 
 
+def test_a_small_picture_is_not_under_its_button_on_a_phone(browser, dist):
+    page = _open(browser, dist, width=390, height=664, has_touch=True, is_mobile=True)
+    button = page.locator(".okt-image .okt-img-expand").first
+    seen = button.evaluate("b => getComputedStyle(b).opacity")
+    page.locator(".okt-image img").first.tap()
+    page.wait_for_selector(".okt-lightbox.open img")
+    page.close()
+    assert seen == "0"
+
+
 def test_it_opens_large_with_its_line_and_closes_back(browser, dist):
     page = _open(browser, dist)
     page.locator(".okt-ba-grip").first.press("Home")

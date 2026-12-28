@@ -17,6 +17,7 @@ from oku.pack import page_search_sections
         ('```js title="{3}"', ("{3}", "", "")),
         ("```math {#eq-x}", ("", "", "")),
         ("```", ("", "", "")),
+        ('```title="notes.txt"', ("notes.txt", "", "")),
     ],
 )
 def test_the_info_string_is_read(line, want):
