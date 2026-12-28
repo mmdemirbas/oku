@@ -18049,6 +18049,8 @@ window.addEventListener('oku:rendered', function () {
 // The floor `oku verify` holds a desk-width diagram to (LEGIBLE_PX in
 // cli.py; test_authority_agreement holds the two together).
 var OKU_LEGIBLE_PX = 7;
+// What a drawing that has to scroll on a phone is set at instead.
+var OKU_READ_PX = 11;
 var OKU_PHONE_MAX_PX = 768;
 
 /* The same chart drawn top-down, or null where nothing in the source runs
@@ -18354,8 +18356,9 @@ class OkuDiagram extends HTMLElement {
       // diagrams; tall narrow ones now render at their authored
       // size so labels stay readable instead of cartoonish.
       var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(parseFloat);
-      // Responsive fit: the diagram ALWAYS fits the column width —
-      // never clipped, never horizontally scrolled. It renders at
+      // Responsive fit: the diagram fits the column width, never
+      // clipped and (a sequence diagram on a phone apart, see below)
+      // never horizontally scrolled. It renders at
       // most at its authored size (no cartoonish up-scaling) and
       // scales DOWN to the column when the column is narrower.
       // Reading detail on a wide diagram is the lightbox's job
@@ -18398,6 +18401,14 @@ class OkuDiagram extends HTMLElement {
       } catch (err) {
         /* getBBox throws when the host is display:none — keep
            mermaid's own viewBox in that case. */
+      }
+      // A sequence diagram on a phone is drawn at a readable size where the
+      // fitted one is not, and scrolls in its box: chrome.css decides.
+      if (/^sequence$/i.test(svg.getAttribute('aria-roledescription') || '')) {
+        var words = __okuDiagramText(svg);
+        svg.setAttribute('data-okd-wide', '');
+        svg.style.setProperty('--okd-floor-w', Math.round(words.width * OKU_LEGIBLE_PX / words.font) + 'px');
+        svg.style.setProperty('--okd-read-w', Math.round(words.width * Math.min(1, OKU_READ_PX / words.font)) + 'px');
       }
       self._snapEdgeEndpoints(svg);
       self._wireNeighborHighlight(svg);

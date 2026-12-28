@@ -27,6 +27,10 @@ Aynı kural, `TB` yazılmış ama alt grupları yana doğru uzanan şemalar içi
 - Kaynak görünümü ve kopyalama düğmesi, kaynağı yazdığınız biçimiyle verir.
 - Telefonu yan çevirince ya da pencereyi genişletince şema yeniden yazıldığı yönde çizilir.
 
+### Telefonda sıra diyagramları {#phone-sequence}
+
+Sıra diyagramı döndürülemez, çünkü sütunları kişilerdir. Genişliği 768 px'e kadar olan ekranlarda, yazıları 7 px'in altına inecek bir sıra diyagramı 11 px'lik yazıyla çizilir ve kendi kutusunun içinde yana kayar. Kenardaki gölge, devamı olduğunu gösterir. Sayfanın kendisi yana kaymaz. Sığan diyagram olduğu gibi kalır; daha geniş ekranlarda da hiçbiri değişmez.
+
 ### Desteklenen Mermaid türleri {#mermaid-supported}
 
 diagram bileşeni kaynağı Mermaid 12'ye theme:'base' ile iletir; hiçbir şema türü kapalı değildir. Bu kitte denenmiş olanlar: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Her biri sayfanın vurgu / yüzey / metin değişkenlerini kitin themeVariables eşlemesi üzerinden devralır, dolayısıyla açık/koyu tema kendiliğinden izlenir.

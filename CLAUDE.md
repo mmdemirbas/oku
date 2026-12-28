@@ -244,6 +244,10 @@ whole below.
 - **Shape says what kind of thing it is.** Four rail-mark silhouettes,
   not eleven — bar for a heading, square/circle/diamond for
   table/chart/diagram, hollow square for every other figure. → [why](PRESENTATION-RULES.md#shape-says-what-kind-of-thing-it-is)
+- **Panels of a chart grid share their scale.** One value axis per chart
+  type, `"scales": "separate"` to opt out, an author's own bound stands.
+  Held by `browser/test_chart_grid_scale.py`. → [why](PRESENTATION-RULES.md#panels-of-a-chart-grid-share-their-scale)
+- **A sequence diagram scrolls in its own box on a phone.** Held by `browser/test_phone_sequence.py`. → [why](PRESENTATION-RULES.md#a-sequence-diagram-scrolls-in-its-own-box-on-a-phone)
 - **The top-right corner is one flex row, not five offsets.** Held by `test_invariants`. → [why](PRESENTATION-RULES.md#the-top-right-corner-is-one-flex-row-not-five-of)
 - **One button holds every presentation choice.** Text size, column
   width, style, theme, language and placeholders are rows in the menu behind

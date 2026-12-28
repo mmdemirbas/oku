@@ -7086,6 +7086,29 @@ oku-diagram .okd-render svg {
 /* A flowchart turned top-down for a phone is taller by design; held to
    70vh its words would shrink back under the size it was turned for. */
 oku-diagram[data-okd-turned] .okd-render svg { max-height: none; }
+/* A sequence diagram on a phone. Its columns are its people, so it cannot
+   turn: fitted to the column, five of them set their words at 3.6px. It is
+   drawn at a readable size and scrolls sideways inside its own box.
+   `--okd-floor-w` is the drawing's width with its words at the 7px floor
+   and `--okd-read-w` with them at 11px (`_place` in chrome.js). The
+   subtraction is the test: while the box is at least the floor's width it
+   is zero or less and the drawing fits as every other does; under that it
+   is far past the readable width, which `min` then holds it to. */
+@media screen and (max-width: 768px) {
+  oku-diagram:not(.okd-fullscreen) .okd-render svg[data-okd-wide] {
+    min-width: min(var(--okd-read-w), max(0px, (var(--okd-floor-w) - 100%) * 9999));
+    max-height: none;
+  }
+  /* What says there is more: a shadow at an edge the drawing runs past.
+     The covers move with the drawing and hide it where the edge is. */
+  oku-diagram:not(.okd-fullscreen) .okd-render:has(> svg[data-okd-wide]) {
+    background:
+      linear-gradient(to right, var(--surface) 40%, transparent) left / 40px 100% no-repeat local,
+      linear-gradient(to left, var(--surface) 40%, transparent) right / 40px 100% no-repeat local,
+      linear-gradient(to right, var(--shadow-strong), transparent) left / 14px 100% no-repeat scroll,
+      linear-gradient(to left, var(--shadow-strong), transparent) right / 14px 100% no-repeat scroll;
+  }
+}
 /* Clamp text size inside Mermaid SVGs so state / mindmap diagrams
    don't render their few labels at 30px+. Mermaid's `fontSize`
    init option doesn't propagate to every diagram type; the CSS

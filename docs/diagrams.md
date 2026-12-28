@@ -27,6 +27,10 @@ The same rule covers a chart written `TB` whose subgraphs run sideways. Mermaid 
 - The source view and the copy button show the source as you wrote it.
 - Turning the phone sideways, or making the window wider, draws the chart as written again.
 
+### Sequence diagrams on a phone {#phone-sequence}
+
+A sequence diagram cannot turn: its columns are its people. On a screen up to 768 px wide, one whose words would come out under 7 px is drawn with them at 11 px instead, and scrolls sideways inside its own box. A shadow at the edge says there is more. The page itself does not move. One that fits stays as it is, and so does every sequence diagram on a wider screen.
+
 ### Supported Mermaid types {#mermaid-supported}
 
 The diagram primitive forwards source to Mermaid 12 with theme:'base'; no diagram type is gated. Tested in this kit: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Each one inherits the page's accent / surface / text tokens via the kit's themeVariables map, so light/dark mode tracks automatically.

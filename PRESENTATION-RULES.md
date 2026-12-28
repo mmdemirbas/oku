@@ -960,3 +960,40 @@ measured by `documentElement.clientWidth`, since `innerWidth` shrinks
 under a pinch zoom. And a chart that turns above the reader does not move
 them: its new height is answered like any late figure's, by
 `__okuFigures`.
+
+## A sequence diagram scrolls in its own box on a phone. {#a-sequence-diagram-scrolls-in-its-own-box-on-a-phone}
+
+Its columns are its people, so it has no other direction to turn to. Fitted
+to a 390px screen, five people set their words at 3.6px. Under the 7px floor
+the drawing keeps them at 11px (`OKU_READ_PX`) and scrolls sideways inside
+`.okd-render`; at the floor or over it, it fits as every diagram does. The
+page itself never scrolls sideways.
+
+**The stylesheet decides, not a listener.** `_place` writes the drawing's
+width at the floor and at the readable size, and one `min-width` compares
+the first with the box, so a rotation, the width control and an opened
+`<details>` need no redraw. A shadow at the edge says there is more, since a
+phone shows no scrollbar. The lightbox and paper are left out: there the
+whole drawing is what is asked for. Held by
+`browser/test_phone_sequence.py`.
+
+## Panels of a chart grid share their scale. {#panels-of-a-chart-grid-share-their-scale}
+
+Each panel was scaled alone while the docs said otherwise, so a series going
+from 93 to 135 looked as large as one going from 200 to 470. The comparison
+is what small multiples are for, so sharing is the default and
+`"scales": "separate"` is asked for.
+
+**Each renderer reads its numbers through one function, and that function is
+asked of every panel.** `_span(read)` and `_pool(read)` in chrome.js apply
+the renderer's own reading of a payload to the other panels of its type
+(`_peers`), so what a panel is scaled to cannot disagree with what the
+others draw. The payloads are read, not the drawings: panels are drawn
+lazily, and one below the fold must not move the ones above when it arrives.
+A new type with a value axis takes its extent from `_span`;
+`browser/test_chart_grid_scale.py` asks every type in `examples.json`.
+
+**The gutter is shared too.** Names, readouts and axis titles take the room
+the widest panel needs, or one length would mean two values side by side.
+An end the author fixed on a panel stands, and that panel does not stretch
+the others.
