@@ -1080,3 +1080,54 @@ of the yes/no columns; reading it as "leave this column alone" would have
 switched the dots off where they help most. Switching a table off is said
 in words: `<!-- oku-table: plain -->` above a pipe table, `"types": false`
 in a payload.
+
+## A figure says why, and what it is about. {#a-figure-says-why}
+
+A line that jumps sends the reader to the prose to find out why, and
+seven lines in seven colours put none of them forward. Six fields carry
+what the author knows beside the data: `annotate`, `highlight`,
+`subtitle`, `source`, `y_scale` and `forecast_from`. The decisions under
+them:
+
+**A note is words or a number, never some of each.** Every note has to
+find a place that covers no line, no mark, no name and no other note
+(`okuPlace` prices each candidate against measured boxes and against
+points sampled along the lines). If one does not, or the card is under
+`OKU_TIGHT_W` (520px), all of them are numbered and the words go in a
+list under the figure. Half words and half numbers would send the eye to
+two places. The list is in the document either way: it is what a screen
+reader hears. It is decided once per layout and kept through a zoom, or
+the page under the reader's finger would change height. Names of points
+that do not fit on a narrow scatter use the same list, after the notes.
+
+**What belongs to a stretch of the x axis is named over the plot.** A
+period, a moment and the start of a forecast share rows above it, taken
+from the figure's height and not from the data's.
+
+**Colour changes by a property, not by drawing again.** With a
+`highlight` each named thing is painted `var(--okc-iN)` and the host holds
+the values (`okuFront`), so a tap that brings another one forward moves no
+mark, keeps a pinned reading, and needs nothing from the 30 renderers but
+the `color` they already read. The keyboard never reorders the marks: a
+focused one taken out of the document loses the focus.
+
+**A name in a title is coloured as a whole word or not at all.** After an
+apostrophe Turkish puts a suffix (`Sahil'in`), so the name before it is
+the name. Letters running straight on (`Sahilin`) could as well be
+another word (`Kar`, `Karşı`), and half a word in colour reads as a
+mistake.
+
+**All dates or none.** An x axis is a calendar when every x of the chart
+parses as a date, read in UTC. One that does not leaves the axis as it was
+and `oku check` names it. Bars and `categories` never become dates: a bar
+has a place in a row, whatever its label says.
+
+**`y_scale` is what the figure opens on, and the reader can turn it.** The
+line under the title says what a step up the axis means, because an equal
+step read as an equal amount is how a log axis is misread. A value at or
+under zero breaks the line there; it is not drawn on the floor, where it
+would read as a small number.
+
+Held by `test_chart_story.py` and by `browser/test_chart_dates.py`,
+`test_chart_scale_and_forecast.py`, `test_chart_highlight.py` and
+`test_chart_notes.py`.

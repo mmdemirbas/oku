@@ -2071,6 +2071,14 @@ which counts the gradient layers.
 - **Images on consecutive lines are a group, two labelled ones a before/after pair.** `imageRun` / `imageLabel` in renderer.js mirror `_md_image_runs` / `_image_label` in cli.py; a single `|` counts only for the known words. Held by `browser/test_images_side_by_side.py`, `test_image_pairs_check.py`.
 - **A code block names its file, lines and language in the info string; a reviewer's note is `annotated-code` with `"notes":"under"`.** A diff with a language holds code in the DOM and its signs in CSS (`__okuDiffOf`). Held by `browser/test_code_names_its_lines.py`, `test_code_fence_info.py`.
 
+**A figure says why, and what it is about.** `annotate`, `highlight`,
+`subtitle`, `source`, `y_scale`, `forecast_from`, and dates as `x`. Notes
+are words only where every one finds a clean place, else numbers with a
+list; a highlighted colour is a property on the host (`--okc-iN`), so
+bringing another one forward draws nothing again. The tables cli.py and
+chrome.js share are held by `test_chart_story.py`. See
+[the reasons](PRESENTATION-RULES.md#a-figure-says-why).
+
 **Every figure is one system, and it is drawn at the size it is shown.**
 One drawing unit is one CSS pixel: `_figW` reads the card's content width
 and a ResizeObserver lays the figure out again when it changes. A fixed
