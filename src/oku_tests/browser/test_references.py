@@ -19,7 +19,7 @@ import pytest
 from oku import cli
 
 from ._trees import tree_url
-from ._wait import page_quiet
+from ._wait import page_quiet, scroll_stable, until
 
 pytestmark = pytest.mark.browser
 
@@ -118,7 +118,16 @@ def test_a_number_goes_to_its_line_and_shows_the_source(opened):
         opened.locator(".oku-tooltip .okt-cite-title").first.text_content() == "Problem Details for HTTP APIs"
     )
     link.click()
-    opened.wait_for_function("() => location.hash === '#ref-2'")
+    # And the address keeps the source: the scroll-spy wrote the section's
+    # id over it as soon as the page began to move.
+    in_view = "document.getElementById('ref-2').getBoundingClientRect().top"
+    until(opened, f"() => {in_view} >= 0 && {in_view} < innerHeight", what="the page is at the source")
+    scroll_stable(opened)
+    assert opened.evaluate("location.hash") == "#ref-2"
+    # The reader's own scroll hands the address back to the sections.
+    opened.mouse.move(700, 450)
+    opened.mouse.wheel(0, -3000)
+    until(opened, "() => location.hash !== '#ref-2'", what="the address follows the reader again")
 
 
 def test_two_lists_share_one_count(browser, tmp_path):

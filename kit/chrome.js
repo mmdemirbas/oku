@@ -5071,7 +5071,10 @@ function buildTOC(tocList) {
     // restores the same reading position. Uses replaceState so we don't
     // pollute history with every scroll wheel tick. Only fires when the
     // hash would actually change AND we're not in the middle of routing.
-    if (suspendHashUpdate) return;
+    // Nor while the page is on its way to an address, or stands at it: a
+    // link to a reference or a figure names a place that is no heading,
+    // and the first frame of the scroll there put a section's id over it.
+    if (suspendHashUpdate || __okuLanding.active()) return;
     var anchorId = current.h3Id || current.sectionId;
     if (!anchorId) return;
     // The pathname names the page; the scroll spy only manages the
