@@ -5870,7 +5870,7 @@ footer {
      it names a section the reader has to turn the page to start. */
   h1, h2, h3, h4 { break-after: avoid; break-inside: avoid; color: black; }
   pre, .callout, .kpi-grid, .compare-card, details.card, .tldr,
-  .okt-copy-region, oku-chart, oku-diagram, figure, img, oku-math { break-inside: avoid; }
+  .okt-copy-region, oku-chart, .bar-chart, oku-diagram, figure, img, oku-math { break-inside: avoid; }
   /* The "Code" / "Output" label heads what is under it. A flex column does
      not honour break-after, so the pair is a plain block here. */
   .example-pair .example-code, .example-pair .example-output { display: block; }
@@ -5895,7 +5895,7 @@ footer {
   /* Fills carry data — a bar, a heatmap cell, a diagram plate, the
      header band — so they print, instead of the browser's default of
      dropping backgrounds to save ink. */
-  oku-chart, oku-diagram, .okt-host, .okt-pre-host, pre, thead th, .okt-fp,
+  oku-chart, .bar-chart, oku-diagram, .okt-host, .okt-pre-host, pre, thead th, .okt-fp,
   .okt-dot, .okt-cellbar-t, .okt-cellline {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
@@ -7094,7 +7094,9 @@ oku-chart .okc-name-no text { fill: var(--text); font: 600 11px var(--font-ui); 
 oku-chart .okc-name-no { pointer-events: none; }
 /* Over the HTML bars: two layers the size of the bars' tracks, which is
    grid column 2 less the values' room, or every column of a vertical one. */
-.bar-chart.okc-has-notes { isolation: isolate; }
+/* Its own place to stand on: the class that gives a figure one comes with
+   its toolbar, and a printed page has none. */
+.bar-chart.okc-has-notes { position: relative; isolation: isolate; }
 /* The note layer moves these and measures them in the same turn. Under
    reduced motion every element has a transition of 0.01ms, on every
    property, so a measurement would read where they were. */

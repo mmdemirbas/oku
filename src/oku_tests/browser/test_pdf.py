@@ -332,3 +332,18 @@ def test_a_tables_labels_are_not_left_over_a_single_row(tmp_path: Path, browser)
         assert min(n for n in per if n) >= 3, per
         counts.append(per[0])
     assert 0 in counts and max(counts) >= 3, f"the sweep never reached the foot of the sheet: {counts}"
+
+
+def test_a_chart_of_bars_is_on_one_sheet_with_its_notes(tmp_path: Path, browser) -> None:
+    """The printed page has no toolbars, and the class that positioned a
+    chart of bars came with one: its notes stood at the top of sheet 1."""
+    body = (
+        '```oku-chart\n{"type":"bar","title":"Foxtitle","rows":[{"label":"Foxone","value":41},'
+        '{"label":"Foxtwo","value":73},{"label":"Foxlast","value":52}],'
+        '"annotate":[{"x":"Foxtwo","text":"Foxnote"}]}\n```\n'
+    )
+    runs = _sheets(tmp_path, browser, body, range(560, 780, 20))
+    first = [_on(sheets, "Foxtitle") for sheets in runs]
+    assert {0, 1} == set(first), "the sweep never reached the foot of the sheet"
+    for word in ("Foxone", "Foxlast", "Foxnote"):
+        assert first == [_on(sheets, word) for sheets in runs], word
