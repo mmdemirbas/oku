@@ -1111,6 +1111,29 @@
         "title": {
           "type": "string"
         },
+        "subtitle": {
+          "type": "string",
+          "description": "A line under the title: what is counted, where, and over which time."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where the numbers come from, as inline markdown; drawn under the figure after the word \"Source\"."
+        },
+        "highlight": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The series or categories the page talks about, by label. They come forward in colour, the rest step back in grey, and a name standing in the title takes its colour. A tap on another brings that one forward."
+        },
         "x_label": {
           "type": "string"
         },
@@ -2692,6 +2715,14 @@
         },
         "title": {
           "type": "string"
+        },
+        "subtitle": {
+          "type": "string",
+          "description": "A line under the title."
+        },
+        "source": {
+          "type": "string",
+          "description": "Where the numbers come from, as inline markdown; drawn under the grid."
         },
         "cols": {
           "type": "integer",
