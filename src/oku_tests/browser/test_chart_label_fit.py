@@ -283,7 +283,7 @@ SVG_BOX = """() => {
 }"""
 
 
-def _one_chart_page(browser, tmp_path_factory, payload, script, width=1440):
+def _one_chart_page(browser, tmp_path_factory, payload, script, width=1440, **context):
     """A single chart on its own page, measured after the fit settles."""
     d = tmp_path_factory.mktemp("onechart").resolve()
     (d / "_oku").symlink_to(KIT, target_is_directory=True)
@@ -299,7 +299,7 @@ def _one_chart_page(browser, tmp_path_factory, payload, script, width=1440):
     )
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), cli._make_serve_handler(d))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
-    pg = browser.new_page(viewport={"width": width, "height": 1200})
+    pg = browser.new_page(viewport={"width": width, "height": 1200}, **context)
     try:
         pg.goto(f"http://127.0.0.1:{httpd.server_address[1]}/p.html")
         pg.wait_for_function("() => window.__okuRendered === true", timeout=60000)
@@ -344,6 +344,7 @@ def test_a_gauge_legend_that_needs_two_rows_gets_a_taller_svg(browser, tmp_path_
 # top: the stagger lifts their names to the plot's upper edge.
 CROWDED_CORNER = {
     "type": "plot",
+    "title": "Quality against size for each encoder, measured on the same twelve clips at 1080p",
     "marks": ["dots", "line"],
     "x_label": "Size",
     "y_label": "Score",
@@ -351,29 +352,29 @@ CROWDED_CORNER = {
         {
             "label": "one",
             "data": [
-                {"x": 1.3, "y": 84.15, "label": "aa34"},
-                {"x": 5.6, "y": 88.63, "label": "aa28"},
-                {"x": 12.2, "y": 90.74, "label": "aa24"},
-                {"x": 18.9, "y": 92.49, "label": "aa20"},
+                {"x": 1.3, "y": 84.15, "label": "crf34"},
+                {"x": 5.6, "y": 88.63, "label": "crf28"},
+                {"x": 12.2, "y": 90.74, "label": "crf24"},
+                {"x": 18.9, "y": 92.49, "label": "crf20"},
             ],
         },
         {
             "label": "two",
             "data": [
-                {"x": 8.9, "y": 88.83, "label": "bb23"},
-                {"x": 22.0, "y": 91.68, "label": "bb20"},
-                {"x": 31.8, "y": 93.16, "label": "bb18"},
-                {"x": 42.2, "y": 94.69, "label": "bb16"},
+                {"x": 8.9, "y": 88.83, "label": "crf23"},
+                {"x": 22.0, "y": 91.68, "label": "crf20"},
+                {"x": 31.8, "y": 93.16, "label": "crf18"},
+                {"x": 42.2, "y": 94.69, "label": "crf16"},
             ],
         },
         {
             "label": "three",
             "data": [
-                {"x": 8.0, "y": 88.59, "label": "c55"},
-                {"x": 11.6, "y": 89.61, "label": "c65"},
-                {"x": 33.1, "y": 93.86, "label": "c75"},
-                {"x": 75.7, "y": 96.8, "label": "c85"},
-                {"x": 167.5, "y": 99.49, "label": "c95"},
+                {"x": 8.0, "y": 88.59, "label": "q55"},
+                {"x": 11.6, "y": 89.61, "label": "q65"},
+                {"x": 33.1, "y": 93.86, "label": "q75"},
+                {"x": 75.7, "y": 96.8, "label": "q85"},
+                {"x": 167.5, "y": 99.49, "label": "q95"},
             ],
         },
     ],
@@ -386,11 +387,19 @@ LEADERS = """() => [...document.querySelectorAll('.okc-label-leader')].map((l) =
 })"""
 
 
-@pytest.mark.parametrize("width", [360, 390, 430, 768])
-def test_a_leader_never_runs_to_a_name_that_is_not_drawn(browser, tmp_path_factory, width):
+PHONE = {"has_touch": True, "is_mobile": True, "device_scale_factor": 3}
+
+
+@pytest.mark.parametrize(
+    ("width", "context"),
+    [(360, {}), (375, {}), (412, {}), (768, {}), (375, PHONE), (390, PHONE), (412, PHONE)],
+)
+def test_a_leader_never_runs_to_a_name_that_is_not_drawn(browser, tmp_path_factory, width, context):
     """A name the stagger lifted to the plot's edge was hidden by the fit
-    after its leader was drawn, and the line pointed at nothing."""
-    leaders = _one_chart_page(browser, tmp_path_factory, CROWDED_CORNER, LEADERS, width=width)
+    after its leader was drawn, and the line pointed at nothing. The names'
+    own widths decide which one is lifted that far, so these are the ones
+    it was seen with."""
+    leaders = _one_chart_page(browser, tmp_path_factory, CROWDED_CORNER, LEADERS, width=width, **context)
     assert [x for x in leaders if not x["drawn"]] == []
-    if width == 390:
+    if width == 375:
         assert leaders, "no name was moved far from its point — the fixture stopped being crowded"
