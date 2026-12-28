@@ -4,6 +4,7 @@ eyebrow: Reference
 subtitle: Everything an author needs in one page — project setup, page anatomy, every primitive with its JSON shape and a live example, per-page metadata, build outputs.
 date: 2026-05-18
 order: 20
+facts: Written in=Markdown; Read as=HTML; Checked by=oku check
 summary: Project setup, page shape, every primitive with JSON shape + live example, metadata, build outputs.
 ---
 
@@ -415,7 +416,7 @@ entry and the search excerpt, and it fills the cover subtitle when no
 `subtitle` is set.
 
 ```oku-table
-{"headers":["Field",{"label":"Who supplies it","filter":"chips","values":["Author writes","From kit.json","Derived","Optional"]},"Meaning"],"rows":[["`title`",{"value":"Author writes","values":["Author writes"]},"The page title. The only field with no sensible default."],["`summary`",{"value":"Author writes","values":["Author writes"]},"One line. Nav tooltip, llms.txt entry, search excerpt — and the cover subtitle when `subtitle` is absent."],["`order`",{"value":"Author writes","values":["Author writes"]},"Sort key in the site-tree nav. Lower sorts earlier; ties fall back to title."],["`parent`",{"value":"Author writes","values":["Author writes"]},"Page id of the parent — nests this page under it in the site tree."],["`accent`",{"value":"From kit.json","values":["From kit.json"]},"Named token (teal, amber, indigo, rose…) or any CSS colour. Set it once for the tree in `kit.json`; a page overrides only when it genuinely differs."],["`style`",{"value":"From kit.json","values":["From kit.json"]},"The page's [style](#styles): `spectrum`, `calm` or `cards`. Tree-wide in `kit.json`; a page overrides it for itself."],["`audience`",{"value":"From kit.json","values":["From kit.json"]},"Free-form reader label shown in the cover meta row. Tree-wide in `kit.json`; per-page override for the odd maintainer-facing page."],["`read_time`",{"value":"Derived","values":["Derived"]},"Estimated from the body at 220 words per minute, and omitted below two minutes. Set it to override; a hand-counted figure goes stale on the next edit."],["`updated`",{"value":"Derived","values":["Derived"]},"The file's last commit date. Deliberately not the filesystem mtime — a fresh clone would stamp the whole tree as updated today. Renders as a quiet italic line, and is suppressed when it equals `date`."],["`eyebrow`",{"value":"Optional","values":["Optional"]},"Small label above the H1. Leave it out unless it says something the nav does not already show."],["`subtitle`",{"value":"Optional","values":["Optional"]},"One paragraph under the H1. Only needed when the cover should say something other than `summary`."],["`date`",{"value":"Optional","values":["Optional"]},"Publication date, displayed verbatim — the kit never parses it."],["`lang`",{"value":"Optional","values":["Optional"]},"BCP-47 code for this page — `lang: tr`. Write it when the document is in one language and its filename does not say so; a `.<code>.md` filename sets it for a translation, and that spelling only works where `kit.json` declares the codes. It reaches `<html lang>`, so it decides how `text-transform: uppercase` maps a letter (Turkish `i` is `İ` under `tr` and `I` under anything else), the voice a screen reader uses, and which string table the kit's own chrome reads. Derived when absent: the one language `kit.json` lists when it lists one (`\"languages\": [\"tr\"]` — a tree in one language, with no switch), else `en`, because the attribute has to say something for the browser to act on."]]}
+{"headers":["Field",{"label":"Who supplies it","filter":"chips","values":["Author writes","From kit.json","Derived","Optional"]},"Meaning"],"rows":[["`title`",{"value":"Author writes","values":["Author writes"]},"The page title. The only field with no sensible default."],["`summary`",{"value":"Author writes","values":["Author writes"]},"One line. Nav tooltip, llms.txt entry, search excerpt — and the cover subtitle when `subtitle` is absent."],["`order`",{"value":"Author writes","values":["Author writes"]},"Sort key in the site-tree nav. Lower sorts earlier; ties fall back to title."],["`parent`",{"value":"Author writes","values":["Author writes"]},"Page id of the parent — nests this page under it in the site tree."],["`accent`",{"value":"From kit.json","values":["From kit.json"]},"Named token (teal, amber, indigo, rose…) or any CSS colour. Set it once for the tree in `kit.json`; a page overrides only when it genuinely differs."],["`style`",{"value":"From kit.json","values":["From kit.json"]},"The page's [style](#styles): `spectrum`, `calm` or `cards`. Tree-wide in `kit.json`; a page overrides it for itself."],["`audience`",{"value":"From kit.json","values":["From kit.json"]},"Free-form reader label shown in the cover meta row. Tree-wide in `kit.json`; per-page override for the odd maintainer-facing page."],["`read_time`",{"value":"Derived","values":["Derived"]},"Estimated from the body at 220 words per minute, and omitted below two minutes. Set it to override; a hand-counted figure goes stale on the next edit."],["`updated`",{"value":"Derived","values":["Derived"]},"The file's last commit date. Deliberately not the filesystem mtime — a fresh clone would stamp the whole tree as updated today. Renders as a quiet italic line, and is suppressed when it equals `date`."],["`eyebrow`",{"value":"Optional","values":["Optional"]},"Small label above the H1. Leave it out unless it says something the nav does not already show."],["`subtitle`",{"value":"Optional","values":["Optional"]},"One paragraph under the H1. Only needed when the cover should say something other than `summary`."],["`date`",{"value":"Optional","values":["Optional"]},"Publication date, displayed verbatim — the kit never parses it."],["`facts`",{"value":"Optional","values":["Optional"]},"Up to five key facts, one quiet line on the cover. See [key facts](#facts)."],["`lang`",{"value":"Optional","values":["Optional"]},"BCP-47 code for this page — `lang: tr`. Write it when the document is in one language and its filename does not say so; a `.<code>.md` filename sets it for a translation, and that spelling only works where `kit.json` declares the codes. It reaches `<html lang>`, so it decides how `text-transform: uppercase` maps a letter (Turkish `i` is `İ` under `tr` and `I` under anything else), the voice a screen reader uses, and which string table the kit's own chrome reads. Derived when absent: the one language `kit.json` lists when it lists one (`\"languages\": [\"tr\"]` — a tree in one language, with no switch), else `en`, because the attribute has to say something for the browser to act on."]]}
 ```
 
 > [!TIP] Where a default belongs
@@ -424,6 +425,25 @@ entry and the search excerpt, and it fills the cover subtitle when no
 > body already implies — how long the page takes to read, when it last
 > changed — belongs to the build. `oku check` warns when a page sets a
 > field it did not need to.
+
+### Key facts on the cover · `facts` {#facts}
+
+A report is opened with a question the title does not answer: is it over, how long did it take, who has it now? `facts` puts those answers on the cover, a label and a value each, in one quiet line under the title. This page's own cover carries three.
+
+```yaml
+title: Water in the north depot
+facts: Status=Solved; Length=3 h 40 min; Loss=14 boxes; Owner=Depot team
+```
+
+A value that holds a `;` or a `=` needs the longer form, one fact to a line:
+
+```yaml
+facts:
+  Status: Solved
+  Cause: valve A=open; valve B=shut
+```
+
+A list of `- Status=Solved` works too. Keep it to five. `oku check` reports a sixth (`facts-too-many`), a piece with no label or no value (`facts-unreadable`), and a fact that says what the cover already derives, the reading time or the last-updated date (`facts-repeat-cover`). The facts are also in the search index, in the page's `llms.txt` line and in `site-manifest.json`, and a markdown file opened in the [viewer](#markdown-viewer) shows its own.
 
 ## Build outputs {#build}
 

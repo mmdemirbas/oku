@@ -2067,6 +2067,18 @@ so nothing doubles, and its hue is the ramp's first, which is the
 page's accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
 which counts the gradient layers.
 
+**The cover answers "is it over, who has it?" in one quiet line.**
+`facts: Status=Solved; Length=3 h` in the front matter, or the same as a
+mapping or a list when a value holds a `;`. The value stays in `m.facts` as
+the author wrote it (a string, a dict, a list), so `page_to_md` writes back
+the spelling it read; `cover_facts` in cli.py and `coverFacts` in renderer.js
+are the two readers of it, and the viewer parses a file's raw front matter
+with `factsOfFrontMatter`, the mirror of `_facts_block`. The front-matter
+scanner joins continuation lines with a space, which a mapping cannot be read
+back from, so the lines under an EMPTY `facts:` are kept apart. A sixth fact
+is drawn and reported, never dropped. Held by `test_cover_facts.py` and
+`browser/test_cover_facts.py`.
+
 **Every figure is one system, and it is drawn at the size it is shown.**
 One drawing unit is one CSS pixel: `_figW` reads the card's content width
 and a ResizeObserver lays the figure out again when it changes. A fixed

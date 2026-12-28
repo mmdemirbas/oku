@@ -2687,6 +2687,17 @@ header.cover .meta,
 header.cover .meta-updated { font-size: var(--fs-xs); color: var(--text-soft); }
 header.cover .meta { margin-top: 18px; }
 header.cover .meta-updated { margin-top: 4px; }
+/* Key facts: "what became of it, who has it", under the rest of the cover
+   in one quiet line that wraps. A label stays with its value. */
+.okt-facts {
+  display: flex; flex-wrap: wrap; gap: 8px 26px;
+  margin: 18px 0 0; padding: 14px 0 0;
+  border-top: 1px solid var(--hairline);
+  font: 400 var(--fs-ui)/1.35 var(--font-ui);
+}
+.okt-facts > div { display: flex; gap: 7px; min-width: 0; }
+.okt-facts dt { flex: none; max-width: 60%; margin: 0; color: var(--text-soft); overflow-wrap: anywhere; }
+.okt-facts dd { min-width: 0; margin: 0; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
 /* Title only: no eyebrow, no subtitle, no meta line. The block shrinks
    to fit what it holds. */
 header.cover.cover-bare { padding-block: 24px; }
@@ -2694,6 +2705,7 @@ header.cover.cover-bare h1 { margin-bottom: 0; }
 @media (max-width: 768px) {
   header.cover { padding-block: 22px 20px; }
   header.cover::before { width: 160px; height: 160px; right: -50px; top: -50px; }
+  .okt-facts { gap: 7px 20px; }
 }
 
 /* ============ Section headings & text ============ */

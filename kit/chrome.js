@@ -2302,10 +2302,12 @@ var __okuMdViewer = (function () {
       var meta = window.OkuRenderer.splitFrontMatter(text).meta;
       var title = frontMatterValue(meta, 'title');
       var summary = frontMatterValue(meta, 'summary');
-      if (title || summary) {
+      var facts = window.OkuRenderer.factsList({ raw: meta });
+      if (title || summary || facts) {
         var head = el('div', 'okt-mdview-head');
         if (title) head.appendChild(el('h1', 'okt-mdview-title', title));
         if (summary) head.appendChild(el('p', 'okt-mdview-summary', summary));
+        if (facts) head.appendChild(facts);
         host.appendChild(head);
       }
     }
