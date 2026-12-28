@@ -961,10 +961,12 @@ under a pinch zoom. And a chart that turns above the reader does not move
 them: its new height is answered like any late figure's, by
 `__okuFigures`.
 
-## A sequence diagram scrolls in its own box on a phone. {#a-sequence-diagram-scrolls-in-its-own-box-on-a-phone}
+## A wide diagram scrolls in its own box on a phone. {#a-sequence-diagram-scrolls-in-its-own-box-on-a-phone}
 
-Its columns are its people, so it has no other direction to turn to. Fitted
-to a 390px screen, five people set their words at 3.6px. Under the 7px floor
+A sequence diagram's columns are its people, so it has no other direction to
+turn to, and neither has a class, ER, timeline, journey or gitGraph drawing.
+Fitted to a 390px screen, five people set their words at 3.6px. A flowchart
+that is still too small once it has turned is treated the same. Under the 7px floor
 the drawing keeps them at 11px (`OKU_READ_PX`) and scrolls sideways inside
 `.okd-render`; at the floor or over it, it fits as every diagram does. The
 page itself never scrolls sideways.
@@ -972,10 +974,13 @@ page itself never scrolls sideways.
 **The stylesheet decides, not a listener.** `_place` writes the drawing's
 width at the floor and at the readable size, and one `min-width` compares
 the first with the box, so a rotation, the width control and an opened
-`<details>` need no redraw. A shadow at the edge says there is more, since a
-phone shows no scrollbar. The lightbox and paper are left out: there the
-whole drawing is what is asked for. Held by
-`browser/test_phone_sequence.py`.
+`<details>` need no redraw. The drawing fades out at an edge it runs past
+(`_sayWhereMoreIs`), since a phone shows no scrollbar; a shadow behind it was
+hidden by any box that stood there. The lightbox and paper are left out: there the
+whole drawing is what is asked for. The 70vh cap goes where it would take
+the words under the floor too, so a tall chart is as tall as its words need.
+Held by `browser/test_phone_sequence.py` and
+`browser/test_phone_wide_diagrams.py`.
 
 ## Panels of a chart grid share their scale. {#panels-of-a-chart-grid-share-their-scale}
 

@@ -18251,7 +18251,7 @@ class OkuDiagram extends HTMLElement {
         self._rendered = true;
         self._attachToolbar();
         __okuFigureDrawn(self);
-        if (__okuDiagramRO && __okuTurnDown(self._src)) __okuDiagramRO.observe(renderHost);
+        if (__okuDiagramRO) __okuDiagramRO.observe(renderHost);
       })
       .catch(function (err) {
         // Stable id so the warning panel can jump-link back here.
@@ -18390,7 +18390,7 @@ class OkuDiagram extends HTMLElement {
     if (this._checkQueued) return;
     this._checkQueued = true;
     var self = this;
-    requestAnimationFrame(function () { self._checkQueued = false; self._checkDirection(); });
+    requestAnimationFrame(function () { self._checkQueued = false; self._sayWhereMoreIs(); self._checkDirection(); });
   }
   _checkDirection() {
     var renderHost = this.querySelector(':scope > .okd-render');
@@ -18431,8 +18431,8 @@ class OkuDiagram extends HTMLElement {
       // size so labels stay readable instead of cartoonish.
       var vb = (svg.getAttribute('viewBox') || '').split(/\s+/).map(parseFloat);
       // Responsive fit: the diagram fits the column width, never
-      // clipped and (a sequence diagram on a phone apart, see below)
-      // never horizontally scrolled. It renders at
+      // clipped and (on a phone apart, see below) never horizontally
+      // scrolled. It renders at
       // most at its authored size (no cartoonish up-scaling) and
       // scales DOWN to the column when the column is narrower.
       // Reading detail on a wide diagram is the lightbox's job
@@ -18476,11 +18476,14 @@ class OkuDiagram extends HTMLElement {
         /* getBBox throws when the host is display:none — keep
            mermaid's own viewBox in that case. */
       }
-      // A sequence diagram on a phone is drawn at a readable size where the
-      // fitted one is not, and scrolls in its box: chrome.css decides.
-      if (/^sequence$/i.test(svg.getAttribute('aria-roledescription') || '')) {
-        var words = __okuDiagramText(svg);
+      // On a phone a drawing is set at a readable size where the fitted one
+      // is not, and scrolls in its box: chrome.css decides.
+      var words = __okuDiagramText(svg);
+      if (isFinite(words.font) && words.width > 0) {
         svg.setAttribute('data-okd-wide', '');
+        // Words the height limit would take under the floor are let out of it.
+        var tall = svg.viewBox.baseVal.height * OKU_LEGIBLE_PX / words.font;
+        svg.style.setProperty('--okd-floor-h', Math.round(tall) + 'px');
         svg.style.setProperty('--okd-floor-w', Math.round(words.width * OKU_LEGIBLE_PX / words.font) + 'px');
         svg.style.setProperty('--okd-read-w', Math.round(words.width * Math.min(1, OKU_READ_PX / words.font)) + 'px');
       }
@@ -18489,7 +18492,18 @@ class OkuDiagram extends HTMLElement {
       self._wireNodeTooltips(svg);
       self._nameForAssistiveTech(svg);
     }
+    renderHost.onscroll = function () { self._sayWhereMoreIs(); };
+    self._sayWhereMoreIs();
     return svg;
+  }
+  /* Which sides of the box the drawing runs past, for the fade there. */
+  _sayWhereMoreIs() {
+    var box = this.querySelector(':scope > .okd-render');
+    if (!box) return;
+    var at = box.scrollLeft, past = box.scrollWidth - box.clientWidth;
+    var sides = (at > 2 ? 'left ' : '') + (past - at > 2 ? 'right' : '');
+    if ((box.getAttribute('data-okd-more') || '') === sides.trim()) return;
+    if (sides) box.setAttribute('data-okd-more', sides.trim()); else box.removeAttribute('data-okd-more');
   }
   /* Give the rendered diagram a name, and stop it handing out anonymous
      tab stops.

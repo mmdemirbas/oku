@@ -27,9 +27,9 @@ Aynı kural, `TB` yazılmış ama alt grupları yana doğru uzanan şemalar içi
 - Kaynak görünümü ve kopyalama düğmesi, kaynağı yazdığınız biçimiyle verir.
 - Telefonu yan çevirince ya da pencereyi genişletince şema yeniden yazıldığı yönde çizilir.
 
-### Telefonda sıra diyagramları {#phone-sequence}
+### Telefonda geniş diyagramlar {#phone-sequence}
 
-Sıra diyagramı döndürülemez, çünkü sütunları kişilerdir. Genişliği 768 px'e kadar olan ekranlarda, yazıları 7 px'in altına inecek bir sıra diyagramı 11 px'lik yazıyla çizilir ve kendi kutusunun içinde yana kayar. Kenardaki gölge, devamı olduğunu gösterir. Sayfanın kendisi yana kaymaz. Sığan diyagram olduğu gibi kalır; daha geniş ekranlarda da hiçbiri değişmez.
+Diyagramların çoğu döndürülemez: sıra diyagramının sütunları kişilerdir, zaman çizelgesi zamanla birlikte ilerler. Genişliği 768 px'e kadar olan ekranlarda, yazıları 7 px'in altına inecek bir diyagram 11 px'lik yazıyla çizilir ve kendi kutusunun içinde yana kayar. Çizim, taştığı kenarda solarak devamı olduğunu gösterir. Sayfanın kendisi yana kaymaz. Sığan diyagram olduğu gibi kalır; daha geniş ekranlarda da hiçbiri değişmez. Döndürüldükten sonra bile küçük kalan bir akış şeması da yana kayar.
 
 ### Desteklenen Mermaid türleri {#mermaid-supported}
 

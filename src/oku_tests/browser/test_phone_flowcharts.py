@@ -156,10 +156,8 @@ def test_a_wide_chart_turns_on_a_phone_and_the_rest_stay(built, page):
         assert not read[n]["turned"], (n, read[n])
     assert not read["small"]["down"], read["small"]
     assert read["small"]["px"] >= FLOOR, read["small"]
-    assert read["tall"]["h"] <= 0.7 * PHONE["height"] + 1, (
-        "a chart left as written keeps its height limit",
-        read["tall"],
-    )
+    # Held to 70vh, this one's words came out under the floor.
+    assert read["tall"]["px"] >= FLOOR and read["tall"]["h"] > 0.7 * PHONE["height"], read["tall"]
     assert page.evaluate("() => document.documentElement.scrollWidth") <= PHONE["width"]
     assert page.evaluate(cli._VERIFY_PROBE) == []
 
