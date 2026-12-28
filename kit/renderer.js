@@ -1781,8 +1781,19 @@
         }
         case 'quote': {
           const bq = document.createElement('blockquote');
-          const sub = parseMarkdown(node.body);
-          emitMarkdown(bq, sub, null);
+          // A last line that opens with a dash says who is quoted, and is
+          // drawn on its own line as it was written. Where the line over it
+          // opens with one too, the quote is dialogue and stays as it is.
+          const said = node.body.replace(/\s+$/, '').split('\n');
+          const by = said.length > 1 && /^\s*(?:[\u2014\u2013\u2015]|--)\s+\S/;
+          const signed = by && by.test(said[said.length - 1]) && !by.test(said.slice(0, -1).filter((l) => l.trim()).pop() || '-- x');
+          emitMarkdown(bq, parseMarkdown(signed ? said.slice(0, -1).join('\n') : node.body), null);
+          if (signed) {
+            const who = document.createElement('footer');
+            who.className = 'okt-quote-by';
+            parseInline(said[said.length - 1].trim(), who);
+            bq.appendChild(who);
+          }
           into().appendChild(bq);
           break;
         }

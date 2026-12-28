@@ -7726,11 +7726,18 @@ main .example-pair {
    CSS: the kit never styled <blockquote>, so it took the UA default
    `margin: 1em 40px` and ended 40px short of every sibling. The left
    indent is the convention and stays; the right inset is what put a
-   step in the column edge. Geometry only — the kit still declares no
-   colour, border or type for a quote, which is a separate gap. */
-main blockquote {
-  margin: 1em 0 1em 40px;
+   step in the column edge. Its mark is a grey rule in that indent: no
+   accent and no hue, since the words are somebody else's. */
+:is(main, .okt-mdview-rendered) blockquote {
+  margin: 24px 0 24px 20px;
+  padding-left: 17px;
+  border-left: 3px solid var(--line-strong);
+  color: var(--text-soft);
 }
+:is(main, .okt-mdview-rendered) blockquote > :first-child { margin-top: 0; }
+:is(main, .okt-mdview-rendered) blockquote > :last-child { margin-bottom: 0; }
+/* Who said it, on a line of its own under the words. */
+.okt-quote-by { margin: 8px 0 0; padding: 0; border: 0; font-size: var(--fs-sm); color: var(--text-faint); }
 
 
 
