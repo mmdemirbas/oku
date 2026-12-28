@@ -851,7 +851,9 @@ class TestPayloadBudget:
     # lines in cells (`__okuTypeColumns`; the word lists are 3 KB of it): 1,653,161.
     # Then by a diagram followed step by step, ten Mermaid types of it:
     # 1,687,431.
-    KIT_BUDGET_BYTES = 1_687_500
+    # Then by cover facts, images side by side, and code that names its file and lines:
+    # 1,721,876.
+    KIT_BUDGET_BYTES = 1_721_900
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
