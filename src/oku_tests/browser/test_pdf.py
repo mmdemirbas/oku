@@ -277,3 +277,58 @@ def test_a_dark_reader_prints_dark_words_on_white(tmp_path: Path, browser) -> No
         assert page.evaluate("() => getComputedStyle(document.body).backgroundColor") == "rgb(255, 255, 255)"
     finally:
         ctx.close()
+
+
+# ---------------------------------------------------------------- where a sheet ends
+
+
+def _sheets(tmp_path: Path, browser, body: str, heights: range) -> list[list[str]]:
+    """The words of every sheet, once per height of the block that pushes
+    `body` down the first one: its place on the sheet is what decides."""
+    text = '---\ntitle: T\n---\n\n## A\n\n<div style="height:77777px"></div>\n\n' + body
+    md = tmp_path / "p.md"
+    md.write_text(text, encoding="utf-8")
+    html = okupdf.build_page(md, text, tmp_path / "build")
+    source = html.read_text(encoding="utf-8")
+    assert "77777px" in source
+    out = []
+    for height in heights:
+        html.write_text(source.replace("77777px", f"{height}px"), encoding="utf-8")
+        okupdf.render_pdf(html, tmp_path / "o.pdf", browser=browser)
+        runs = pdf_pages_runs((tmp_path / "o.pdf").read_bytes())
+        out.append([_squash("".join(t for t, _ in page)) for page in runs])
+    return out
+
+
+def _on(sheets: list[str], word: str) -> int:
+    return next(i for i, words in enumerate(sheets) if word in words)
+
+
+def test_a_details_title_is_on_the_sheet_its_first_line_is_on(tmp_path: Path, browser) -> None:
+    body = "<details>\n<summary>Foxtitle</summary>\n\nFoxbody words.\n\n</details>\n"
+    runs = _sheets(tmp_path, browser, body, range(640, 780, 14))
+    titles = [_on(sheets, "Foxtitle") for sheets in runs]
+    assert {0, 1} == set(titles), "the sweep never reached the foot of the sheet"
+    assert titles == [_on(sheets, "Foxbody") for sheets in runs]
+
+
+def test_a_details_longer_than_a_sheet_runs_on(tmp_path: Path, browser) -> None:
+    lines = "\n\n".join(f"Fox{i:03d} words." for i in range(90))
+    body = f"<details>\n<summary>Foxtitle</summary>\n\n{lines}\n\n</details>\n"
+    (sheets,) = _sheets(tmp_path, browser, body, range(400, 401))
+    assert _on(sheets, "Foxtitle") == _on(sheets, "Fox000") == 0, "it starts where it stands"
+    assert _on(sheets, "Fox089") >= 2
+
+
+def test_a_tables_labels_are_not_left_over_a_single_row(tmp_path: Path, browser) -> None:
+    rows = "\n".join(f"| row{i:03d} | x |" for i in range(60))
+    runs = _sheets(tmp_path, browser, f"| Ledgerkey | V |\n|---|---|\n{rows}\n", range(520, 700, 15))
+    counts = []
+    for sheets in runs:
+        per = [len(re.findall(r"row\d{3}", words)) for words in sheets]
+        assert sum(per) == 60
+        for words, n in zip(sheets, per, strict=True):
+            assert ("Ledgerkey" in words) == (n > 0), per
+        assert min(n for n in per if n) >= 3, per
+        counts.append(per[0])
+    assert 0 in counts and max(counts) >= 3, f"the sweep never reached the foot of the sheet: {counts}"

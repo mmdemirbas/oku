@@ -5571,6 +5571,10 @@ footer {
      header to be a header group again, not a sticky cell or the ghost
      copy that floats on screen. */
   tr { break-inside: avoid; }
+  /* The labels keep three rows with them, and the last sheet gets three
+     too: a header over one row at the foot of a sheet names columns the
+     reader has to turn the page to see. */
+  tbody tr:nth-child(-n + 2), tbody tr:nth-last-child(-n + 3):not(:last-child) { break-after: avoid; }
   thead { display: table-header-group; }
   thead th { position: static !important; box-shadow: none !important; }
   /* The band repeats and a button inside it does not: the labels were on
@@ -5589,6 +5593,9 @@ footer {
   a { color: black; text-decoration: underline; }
   a[href^="http"]::after { content: " (" attr(href) ")"; font-size: 9pt; color: #555; }
   details { display: block; }
+  /* Its title is kept with the first lines of what it opens. Not the whole:
+     a body longer than a sheet runs on. */
+  details > summary { break-after: avoid; }
   details > *:not(summary) { display: block !important; }
   /* Chromium hides a closed one's body in a box of its own (131 and
      later), which the line above does not reach. */
