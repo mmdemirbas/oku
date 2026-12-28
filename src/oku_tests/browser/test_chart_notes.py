@@ -67,6 +67,7 @@ CHARTS = {
     "column": {"type": "bar", "title": "T", "orientation": "vertical", "rows": ROWS, "annotate": BAR_NOTES},
     "stacked": {"type": "stacked-bar", "title": "T", **STACK, "annotate": [{"y": 28, "text": "Budget"}, {"x": "b", "text": "New compiler"}]},
     "grouped": {"type": "grouped-bar", "title": "T", "orientation": "vertical", **STACK, "annotate": [{"y": [5, 9], "text": "Usual"}, {"x": "c", "y": 12, "text": "Peak"}]},
+    "struck": {"type": "scatter", "title": "T", "annotate": [{"y": 50, "text": "Pass"}], "series": [{"label": "s", "data": [{"x": i * 10, "y": 48 + i % 5, "label": f"City {i}"} for i in range(1, 9)]}]},
     "grid": {"cols": 3, "child_type": "line", "panels": [{"label": "p", **{k: v for k, v in _plot().items() if k in ("annotate", "series")}}, {"label": "q", "series": _plot()["series"]}]},
     "bare": {k: v for k, v in _plot().items() if k != "annotate"},
 }  # fmt: skip
@@ -106,8 +107,7 @@ def test_every_note_is_there_in_words_or_as_a_number(page, name):
     if page.kind == "phone" or name == "grid":
         assert got["seen"] and got["numbers"] == [str(i + 1) for i in range(len(want))]
     else:
-        boxes = "[...el.querySelectorAll('.bar-track, .bar-value, .okc-bar-note, .okc-bar-no')].map(e => { const b = e.getBoundingClientRect(); return [e.className, b.x, b.y, b.width, b.height].join(' '); }).concat(el.style.cssText)"
-        assert not got["seen"] and not got["numbers"], ask(page, name, boxes)
+        assert (got["seen"], got["numbers"]) == (False, []), got
         assert got["words"] == sorted([*want, *(["Forecast"] if name == "log" else [])])
 
 
@@ -153,6 +153,26 @@ def test_a_level_on_bars_stands_on_their_scale(page, name, way):
         way,
     )
     assert got == pytest.approx(60 / 73, abs=0.015)
+
+
+@pytest.mark.parametrize("name", ["bar", "column", "grouped"])
+def test_the_span_a_note_names_is_shaded(page, name):
+    ink = ask(
+        page, name, "[...el.querySelectorAll('.okc-note-zone')].map(z => getComputedStyle(z).backgroundColor)"
+    )
+    assert len(ink) == 1 and ink[0] not in ("rgba(0, 0, 0, 0)", "transparent")
+
+
+def test_no_point_name_is_struck_out_by_a_level(page):
+    assert (
+        ask(
+            page,
+            "struck",
+            """const y = el.querySelector('.okc-note-level').getBoundingClientRect().top;
+            return [...el.querySelectorAll('.okc-point-label:not(.okc-label-hidden), .okc-name-no')].filter(l => { const b = l.getBoundingClientRect(); return b.top < y && b.bottom > y; }).length;""",
+        )
+        == 0
+    )
 
 
 def test_a_note_with_no_place_is_left_out(page):

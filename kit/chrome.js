@@ -12029,6 +12029,8 @@ class OkuChart extends HTMLElement {
       try { db = d.getBBox(); } catch (e) { return; }
       if (db && db.width) dots.push({ x1: db.x - 1, x2: db.x + db.width + 1, y1: db.y - 1, y2: db.y + db.height + 1 });
     });
+    // A level is a line across the whole plot: a name on it reads as struck out.
+    if (band) (this._levels || []).forEach(function (y) { dots.push({ x1: band.x1, x2: band.x2, y1: y - 1, y2: y + 1 }); });
     function onDot(c) {
       for (var q = 0; q < dots.length; q++) {
         var d = dots[q];
@@ -12374,6 +12376,7 @@ class OkuChart extends HTMLElement {
     }, this);
     list.forEach(function (n) { if (n.kind === 'level' && sy(n.y) >= pad.top - 1 && sy(n.y) <= foot + 1) over.push('<line x1="' + x0 + '" y1="' + n1(sy(n.y)) + '" x2="' + x1 + '" y2="' + n1(sy(n.y)) + '" class="okc-note-level"/>'); });
     this._noteBoxes = [];
+    this._levels = list.filter(function (n) { return n.kind === 'level'; }).map(function (n) { return sy(n.y); });
     got.items.forEach(function (item, k) {
       var b = got.at[k];
       if (item.n && item.n.kind === 'point') {
