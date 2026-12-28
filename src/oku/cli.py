@@ -5257,6 +5257,93 @@ def _table_marker_issues(text: str, prose: list) -> list[tuple[str, str, str, st
     return issues
 
 
+
+
+# A date an axis can stand on: `2025-09`, `2025-09-03`, or with a time.
+# `OKU_DATE_RE` in chrome.js is the same pattern, and
+# `test_chart_dates.py` holds the two together.
+_CHART_DATE_RE = re.compile(
+    r"^(\d{4})-(\d{2})(?:-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?)?$",
+    re.ASCII,
+)
+_CARTESIAN = ("scatter", "line", "area", "bubble", "quadrant", "plot")
+
+
+def _chart_date(value: object) -> float | None:
+    """The point in time a chart reads `value` as, in ms since 1970 UTC, or
+    None when it is not a date. Mirrors `okuDate` in chrome.js."""
+    m = _CHART_DATE_RE.match(value.strip()) if isinstance(value, str) else None
+    if m is None:
+        return None
+    try:
+        at = datetime.datetime(
+            int(m[1]), int(m[2]), int(m[3] or 1), int(m[4] or 0), int(m[5] or 0), int(m[6] or 0)
+        )
+    except ValueError:
+        return None
+    ms = (at - datetime.datetime(1970, 1, 1)).total_seconds() * 1000
+    if m[7] and m[7] != "Z":
+        ms -= (-1 if m[7][0] == "-" else 1) * (int(m[7][1:3]) * 60 + int(m[7][-2:])) * 60_000
+    return ms
+
+
+def _chart_points(blk: dict) -> list[dict]:
+    """Every point of an x/y chart, as `{x, y, …}`, whichever form it was
+    written in: `series[].data` or the records of `data` with `encoding`."""
+    enc = blk.get("encoding") if isinstance(blk.get("encoding"), dict) else {}
+    x, y = enc.get("x") or "x", enc.get("y") or "y"
+    records = [r for r in _items(blk.get("data")) if isinstance(r, dict)]
+    if records:
+        return [{**r, "x": r.get(x), "y": r.get(y)} for r in records]
+    series = [s for s in _items(blk.get("series")) if isinstance(s, dict)]
+    return [p for s in series for p in _items(s.get("data")) if isinstance(p, dict)]
+
+
+def _charts_in(blk: dict, where: str) -> list[tuple[str, dict]]:
+    """The chart a block is, or the ones its grid's panels are, as the
+    renderer builds them, each with where it is."""
+    if blk.get("k") == "chart":
+        return [(where, blk)]
+    if blk.get("k") != "chart-grid":
+        return []
+    kind = blk.get("child_type") or "sparkline"
+    return [
+        (f"{where}.panels[{i}]", {"type": kind, "title": panel.get("label") or "", **panel})
+        for i, panel in enumerate(_items(blk.get("panels")))
+        if isinstance(panel, dict)
+    ]
+
+
+def _chart_axis_issues(blk: dict) -> list[tuple[str, str]]:
+    """What an x/y chart's axes cannot take. (code, message) tuples, each an
+    error: the figure would be drawn wrong or not at all."""
+    out: list[tuple[str, str]] = []
+
+    def bad(code: str, message: str) -> None:
+        out.append((code, message))
+
+    if blk.get("type") not in (*_CARTESIAN, "connected-scatter"):
+        return out
+    points = _chart_points(blk)
+    words = [p["x"] for p in points if isinstance(p.get("x"), str)]
+    if words:
+        wrong = [w for w in words if _chart_date(w) is None]
+        numbers = len(points) - len(words)
+        if wrong or numbers:
+            why = (
+                f"{wrong[0]!r} is not one"
+                if wrong
+                else f"{numbers} of its {len(points)} points have a number instead"
+            )
+            bad(
+                "chart-date-invalid",
+                f"chart with type:{blk.get('type')} has dates as `x` and {why}, so no point can be "
+                "placed. Write every x as `2025-09`, `2025-09-03` or `2025-09-03T14:30`; names "
+                "belong in a bar chart's `label`.",
+            )
+    return out
+
+
 def _chart_shape_issues(blk: dict) -> list[tuple[str, str]]:
     """Chart payload sanity by type — friendlier than the raw schema
     error. Returns (code, message) tuples."""
@@ -5302,8 +5389,11 @@ def _chart_shape_issues(blk: dict) -> list[tuple[str, str]]:
         if not blk.get("rows"):
             bad("chart-bar-missing-rows", "chart with type:bar requires a `rows` array.")
     elif ctype in ("scatter", "line", "area", "bubble", "quadrant"):
-        if not blk.get("series"):
-            bad("chart-cartesian-missing-series", f"chart with type:{ctype} requires a `series` array.")
+        if not blk.get("series") and not blk.get("data"):
+            bad(
+                "chart-cartesian-missing-series",
+                f"chart with type:{ctype} requires a `series` array, or its points as `data`.",
+            )
         if ctype == "quadrant" and not blk.get("quadrants"):
             bad(
                 "chart-quadrant-missing-quadrants",
@@ -5948,6 +6038,9 @@ def check_pages(
             if kind == "chart":
                 for code, message in _chart_shape_issues(blk):
                     add(p, "error", code, where, message)
+            for here, one in _charts_in(blk, where):
+                for code, message in _chart_axis_issues(one):
+                    add(p, "error", code, here, message)
 
             # 6b. Layout primitives with an empty collection render to
             # nothing at all — zero height, no message, no console

@@ -3694,18 +3694,16 @@
       const cartesian = /^(plot|scatter|line|area|bubble|quadrant)$/i.test(String(block.type || ''));
       if (!cartesian) return block;
       const series = new Map();
-      const seriesPalette = ['accent', 'success', 'warn', 'danger', 'muted'];
       block.data.forEach((rec) => {
         const seriesKey = colorField ? String(rec[colorField] ?? '') : '__default';
         if (!series.has(seriesKey)) {
-          const idx = series.size;
-          series.set(seriesKey, {
-            label: colorField ? seriesKey : (block.title || ''),
-            color: seriesPalette[idx % seriesPalette.length],
-            data: []
-          });
+          // No colour: the ramp separates them. A status colour here said
+          // "good" and "at risk" about the second and third category.
+          series.set(seriesKey, { label: colorField ? seriesKey : (block.title || ''), data: [] });
         }
-        const point = { x: +rec[xField], y: +rec[yField] };
+        // A date stays as written: chrome.js reads it as a time.
+        const xv = rec[xField];
+        const point = { x: typeof xv === 'string' && /^\d{4}-\d{2}(-|$)/.test(xv.trim()) ? xv : +xv, y: +rec[yField] };
         if (sizeField  && rec[sizeField]  != null) point.size  = +rec[sizeField];
         if (labelField && rec[labelField] != null) point.label = String(rec[labelField]);
         series.get(seriesKey).data.push(point);
