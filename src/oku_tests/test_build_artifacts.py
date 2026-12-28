@@ -855,7 +855,9 @@ class TestPayloadBudget:
     # 1,721,876.
     # Then by what a chart says beside its data: notes, a highlight, dates, a log scale:
     # 1,805,911.
-    KIT_BUDGET_BYTES = 1_806_000
+    # Then by the way back out of a page (`__okuBack`):
+    # 1,819,778.
+    KIT_BUDGET_BYTES = 1_819_800
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
