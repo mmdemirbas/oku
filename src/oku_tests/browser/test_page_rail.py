@@ -122,19 +122,25 @@ def rendered(rail_url, browser):
     page.close()
 
 
+def track_reaches(page, height: int, what: str) -> None:
+    """Wait for the strip's own end state: 12 closed, 32 open. Waiting for
+    it to hold still is not enough, because it also holds still before its
+    transition starts, and a loaded runner measured it there."""
+    until(
+        page,
+        "() => Math.round(document.querySelector('.okt-rail-track')"
+        f".getBoundingClientRect().height) === {height}",
+        what=what,
+    )
+
+
 @pytest.fixture(autouse=True)
 def _pointer_parked(rendered):
     """The page is module-scoped and the rail now reacts to hover, so a
     test that leaves the pointer on the strip changes the state the next
     test measures. Park it over the document before each one."""
     rendered.mouse.move(700, 600)
-    # The strip closes on a transition, and the next test measures it at
-    # rest. Its height is the transition: 12 closed, 32 open.
-    stable(
-        rendered,
-        "() => Math.round(document.querySelector('.okt-rail').getBoundingClientRect().height)",
-        what="the rail settled at rest",
-    )
+    track_reaches(rendered, 12, "the rail settled at rest")
 
 
 BOXES = """() => {
@@ -487,6 +493,7 @@ def test_nothing_moves_on_hover(rendered):
         """() => Math.round(document.querySelector('main').getBoundingClientRect().top)"""
     )
     rendered.hover(".okt-rail-mark >> nth=2")
+    track_reaches(rendered, 32, "the rail opened")
     after = measured(rendered, BOXES)
     after_main = rendered.evaluate(
         """() => Math.round(document.querySelector('main').getBoundingClientRect().top)"""
@@ -510,6 +517,7 @@ def test_nothing_moves_on_focus(rendered):
     target, so focus opens the rail too — and moves nothing."""
     before = rendered.evaluate(BOXES)
     rendered.evaluate("""() => document.querySelectorAll('.okt-rail-mark')[2].focus()""")
+    track_reaches(rendered, 32, "the rail opened")
     after = measured(rendered, BOXES)
     rendered.evaluate("""() => document.activeElement.blur()""")
     # Left closed for whatever runs next, and the autouse fixture parks
