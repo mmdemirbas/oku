@@ -24,7 +24,7 @@ from pathlib import Path
 
 import pytest
 
-from oku import cli
+from oku import cli, pack
 
 from ._wait import page_quiet, until
 
@@ -370,6 +370,31 @@ def test_a_step_that_goes_nowhere_does_not_stay_a_dead_button(ctx, place):
     if page.locator(BACK).count():
         _press(page)
     page.wait_for_selector(".page-back", state="detached")
+
+
+def test_a_packed_page_leads_back_and_never_to_a_door_it_left_behind(ctx, place, trees, tmp_path):
+    """A package holds the pages it was asked for. The tree's front door is
+    not one of them, so a page of it opened directly has nowhere to go."""
+    if place.mode == "standalone":
+        pytest.skip("a package is served")
+    out = tmp_path / "host" / "d" / "x"
+    out.parent.mkdir(parents=True)
+    assert pack.run([str(trees["door"] / "page.md")], str(out)) == 0
+    httpd = http.server.ThreadingHTTPServer(
+        ("127.0.0.1", 0), functools.partial(_Quiet, directory=str(tmp_path / "host"))
+    )
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        url = f"http://127.0.0.1:{httpd.server_address[1]}/d/x/page.html"
+        start = place.outside(url)
+        alone = _arrive(ctx, start, "direct")
+        assert alone.locator(".page-back").count() == 0
+        page = _arrive(ctx, start, "same")
+        _walk_sections(page)
+        _press(page)
+        page.wait_for_url(start)
+    finally:
+        httpd.shutdown()
 
 
 def test_a_framed_page_has_no_button(ctx, place):
