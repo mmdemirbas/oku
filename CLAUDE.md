@@ -2056,6 +2056,14 @@ so nothing doubles, and its hue is the ramp's first, which is the
 page's accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
 which counts the gradient layers.
 
+**A figure says why, and what it is about.** `annotate`, `highlight`,
+`subtitle`, `source`, `y_scale`, `forecast_from`, and dates as `x`. Notes
+are words only where every one finds a clean place, else numbers with a
+list; a highlighted colour is a property on the host (`--okc-iN`), so
+bringing another one forward draws nothing again. The tables cli.py and
+chrome.js share are held by `test_chart_story.py`. See
+[the reasons](PRESENTATION-RULES.md#a-figure-says-why).
+
 **Every figure is one system, and it is drawn at the size it is shown.**
 One drawing unit is one CSS pixel: `_figW` reads the card's content width
 and a ResizeObserver lays the figure out again when it changes. A fixed
