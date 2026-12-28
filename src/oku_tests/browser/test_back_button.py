@@ -26,7 +26,7 @@ import pytest
 
 from oku import cli, pack
 
-from ._wait import page_quiet, until
+from ._wait import page_quiet, scroll_stable, until
 
 pytestmark = pytest.mark.browser
 
@@ -202,6 +202,18 @@ def _walk_sections(page) -> None:
         until(page, f"() => history.length === {before + 1}", what=f"#{anchor} became a history entry")
 
 
+def _follow(page, selector: str) -> None:
+    """Click a link in the text once the page holds still under it.
+
+    Left to bring the link into view by itself, Playwright parks it under
+    the band of corner buttons, finds it covered, scrolls again and clicks
+    during that second, smooth scroll: the press landed on the link and the
+    release, 12 px on, on the paragraph beside it, which is no click."""
+    page.eval_on_selector(selector, "(a) => a.scrollIntoView({ block: 'center', behavior: 'instant' })")
+    scroll_stable(page)
+    page.click(selector)
+
+
 def _press(page) -> None:
     page.click(BACK)
 
@@ -274,7 +286,7 @@ def test_from_page_to_page_of_a_tree_and_back_out(ctx, place):
     start = place.outside(first)
     page = _arrive(ctx, start, "same")
     _walk_sections(page)
-    page.click("main a[href='other.html']")
+    _follow(page, "main a[href='other.html']")
     until(page, "() => (document.querySelector('main h1') || {}).textContent.trim() === 'Other'")
     _ready(page)
     assert page.url.split("#")[0] == other
