@@ -5606,6 +5606,9 @@ footer {
   h1, h2, h3, h4 { break-after: avoid; break-inside: avoid; color: black; }
   pre, .callout, .kpi-grid, .compare-card, details.card, .tldr,
   .okt-copy-region, oku-chart, .bar-chart, oku-diagram, figure, img, oku-math { break-inside: avoid; }
+  /* Set as one letter of a line, a chart with notes is never cut, and what
+     stands over its bars goes to the next sheet with them. */
+  .bar-chart.okc-has-notes { display: inline-grid; box-sizing: border-box; width: 100%; vertical-align: top; }
   /* The "Code" / "Output" label heads what is under it. A flex column does
      not honour break-after, so the pair is a plain block here. */
   .example-pair .example-code, .example-pair .example-output { display: block; }
