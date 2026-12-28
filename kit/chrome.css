@@ -3857,6 +3857,14 @@ oku-annotated-code {
   overflow: hidden;
   background: var(--surface);
 }
+/* The block's own frame is the element's: the host the code row comes in
+   has none here, or it drew a second box with bands above and below. */
+oku-annotated-code > .okt-pre-host {
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--border-soft);
+}
 oku-annotated-code > pre {
   margin: 0;
   border: none;
