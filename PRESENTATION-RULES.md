@@ -982,6 +982,43 @@ the words under the floor too, so a tall chart is as tall as its words need.
 Held by `browser/test_phone_sequence.py` and
 `browser/test_phone_wide_diagrams.py`.
 
+## A diagram can be followed step by step. {#a-diagram-can-be-followed-step-by-step}
+
+A dense diagram shows every arrow at once, and the order is what the reader
+came for. The owner chose the shape from a page of drafts: the drawing is
+whole until somebody presses, a step lights only its own boxes and arrows,
+and one sentence under the drawing says what happens.
+
+**Nothing moves under the finger.** Every sentence stands in one grid cell,
+unseen, under the one being said, so the bar is as tall as the longest. The
+button that leaves the route keeps its room while it is hidden. On a phone
+the lit part is brought into view inside the drawing's own box, and the page
+is never scrolled. In the lightbox the bar stands under the stage, since
+inside it a pan would take the buttons away with the drawing.
+
+**The step belongs to the reader, not to the drawing.** A theme change, a
+chart that turns and an editor's edit all replace the SVG. The step is kept
+beside the element and painted on each new drawing.
+
+**What a path may name is read in two places.** The kit asks Mermaid's own
+data and the elements it drew; `oku check` has no browser and reads the
+source. `browser/test_diagram_steps.py` holds the two together on one sample
+of every type. The source reader says when it has not understood a line, and
+then accuses no arrow. A path that names nothing dims nothing.
+
+**What a path means where it could mean two things.** Consecutive names
+light every arrow from the first to the second. With none that way, the
+arrow back lights, because a reply is walked against its arrow. A name
+between two boxes that is no box is one arrow of several, by its words or
+its id. A sequence diagram is walked by message number, since two people
+exchange several messages. A lit frame brings what stands in it, and a frame
+round something lit does not step back; both are asked of the geometry,
+which is the one thing every type has.
+
+**Paper gets the list.** The sentences are an `<ol>` in the page from the
+start. Print shows it under the whole drawing, and so does a type with no
+route or a drawing that failed.
+
 ## Panels of a chart grid share their scale. {#panels-of-a-chart-grid-share-their-scale}
 
 Each panel was scaled alone while the docs said otherwise, so a series going

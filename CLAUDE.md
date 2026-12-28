@@ -125,6 +125,7 @@ AI/LLM surface.
 | `kit/{glossary,extrefs}/<domain>.json` | Central glossary + ext-ref registries by domain; fetched at runtime by chrome.js. |
 | `src/oku/cli.py` | `oku init / build / clean / check / spec / done / vendor / verify / pdf / migrate / serve / preview` plus the v3 converter pair (`md_to_v2_page` / `page_to_md`), the strict-GFM + island lint (`_lint_md_string`), and the v1→v2 page shim (`_v1_to_v2`). |
 | `src/oku/pack.py` | `oku pack` and `oku kit export`: the closure of chosen pages, laid out as a site tree with only those pages in it, `_pack.json`, and the leak check that runs before anything reaches `--out`. Builds on cli.py's converters and site helpers; cli.py imports it only when the command runs. |
+| `src/oku/diagram_steps.py` | What a diagram's `steps` may name, read from the Mermaid source for `oku check`: boxes, arrows and messages of the ten types a step can walk. An incomplete reading accuses nothing it is unsure of. |
 | `src/oku/pdf.py` | `oku pdf`: one page built as a standalone file in a temporary directory and printed by the Chromium `oku verify` drives, once the kit says it has drawn everything and with every network request refused. The sheet itself (size, margins, page numbers, breaks) is chrome.css's `@page` and `@media print`, so a browser's own print gives the same. |
 | `src/oku/templates/` | `starter.{md,html}` — pair to copy when starting a new page. |
 | `bin/oku` | PEP 723 shim — run without install via `uv run bin/oku …`. Points at `oku.cli:main`. |
@@ -267,6 +268,11 @@ whole below.
   would fall under `oku verify`'s 7px floor on a screen up to 768px wide
   is drawn top-down at the hand-off to Mermaid, and so are the sideways
   subgraphs of a TB one; the source keeps the author's direction. Held by `browser/test_phone_flowcharts.py`. → [why](PRESENTATION-RULES.md#a-wide-flowchart-turns-on-a-phone)
+- **A diagram can be followed step by step.** `steps` on an `oku-diagram`:
+  at rest the drawing is whole, a step lights its boxes and arrows, and
+  one sentence stands under it. What a path names is read twice, off the
+  source by `diagram_steps.py` and off the drawing by chrome.js. Held by
+  `browser/test_diagram_steps.py`. → [why](PRESENTATION-RULES.md#a-diagram-can-be-followed-step-by-step)
 - **A label is fitted to the space it has, and measured after the font
   lands.** A chart's gutter is sized from its own labels, never from a
   constant; anything still too wide is shortened after paint with the

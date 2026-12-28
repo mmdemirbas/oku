@@ -2220,6 +2220,30 @@
     }
   }
 
+  /* A diagram being edited is drawn anew, and the step its reader stood on
+   * is handed to the new one: an author fixing the third sentence is
+   * looking at the third step. The same diagram is the one whose source or
+   * whose steps did not change. */
+  function keepDiagramSteps(live, next) {
+    const kept = new Set(next.map((u) => u.node));
+    const old = Array.from(live.querySelectorAll('oku-diagram')).filter((d) => {
+      if (!d._steps || !d._steps.step()) return false;
+      const unit = slotOf(d, live);
+      return !kept.has(unit) && !kept.has(d);
+    });
+    if (!old.length) return;
+    next.forEach((u) => {
+      const drawn = u.node.matches('oku-diagram') ? [u.node] : Array.from(u.node.querySelectorAll('oku-diagram'));
+      drawn.filter((d) => !d._made).forEach((d) => {
+        const src = d.querySelector(':scope > script[type="text/x-mermaid"]');
+        const list = d.querySelector(':scope > ol.okd-steps-list');
+        if (!src || !list) return;
+        const i = old.findIndex((o) => o._made.src === src.textContent.trim() || o._made.steps === list.innerHTML);
+        if (i >= 0) d._startStep = old.splice(i, 1)[0]._steps.step();
+      });
+    });
+  }
+
   /* Where the reader is: the first units at the top of the viewport, with
    * their offsets, so the same unit can be put back at the same offset
    * once the page around it has changed. Several, because the one at the
@@ -2450,6 +2474,7 @@
           next.push({ node: node, sig: sig, line: line });
         }
       }
+      keepDiagramSteps(live, next);
       mountedUnits = next;
       live.replaceChildren(...built.childNodes);
       restorePlace(place);
@@ -2969,6 +2994,20 @@
       src.type = 'text/x-mermaid';
       src.textContent = block.src || '';
       el.appendChild(src);
+      // A list, so the sentences read in order wherever the diagram does
+      // not draw; the element makes its step buttons of it.
+      if (Array.isArray(block.steps) && block.steps.length) {
+        const ol = document.createElement('ol');
+        ol.className = 'okd-steps-list';
+        block.steps.forEach((step) => {
+          if (!step || typeof step !== 'object') return;
+          const li = document.createElement('li');
+          li.setAttribute('data-path', JSON.stringify(Array.isArray(step.path) ? step.path : []));
+          parseInline(String(step.text || ''), li);
+          ol.appendChild(li);
+        });
+        el.appendChild(ol);
+      }
       return el;
     }
 
@@ -4155,7 +4194,7 @@
     'chart-grid': { required: ['panels'] },
     'code': { required: ['src'] },
     'compare-grid': { required: ['cards'], items: { cards: ['t'] } },
-    'diagram': { required: ['src'] },
+    'diagram': { required: ['src'], items: { steps: ['path', 'text'] } },
     'example': { required: ['code', 'output'] },
     'image': { required: ['src'] },
     'info-tip': { required: ['summary', 'content'] },

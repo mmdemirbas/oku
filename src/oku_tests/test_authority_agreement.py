@@ -214,9 +214,12 @@ def test_every_inline_prefix_the_renderer_dispatches_is_a_named_kind() -> None:
 # a pattern that stops matching fails here instead of passing with an
 # empty set — the failure mode of every source-scraping check.
 
-# The check's own module and the one it hands formulas to: `oku check`
-# reports what tex.py finds, so those codes are the table's business too.
-CLI_SRC = Path(cli.__file__).read_text(encoding="utf-8") + Path(cli._tex.__file__).read_text(encoding="utf-8")
+# The check's own module and the two it hands a block to: `oku check`
+# reports what tex.py and diagram_steps.py find, so those codes are the
+# table's business too.
+CLI_SRC = "".join(
+    Path(module.__file__).read_text(encoding="utf-8") for module in (cli, cli._tex, cli._diagram_steps)
+)
 DOCS = Path(__file__).resolve().parents[2] / "docs"
 
 
@@ -423,3 +426,14 @@ def test_the_kit_and_verify_call_the_same_text_too_small() -> None:
     kit = re.search(r"var OKU_LEGIBLE_PX = ([\d.]+);", (KIT / "chrome.js").read_text(encoding="utf-8"))
     verify = re.search(r"const LEGIBLE_PX = ([\d.]+);", cli._VERIFY_PROBE)
     assert kit and verify and float(kit[1]) == float(verify[1])
+
+
+def test_the_check_and_the_kit_walk_the_same_diagram_types() -> None:
+    """A type only one of them knows is a page the check passes and the
+    kit draws as a plain list, or the reverse."""
+    block = re.search(
+        r"var OKU_STEP_KINDS = \{(.*?)\};", (KIT / "chrome.js").read_text(encoding="utf-8"), re.S
+    )
+    assert block
+    drawn = set(re.findall(r"'[\w-]+': '([\w-]+)'", block.group(1)))
+    assert drawn == set(cli._diagram_steps.STEP_KINDS.values()) == set(cli._diagram_steps._READERS)

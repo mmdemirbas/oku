@@ -1759,6 +1759,9 @@ html.okt-lightbox-open { overflow: hidden; }    /* lock body scroll */
    zoomed content stays inside the frame, and the inner uses
    transform-origin top-left so the math in __okuPanZoom is
    straightforward. */
+/* Under the stage, never in it: a pan must not take the buttons away. */
+.okt-lightbox-content:has(> .okd-steps) { flex-direction: column; }
+.okt-lightbox-content > .okd-steps { width: 100%; max-width: 960px; margin: 8px auto; flex: none; }
 .okt-lightbox-content > .okt-lightbox-pz {
   position: relative;
   flex: 1;
@@ -7217,6 +7220,109 @@ oku-diagram .okd-caption {
   font-size: 13px;
   line-height: 1.45;
   color: var(--text-soft);
+}
+
+/* ---- A diagram followed step by step (__okuStepBar in chrome.js) ----
+   A step marks every part of the drawing: `lit` a box, `line` an arrow,
+   `around` a frame something lit stands in, `off` the rest. */
+oku-diagram .okd-render svg [data-okd-step] { transition: opacity var(--dur-3) var(--ease); }
+@media screen {
+  oku-diagram .okd-render svg [data-okd-step="off"] { opacity: 0.22; }
+  /* `.outer-path` is a box drawn as two paths, its fill and its edge. */
+  oku-diagram .okd-render svg :is(.node:not(.c4-shape), .cluster)[data-okd-step="lit"] > :is(rect:not(.inner), polygon, path, circle, ellipse),
+  oku-diagram .okd-render svg .statediagram-cluster[data-okd-step="lit"] rect.outer,
+  oku-diagram .okd-render svg .node[data-okd-step="lit"] > .outer-path > path,
+  oku-diagram .okd-render svg [data-okd-step="lit"] > rect.actor,
+  oku-diagram .okd-render svg :is(rect.actor, .architecture-groups > rect)[data-okd-step="lit"] {
+    fill: color-mix(in srgb, var(--accent) 16%, var(--surface)) !important;
+    stroke: var(--accent) !important;
+    stroke-width: 2.5px !important;
+  }
+  oku-diagram .okd-render svg .node[data-okd-step="lit"] > .outer-path > path[fill="none"] { fill: none !important; }
+  oku-diagram .okd-render svg .node[data-okd-step="lit"] > .outer-path > path[stroke="none"] { stroke: none !important; }
+  /* C4 writes its words white, and a git commit's colour is its branch:
+     both keep their fill and take the edge. */
+  oku-diagram .okd-render svg .c4-shape[data-okd-step="lit"] > .label-container,
+  oku-diagram .okd-render svg .c4-shape[data-okd-step="lit"] > .label-container > * {
+    stroke: var(--accent) !important;
+    stroke-width: 4px !important;
+  }
+  oku-diagram .okd-render svg circle.commit[data-okd-step="lit"] { stroke: var(--accent) !important; stroke-width: 3px !important; }
+  oku-diagram .okd-render svg .actor-line[data-okd-step="lit"],
+  oku-diagram .okd-render svg .actor-man[data-okd-step="lit"] :is(line, circle) { stroke: var(--accent) !important; }
+  oku-diagram .okd-render svg [data-okd-step="line"] { stroke: var(--accent) !important; }
+  /* Only where the arrowhead does not grow with its line. */
+  oku-diagram .okd-render svg:is([data-okd-stepping="flowchart"], [data-okd-stepping="state"], [data-okd-stepping="block"], [data-okd-stepping="architecture"]) [data-okd-step="line"] { stroke-width: 3px !important; }
+  oku-diagram .okd-render svg polygon.arrow[data-okd-step="lit"] { fill: var(--accent) !important; }
+}
+/* The bar: the sentence, and what turns the page of it. */
+.okd-steps {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: 12px;
+  margin-top: 14px;
+  padding: 14px 16px;
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  font: 500 var(--fs-ui)/1.45 var(--font-ui);
+  color: var(--text);
+}
+.okd-steps[hidden] { display: none; }
+/* Every sentence stands in one cell, unseen, under the one being said, so
+   the bar is as tall as the longest and no button moves. */
+.okd-steps-say, .okd-steps:not(.okd-steps-plain) .okd-steps-list { display: grid; align-items: center; min-width: 0; }
+.okd-steps-say > *, .okd-steps:not(.okd-steps-plain) .okd-steps-list > li { grid-area: 1 / 1; margin: 0; padding: 0; min-width: 0; overflow-wrap: anywhere; font: inherit; }
+.okd-steps:not(.okd-steps-plain) .okd-steps-list { visibility: hidden; list-style: none; }
+.okd-steps:not(.okd-steps-plain) .okd-steps-list > li::before { content: "00 / 00 "; font-weight: 700; }
+.okd-steps p b { color: var(--accent-strong); font-weight: 700; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.okd-steps-nav { display: flex; gap: 8px; }
+.okd-steps button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-ctl);
+  background: var(--surface);
+  color: var(--text);
+  font: 600 var(--fs-ui)/1 var(--font-ui);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.okd-steps button:hover:not(:disabled) { background: var(--fill-hover); }
+.okd-steps button:disabled { opacity: 0.4; cursor: default; }
+.okd-steps button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.okd-steps .okd-steps-next { min-width: 104px; border-color: transparent; background: var(--accent); color: var(--on-accent); }
+.okd-steps .okd-steps-next:hover:not(:disabled) { background: var(--accent-strong); }
+.okd-steps-back::before { content: "‹"; }
+.okd-steps-next:not([data-okd-last])::after { content: "›"; }
+.okd-steps .okd-steps-whole { padding: 0 10px; border-color: transparent; background: none; color: var(--text-soft); }
+.okd-steps .okd-steps-whole:disabled { visibility: hidden; }
+/* A type a step cannot walk, or a drawing that failed: the list itself. */
+.okd-steps-plain { display: block; }
+.okd-steps-plain :is(p, button) { display: none; }
+.okd-steps-plain .okd-steps-list { margin: 0; padding-left: 1.6em; }
+@media (max-width: 640px) {
+  .okd-steps { grid-template-columns: 1fr auto; }
+  .okd-steps-nav { grid-column: 1 / -1; }
+  .okd-steps-nav button { flex: 1; }
+  .okd-steps-plain { display: block; }
+}
+/* On paper the sentences are a numbered list under the whole drawing. A
+   long list runs onto the next sheet; the drawing does not. */
+@media print {
+  .okd-steps { display: block; padding: 0; background: none; }
+  .okd-steps :is(p, button) { display: none !important; }
+  .okd-steps .okd-steps-list.okd-steps-list { display: block; visibility: visible; margin: 0; padding-left: 1.6em; }
+  .okd-steps .okd-steps-list.okd-steps-list > li { display: list-item; list-style: decimal; margin: 0 0 4px; break-inside: avoid; }
+  .okd-steps .okd-steps-list.okd-steps-list > li::before { content: none; }
+  oku-diagram:has(.okd-steps) { break-inside: auto; }
+  oku-diagram:has(.okd-steps) :is(.okd-render, .okd-caption) { break-inside: avoid; break-after: avoid; }
 }
 
 /* ============================================================

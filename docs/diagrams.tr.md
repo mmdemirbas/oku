@@ -16,6 +16,44 @@ Mermaid ile çizilir. Sayfada karşılaşılan ilk `<diagram>` öğesinde Mermai
 {"code":{"k":"code","src":"{\n  \"kind\": \"diagram\",\n  \"caption\": \"Optional caption below the diagram.\",\n  \"source\": \"flowchart LR\\n  A[JSON page] --> B(renderer)\\n  B --> C[DOM]\"\n}","lang":"json"},"output":{"k":"diagram","src":"flowchart LR\n    JSON[*.json sayfaları] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + sözlük] --> CJ[chrome.js]\n    CJ --> DOM","caption":"Derleme hattı tek bakışta."}}
 ```
 
+### Adım adım {#diagram-steps}
+
+Kalabalık bir şema her şeyi aynı anda gösterir, sırayı söylemez. `steps` ona bir yol verir. Önce şemanın tamamı görünür. Okur, altındaki düğmelerle ya da düğmelerden biri odaktayken sağ ve sol ok tuşlarıyla her seferinde bir adımı yakar ve o adımın cümlesini okur.
+
+````markdown
+```oku-diagram
+{
+  "src": "flowchart LR\n  C[Müşteri] --> S[Site]\n  S --> P[Ödeme]\n  P --> B[Banka]\n  P --> Q[Sipariş sırası]\n  Q --> W[Depo]\n  Q --> M[E-posta]",
+  "steps": [
+    {"path": ["C", "S"], "text": "Müşteri sepeti onaylar."},
+    {"path": ["S", "P", "B"], "text": "Site tutarı bildirir, banka onay verir."},
+    {"path": ["P", "Q"], "text": "Ödenen sipariş sıraya yazılır."},
+    {"path": ["W", "Q", "M"], "text": "Depo ve e-posta servisi sırayı aynı anda okur."}
+  ]
+}
+```
+````
+
+```oku-diagram
+{"src": "flowchart LR\n  C[Müşteri] --> S[Site]\n  S --> P[Ödeme]\n  P --> B[Banka]\n  P --> Q[Sipariş sırası]\n  Q --> W[Depo]\n  Q --> M[E-posta]", "steps": [{"path": ["C", "S"], "text": "Müşteri sepeti onaylar."}, {"path": ["S", "P", "B"], "text": "Site tutarı bildirir, banka onay verir."}, {"path": ["P", "Q"], "text": "Ödenen sipariş sıraya yazılır."}, {"path": ["W", "Q", "M"], "text": "Depo ve e-posta servisi sırayı aynı anda okur."}]}
+```
+
+*Bir siparişin dört adımı*
+
+- `path`, düğüm kimliklerini sırasıyla tutar. Her kimlikten sonrakine giden ok da onlarla birlikte yanar. O yönde ok yoksa ters yöndeki ok yanar.
+- Tek kimlik tek kutuyu yakar. Bir alt grubun kimliği, grubu içindekilerle birlikte yakar.
+- İki kutu arasında birden çok ok varsa hepsi yanar. Birini yakmak için okun yazısını ya da kimliğini ikisinin arasına yazın: `["A", "evet", "B"]`.
+- `text` tek cümledir. Satır içi markdown kabul eder.
+- Kâğıtta ve `oku pdf` çıktısında cümleler, şemanın tamamının altında numaralı bir liste olur.
+
+Sıralama diyagramında adım, iletileri numarasıyla anar. Sayım, yazılış sırasıyla 1'den başlar.
+
+```oku-diagram
+{"src": "sequenceDiagram\n  participant R as Okur\n  participant S as Sunucu\n  participant D as Veritabanı\n  R->>S: sayfayı aç\n  S->>D: sayfayı oku\n  D-->>S: metin\n  S-->>R: sayfa", "steps": [{"path": [1], "text": "Okur bir sayfa ister."}, {"path": [2, 3], "text": "Sunucu sayfayı veritabanından okur."}, {"path": [4], "text": "Sayfa gelir."}]}
+```
+
+Adımlar akış şeması, durum, sınıf, ER, gereksinim, sıralama, mimari, blok, C4 ve git diyagramlarında çalışır. Durum diyagramında `[*]` başlangıç ya da bitiştir. Git diyagramında bir commit'in anılabilmesi için `id` taşıması gerekir. Öteki türlerin izlenecek bir yolu yoktur: cümleleri liste olarak çizilir, `oku check` de bunu bildirir. Şemada olmayan bir kutuyu ya da oku anan yolu da en yakın adıyla birlikte haber verir.
+
 ### Telefonda geniş akış şemaları {#phone-flowcharts}
 
 Genişliği 768 px'e kadar olan ekranlarda, yönü `LR` ya da `RL` olan bir akış şeması, yazıları okunamayacak kadar küçülüyorsa yukarıdan aşağıya çizilir. Kit önce şemayı yazdığınız gibi ölçer. Ortanca yazı boyu 7 px'in altındaysa şemayı yukarıdan aşağıya çizer; yazılar en az 1 px büyümüyorsa özgün yönünde bırakır. Bir alt grubun içindeki `direction LR` de şemayla birlikte döner.
