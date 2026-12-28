@@ -5609,6 +5609,9 @@ footer {
   /* Set as one letter of a line, a chart with notes is never cut, and what
      stands over its bars goes to the next sheet with them. */
   .bar-chart.okc-has-notes { display: inline-grid; box-sizing: border-box; width: 100%; vertical-align: top; }
+  /* A grid makes a block of each child, so its panel holds one here. */
+  .okt-chart-grid-cell:has(> .okc-has-notes) { display: block; }
+  .okt-chart-grid > :is(.okt-chart-grid-title, .okc-subtitle) { break-after: avoid; }
   /* The "Code" / "Output" label heads what is under it. A flex column does
      not honour break-after, so the pair is a plain block here. */
   .example-pair .example-code, .example-pair .example-output { display: block; }
