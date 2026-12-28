@@ -6660,6 +6660,8 @@ oku-chart :is(.okc-value, .okc-quadrant-label, .okc-slope-col, .okc-slope-readou
   font: var(--okc-font-value);
 }
 oku-chart .okc-quadrant-label, oku-chart .okc-slope-col { fill: var(--text-soft); }
+/* The year, or the day, a row of dates belongs to. */
+oku-chart .okc-tick-era { fill: var(--text); font: var(--okc-font-value); }
 oku-chart :is(.okc-donut-total, .okc-gauge-value-text) {
   fill: var(--text);
   font: 700 30px var(--font-display);
