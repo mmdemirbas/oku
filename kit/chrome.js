@@ -18720,7 +18720,7 @@ function __okuStepIndex(mermaid, text, svg) {
       index.units = all('.commit-bullets > *, .commit-labels > *');
     } else {
       all('path[data-edge][data-id]').forEach(function (p) { lines[p.getAttribute('data-id').replace(own, '')] = p; });
-      all('.edgeLabel .label[data-id]').forEach(function (l) { labels[l.getAttribute('data-id')] = l.closest('.edgeLabel'); });
+      all('.edgeLabel .label[data-id]').forEach(function (l) { labels[l.getAttribute('data-id')] = l.closest('g.edgeLabel'); });
     }
     read.edges.forEach(function (e, i) {
       var row = rows[i] || [lines[e.id], labels[e.id]].filter(Boolean);
@@ -18739,7 +18739,9 @@ function __okuStepIndex(mermaid, text, svg) {
       index.units = index.units.concat(marks);
     });
     // Every line and label, a note's too, which no step can name.
-    index.units = index.units.concat(all('path[data-edge], .edgeLabel'));
+    // `g`: Mermaid gives the words inside a label the same class, and a
+    // part inside a part would step back twice.
+    index.units = index.units.concat(all('path[data-edge], g.edgeLabel'));
     index.edges.forEach(function (e) { index.units = index.units.concat(e.line, e.more); });
     return index;
   });
@@ -18873,11 +18875,17 @@ function __okuPaintStep(svg, index, path) {
     var r = frame.getBoundingClientRect(), p = middle(el);
     return el !== frame && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
   };
+  // What a lit frame brings stands wholly in it: an arrow leaving it is not
+  // what it holds.
+  var whole = function (frame, el) {
+    var r = frame.getBoundingClientRect(), e = el.getBoundingClientRect();
+    return el !== frame && e.left >= r.left - 2 && e.right <= r.right + 2 && e.top >= r.top - 2 && e.bottom <= r.bottom + 2;
+  };
   var inside = index.kind === 'sequence' ? lit.lines : lit.boxes;
   index.frames.forEach(function (frame) {
     if (frame.getAttribute('data-okd-step') === 'lit') {
       index.units.forEach(function (el) {
-        if (el.getAttribute('data-okd-step') === 'off' && holds(frame, el)) el.setAttribute('data-okd-step', 'around');
+        if (el.getAttribute('data-okd-step') === 'off' && whole(frame, el)) el.setAttribute('data-okd-step', 'around');
       });
     } else if (inside.some(function (el) { return holds(frame, el); })) frame.setAttribute('data-okd-step', 'around');
   });

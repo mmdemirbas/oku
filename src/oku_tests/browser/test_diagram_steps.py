@@ -153,6 +153,23 @@ def test_the_source_and_the_drawing_name_the_same_things(kinds, name) -> None:
         assert drawn == len(g.edges)
 
 
+def test_the_words_on_a_lit_arrow_are_read(kinds) -> None:
+    """Asked of every ancestor too: a part inside a part stepped back
+    under a label that was itself lit."""
+    faint = """([id, n]) => {
+      const d = document.querySelector('#' + id + ' oku-diagram');
+      d._steps.step(n);
+      const seen = (e) => { for (; e && e.tagName !== 'svg'; e = e.parentElement) if (e.getAttribute('data-okd-step') === 'off') return false; return true; };
+      return [...d.querySelectorAll('.okd-render [data-okd-step="lit"] *')]
+        .filter((e) => !e.children.length && e.textContent.trim() && !seen(e)).map((e) => e.textContent);
+    }"""
+    for name, src in SAMPLES.items():
+        for n in range(1, len(_steps_of(src)[0]) + 1):
+            assert kinds.evaluate(faint, [f"k-{name}", n]) == [], f"{name}, step {n}"
+    n = 1 + next(i for i, s in enumerate(_steps_of(SAMPLES["class"])[0]) if s["path"] == ["Animal", "Leg"])
+    assert {"1", "n", "has"} <= set(kinds.evaluate(LIT, ["k-class", n])["words"])
+
+
 def test_a_message_brings_its_words_its_number_and_its_two_ends(kinds) -> None:
     got = kinds.evaluate(LIT, ["k-sequence", 4])
     assert got["lines"] == 1
@@ -351,9 +368,13 @@ def test_it_turns_on_a_phone_with_the_step_lit(browser, dist) -> None:
         close()
 
 
-def test_a_wide_one_scrolls_in_its_own_box_to_the_lit_part(browser, dist) -> None:
+@pytest.mark.parametrize("scale", [1, 1.25])
+def test_a_wide_one_scrolls_in_its_own_box_to_the_lit_part(browser, dist, scale) -> None:
     page, close = _open(browser, dist, viewport={"width": 390, "height": 664}, has_touch=True, is_mobile=True)
     try:
+        page.evaluate(f"() => localStorage.setItem('oku-text-scale', '{scale}')")
+        page.reload()
+        page_quiet(page)
         page.locator("#uzun .okd-steps").scroll_into_view_if_needed()
         at = page.evaluate("() => scrollY")
         page.evaluate(
