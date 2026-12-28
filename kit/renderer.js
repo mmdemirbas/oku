@@ -905,6 +905,36 @@
     return /^oku-/.test(lang) ? 'json' : lang;
   }
 
+  /* What a code fence's info string says after the language:
+     ```python title="src/app.py" {3-5}
+     and, on a diff, lang=python. Mirrors `fence_info` in cli.py. */
+  function fenceInfo(info) {
+    const out = { title: '', lang: '', marks: '' };
+    const rest = String(info || '').replace(/(^|\s)(title|lang)=(?:"([^"]*)"|'([^']*)'|([^\s{}"']+))/g, (all, gap, key, a, b, c) => {
+      out[key] = (a || b || c || '').trim();
+      return gap;
+    });
+    const marks = /\{([\d\s,-]+)\}/.exec(rest);
+    if (marks) out.marks = marks[1].replace(/\s+/g, '');
+    return out;
+  }
+
+  /* A code block. The file's name, the marked lines and "this is a diff"
+     ride on the <pre>: chrome.js draws them once the lines exist, and the
+     text stays the author's own, so a copy re-rendered from the source
+     holds the patch as written. */
+  function codePre(spec) {
+    const pre = document.createElement('pre');
+    const code = document.createElement('code');
+    if (spec.lang) code.className = 'language-' + codeLanguage(spec.lang);
+    code.textContent = spec.src || '';
+    pre.appendChild(code);
+    if (spec.title) pre.setAttribute('data-oku-file', spec.title);
+    if (spec.marks) pre.setAttribute('data-oku-marks', spec.marks);
+    if (spec.diff) pre.setAttribute('data-oku-diff', '');
+    return pre;
+  }
+
   /* A formula, inline or display. The TeX stays the element's text until
      KaTeX arrives (chrome.js loads it only on a page that has one), so a
      page with no script, or offline with no vendored copy, still shows
@@ -1287,7 +1317,7 @@
           }
           put({ k: 'typed', block: typed });
         } else {
-          put({ k: 'code', lang: lang, src: fsrc });
+          put({ k: 'code', lang: lang, src: fsrc, info: fence[3] || '' });
         }
         continue;
       }
@@ -1895,12 +1925,13 @@
           break;
         }
         case 'code': {
-          const pre = document.createElement('pre');
-          const code = document.createElement('code');
-          if (node.lang) code.className = 'language-' + codeLanguage(node.lang);
-          code.textContent = node.src;
-          pre.appendChild(code);
-          into().appendChild(pre);
+          const said = fenceInfo(node.info);
+          // A diff that names its file or its language is drawn as that
+          // code with the change marked on it; a bare one is a patch.
+          const diff = node.lang === 'diff' && !!(said.lang || said.title);
+          into().appendChild(codePre({
+            lang: diff ? said.lang : node.lang, src: node.src, title: said.title, marks: said.marks, diff: diff,
+          }));
           break;
         }
         case 'hr': {
@@ -3149,17 +3180,16 @@
     }
 
     _renderCode(block) {
-      const pre = document.createElement('pre');
-      const code = document.createElement('code');
-      if (block.lang) code.className = 'language-' + codeLanguage(block.lang);
-      code.textContent = block.src || '';
-      pre.appendChild(code);
-      return pre;
+      return codePre(block);
     }
 
     _renderAnnotatedCode(block) {
       const el = document.createElement('oku-annotated-code');
       if (block.lang) el.setAttribute('language', block.lang);
+      if (block.title) el.setAttribute('file', block.title);
+      if (block.marks) el.setAttribute('marks', block.marks);
+      if (block.diff) el.setAttribute('diff', '');
+      if (block.notes === 'under') el.setAttribute('notes', 'under');
       const src = document.createElement('script');
       src.setAttribute('type', 'text/x-code');
       src.textContent = block.src || '';

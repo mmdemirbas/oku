@@ -166,6 +166,20 @@ Code blocks. `language` is informational; the renderer puts a `language-*` class
 {"code":{"k":"code","src":"{\n  \"kind\": \"code\",\n  \"language\": \"python\",\n  \"source\": \"def hello():\\n    print('world')\"\n}","lang":"json"},"output":"```python\ndef hello():\n    print('world')\n```"}
 ```
 
+The fence's info string says two more things, and GitHub ignores both, so the source still reads there. `title="src/rooms.py"` puts the file's name in the block's header. `{2-3}` marks lines: a list of lines and ranges, `{1,4-6}`, counted from 1.
+
+```oku-example
+{"code":{"k":"code","src":"```python title=\"src/rooms.py\" {2-3}\ndef book(room, night):\n    with lock(room.no, night):\n        if room.taken(night):\n            raise Taken(room.no)\n        return Booking(room.no, night)\n```","lang":"markdown"},"output":"```python title=\"src/rooms.py\" {2-3}\ndef book(room, night):\n    with lock(room.no, night):\n        if room.taken(night):\n            raise Taken(room.no)\n        return Booking(room.no, night)\n```"}
+```
+
+For a change, name the language on the `diff` fence: `lang=python`. Each side keeps its own colours, a removed and an added line have their bands, and the header counts them. The signs stand in a column of their own and are not part of the text. The line numbers are the file's: the old one for a removed line, the new one for the rest, starting where a `@@` line says. The copy button gives the code as it is after the change. A bare `diff` fence, with neither key, stays a patch, and its copy button gives the patch.
+
+```oku-example
+{"code":{"k":"code","src":"```diff lang=python title=\"src/rooms.py\"\n def book(room, night):\n-    if room.taken(night):\n-        raise Taken(room.no)\n-    return Booking(room.no, night)\n+    with lock(room.no, night):\n+        if room.taken(night):\n+            raise Taken(room.no)\n+        return Booking(room.no, night)\n```","lang":"markdown"},"output":"```diff lang=python title=\"src/rooms.py\"\n def book(room, night):\n-    if room.taken(night):\n-        raise Taken(room.no)\n-    return Booking(room.no, night)\n+    with lock(room.no, night):\n+        if room.taken(night):\n+            raise Taken(room.no)\n+        return Booking(room.no, night)\n```"}
+```
+
+`oku check` reports a marked line the block does not have, a `diff` with a language and nothing changed in it, and a key one letter off (`code-info`). A note about one line is [annotated-code](#annotated-code) with `"notes":"under"`.
+
 ### annotated-code {#annotated-code}
 
 Numbered code annotations. Markers like `(1)` / `(2)` inside the source become circular accent chips, paired with a numbered side panel. Hovering a chip drops a tooltip BELOW the line (never blocking the code) and highlights the line it points at. Click to jump between chip and panel item. A comment that holds nothing but markers, `# (1)` or `// (1)`, goes away with them, on the page and in what the copy button gives.
@@ -174,6 +188,12 @@ Each annotation can also declare `lines` (a 1-based line spec — `"3"`, `"1-3"`
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"annotated-code\",\n  \"language\": \"javascript\",\n  \"source\": \"const x = 1; // (1)\\nfunction greet(name) {\\n  return `Hello, ${name}!`;\\n}\",\n  \"annotations\": [\n    { \"id\": 1, \"content\": \"<code>const</code> creates a block-scoped binding.\" },\n    { \"id\": 2, \"content\": \"Function body — highlights lines 2-4.\", \"lines\": \"2-4\" },\n    { \"id\": 3, \"content\": \"Template-literal interpolation.\", \"match\": \"${name}\" }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","src":"const x = 1; // (1)\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}","lang":"javascript","annotations":[{"id":1,"content":"<code>const</code> creates a block-scoped binding."},{"id":2,"content":"Function body — hovering this chip highlights lines 2-4 in the gutter.","lines":"2-4"},{"id":3,"content":"Template-literal interpolation — hovering this chip highlights the <code>${name}</code> substring.","match":"${name}"}]}}
+```
+
+`"notes":"under"` turns the annotations into a reviewer's notes: each one stands under the last line it is about, in full view, with no chip and no list. A note may have a `title` and a `tone` (`note`, `warning`, `danger`, `success`), the colour of the dot beside the title. `title`, `marks` and `"diff":true` on the block are what the [code fence](#code) has. `lines` counts the lines of `src` as written, from 1, in a diff too. The copy button leaves the notes out.
+
+```oku-example
+{"code":{"k":"code","src":"{\n  \"lang\": \"python\",\n  \"title\": \"src/rooms.py\",\n  \"diff\": true,\n  \"notes\": \"under\",\n  \"src\": \" def book(room, night):\\n-    if room.taken(night):\\n-        raise Taken(room.no)\\n-    return Booking(room.no, night)\\n+    with lock(room.no, night):\\n+        if room.taken(night):\\n+            raise Taken(room.no)\\n+        return Booking(room.no, night)\",\n  \"annotations\": [\n    {\n      \"id\": 1,\n      \"lines\": \"5-6\",\n      \"title\": \"Important\",\n      \"tone\": \"warning\",\n      \"content\": \"The lock is now taken before the query. Two people cannot book one room for the same night.\"\n    }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","lang":"python","title":"src/rooms.py","diff":true,"notes":"under","src":" def book(room, night):\n-    if room.taken(night):\n-        raise Taken(room.no)\n-    return Booking(room.no, night)\n+    with lock(room.no, night):\n+        if room.taken(night):\n+            raise Taken(room.no)\n+        return Booking(room.no, night)","annotations":[{"id":1,"lines":"5-6","title":"Important","tone":"warning","content":"The lock is now taken before the query. Two people cannot book one room for the same night."}]}}
 ```
 
 ### Images side by side, before and after {#images}

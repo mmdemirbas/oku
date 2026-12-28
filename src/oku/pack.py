@@ -797,7 +797,9 @@ def page_search_sections(page: dict) -> list[SearchSection]:
             continue
         if not isinstance(blk, str):
             continue
-        prose, fences = cli._split_md_fences(_SCRIPT_STYLE_RE.sub(" ", blk))
+        words = _SCRIPT_STYLE_RE.sub(" ", blk)
+        source = words.split("\n")
+        prose, fences = cli._split_md_fences(words)
         events: list[tuple[int, str, str]] = [(n, "line", line) for n, line in prose]
         events += [(n, lang, body) for n, lang, body, _closed in fences]
         for _n, kind, value in sorted(events, key=lambda e: e[0]):
@@ -819,7 +821,8 @@ def page_search_sections(page: dict) -> list[SearchSection]:
                 if isinstance(payload, dict):
                     typed_text(payload)
             elif kind != "mermaid":
-                add(re.sub(r"\s+", " ", value).strip())
+                name = cli.fence_info(source[_n - 1])["title"]
+                add(re.sub(r"\s+", " ", f"{name} {value}").strip())
     return [SearchSection(lv, a, t, tuple(ls)) for lv, a, t, ls in sections if lv == 0 or t or ls]
 
 

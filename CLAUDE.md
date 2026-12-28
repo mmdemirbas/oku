@@ -2067,33 +2067,9 @@ so nothing doubles, and its hue is the ramp's first, which is the
 page's accent. Held by `test_invariants.py::test_the_cover_is_the_hero_card`,
 which counts the gradient layers.
 
-**The cover answers "is it over, who has it?" in one quiet line.**
-`facts: Status=Solved; Length=3 h` in the front matter, or the same as a
-mapping or a list when a value holds a `;`. The value stays in `m.facts` as
-the author wrote it (a string, a dict, a list), so `page_to_md` writes back
-the spelling it read; `cover_facts` in cli.py and `coverFacts` in renderer.js
-are the two readers of it, and the viewer parses a file's raw front matter
-with `factsOfFrontMatter`, the mirror of `_facts_block`. The front-matter
-scanner joins continuation lines with a space, which a mapping cannot be read
-back from, so the lines under an EMPTY `facts:` are kept apart. A sixth fact
-is drawn and reported, never dropped. Held by `test_cover_facts.py` and
-`browser/test_cover_facts.py`.
-
-**Images on consecutive lines are a group; two labelled ones are a pair.**
-No new syntax, so the source reads on GitHub: a run of image lines with
-nothing else in the paragraph stands side by side, words under each. What
-keeps an existing page as it was is what is NOT a group: a blank line
-between, an image inside a link (a README's badges), a hard break, a word in
-the paragraph; and a row whose loaded images are all under 48px tall goes
-back to a line of small print (`__okuSizeImages`). `Before |` / `After |`
-(and Önce/Sonra, Old/New, Eski/Yeni) open the before/after line. A single
-`|` counts for those words only, because alt text holds bars of its own; any
-other label is marked with two. The line is a slider on `touch-action:
-pan-y`, so a vertical swipe over it is the page's scroll. Its CSS is under
-`@media screen`: on paper the frame is a two-column grid. `imageRun` /
-`imageLabel` in renderer.js and `_md_image_runs` / `_image_label` in cli.py
-mirror each other. Held by `browser/test_images_side_by_side.py` and
-`test_image_pairs_check.py`.
+- **Key facts on the cover** (`facts`). Two readers mirror each other: `cover_facts` in cli.py, `coverFacts` in renderer.js. Held by `test_cover_facts.py`, twice.
+- **Images on consecutive lines are a group, two labelled ones a before/after pair.** `imageRun` / `imageLabel` in renderer.js mirror `_md_image_runs` / `_image_label` in cli.py; a single `|` counts only for the known words. Held by `browser/test_images_side_by_side.py`, `test_image_pairs_check.py`.
+- **A code block names its file, lines and language in the info string; a reviewer's note is `annotated-code` with `"notes":"under"`.** A diff with a language holds code in the DOM and its signs in CSS (`__okuDiffOf`). Held by `browser/test_code_names_its_lines.py`, `test_code_fence_info.py`.
 
 **Every figure is one system, and it is drawn at the size it is shown.**
 One drawing unit is one CSS pixel: `_figW` reads the card's content width
