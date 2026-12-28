@@ -69,6 +69,10 @@ SOURCES = {
     # Mermaid's own defaults for a tree are black names and black lines, on
     # a dark page black on black.
     "tree": ('treeView-beta\n    "proje"\n        "kaynak"\n            "ana.py"\n        "belgeler"\n'),
+    # Mermaid's venn colours are its own, made for a white page.
+    "venn": (
+        'venn-beta\n  title "Beceriler"\n  set A["Çizim"]\n  set B["Yazım"]\n  set C["Ölçüm"]\n  union A,B["Belge"]\n'
+    ),
     # C4 writes every element's words in white, inline and !important:
     # the kit can only choose the fills. Relationship and boundary words
     # are literal #444444 / black attributes.
@@ -96,6 +100,7 @@ MARKS = {
     "xychart": (".plot rect, .plot path", "fill"),
     "radar": ("[class*='radarCurve-']", "stroke"),
     "tree": (".treeView-node-line", "stroke"),
+    "venn": (".venn-circle path", "stroke"),
 }
 
 MOUNT = """([id, src]) => {

@@ -17091,6 +17091,11 @@ var __mermaidLoader = (function () {
       labelFontSize: '13px', labelColor: t.text, lineColor: t.line, iconColor: t.textSoft,
       descriptionColor: t.textSoft, highlightBg: t.accentSoft, highlightStroke: t.accent,
     };
+    // Venn: a set's name is Mermaid's own tint of the set's colour, and its
+    // default colours are made for a white page.
+    for (var vn = 1; vn <= 8; vn++) v['venn' + vn] = mark(vn - 1);
+    v.vennTitleTextColor = t.text;
+    v.vennSetTextColor = t.text;
     // XY chart: bars and lines are marks.
     v.xyChart = {
       backgroundColor: 'transparent',
