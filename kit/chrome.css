@@ -1583,6 +1583,26 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   margin: 0;
   padding: 2px 4px 0 12px;
 }
+/* The file the code is from, and how much a change changes. Its name is
+   text, for a screen reader and find in page, and stays out of a selection
+   of the code. */
+.okt-code-file {
+  display: inline-flex; align-items: center; gap: 7px;
+  min-width: 0; margin-right: auto; padding-block: 4px;
+  font: 600 var(--fs-sm)/1.3 var(--font-ui); color: var(--text);
+  overflow-wrap: anywhere; user-select: none; -webkit-user-select: none;
+}
+.okt-code-file > span { min-width: 0; }
+.okt-code-file svg { flex: none; width: 15px; height: 15px; color: var(--text-faint); }
+.okt-code-count {
+  display: inline-flex; gap: 8px; margin: 0 auto 0 6px;
+  font: 650 var(--fs-sm)/1.3 var(--font-ui); font-variant-numeric: tabular-nums;
+  white-space: nowrap; user-select: none; -webkit-user-select: none;
+}
+.okt-code-bar:has(> .okt-code-count) > .okt-code-file { margin-right: 0; }
+.okt-diff-plus { color: var(--diff-ins); }
+.okt-diff-minus { color: var(--diff-del); }
+.okt-code-bar:has(> .okt-code-file) > .okt-code-lang { display: none; }
 .okt-code-bar > .okt-code-lang {
   margin-right: auto;
   font: 500 var(--fs-xs) var(--font-ui);
@@ -1594,19 +1614,20 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   pointer-events: none;
   transition: opacity var(--dur-2) var(--ease);
 }
+.okt-code-bar:has(> .okt-code-count) > .okt-code-lang { margin-right: 0; }
 /* No language, no label: with a mouse the row held nothing until the
    buttons came, an empty strip over the code. They stand beside the code
    there, in a column the code does not run into. A finger's buttons are
    always drawn, so its row is never empty and stays. */
 @media (hover: hover) {
-  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang)) {
+  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang, .okt-code-file)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
   }
-  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang)) > .okt-code-bar {
+  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang, .okt-code-file)) > .okt-code-bar {
     grid-area: 1 / 2; min-height: 0; align-items: flex-start; padding: 6px 6px 6px 0;
   }
-  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang)) > pre { grid-area: 1 / 1; padding-top: 16px; }
+  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang, .okt-code-file)) > pre { grid-area: 1 / 1; padding-top: 16px; }
 }
 @media (pointer: coarse) {
   .okt-code-bar { min-height: 44px; }
@@ -3903,6 +3924,36 @@ oku-annotated-code > pre {
   border-radius: 0;
   border-bottom: 1px solid var(--border-soft);
 }
+oku-annotated-code > .okt-pre-host:last-child { border-bottom: 0; }
+/* A reviewer's note, under the line it is about. */
+.okt-code-notes {
+  display: grid; gap: 8px;
+  margin: 8px 0 10px;
+  white-space: normal; word-break: normal;
+}
+.okt-line-hidden + .okt-code-notes { display: none; }
+.okt-code-note {
+  --tone: var(--accent);
+  display: block; min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--border); border-radius: var(--r-sm);
+  background: var(--surface); color: var(--text);
+  font: 400 var(--fs-ui)/1.5 var(--font-ui);
+  overflow-wrap: anywhere;
+}
+.okt-code-note[data-tone="warning"] { --tone: var(--warning); }
+.okt-code-note[data-tone="danger"] { --tone: var(--danger); }
+.okt-code-note[data-tone="success"] { --tone: var(--success); }
+.okt-code-note > b {
+  display: flex; align-items: center; gap: 7px;
+  margin-bottom: 2px;
+  font: 650 var(--fs-sm)/1.4 var(--font-ui);
+}
+.okt-code-note > b::before {
+  content: ""; flex: none;
+  width: 9px; height: 9px; border-radius: 50%;
+  background: var(--tone);
+}
 .okc-anno-marker {
   display: inline-flex;
   align-items: center;
@@ -4147,6 +4198,17 @@ pre[class*="language-"] {
 .token.prefix.deleted  { color: var(--diff-del); font-weight: 800; }
 .token.prefix.inserted { color: var(--diff-ins); font-weight: 800; }
 .okt-code-line:has(:where(.token.deleted))  { background: var(--diff-del-bg); box-shadow: inset 3px 0 var(--diff-del); }
+.okt-code-line.okt-diff-del { background: var(--diff-del-bg); box-shadow: inset 3px 0 var(--diff-del); }
+.okt-code-line.okt-diff-add { background: var(--diff-ins-bg); box-shadow: inset 3px 0 var(--diff-ins); }
+/* The sign stands in a column of its own, so a wrapped line comes back
+   under the code and not under the sign. */
+pre.okt-line-numbered[data-oku-diff] .okt-code-content { position: relative; padding-left: calc(8px + 2ch); }
+[data-oku-diff] .okt-code-content::before { position: absolute; left: 8px; font-weight: 800; }
+[data-oku-diff] .okt-diff-add > .okt-code-content::before { content: "+"; color: var(--diff-ins); }
+[data-oku-diff] .okt-diff-del > .okt-code-content::before { content: "\2212"; color: var(--diff-del); }
+[data-oku-diff] .okt-diff-at > .okt-code-content { color: var(--text-soft); }
+/* The lines the text is about. */
+.okt-code-line.okt-line-mark { background: var(--accent-soft); box-shadow: inset 3px 0 0 var(--accent); }
 .okt-code-line:has(:where(.token.inserted)) { background: var(--diff-ins-bg); box-shadow: inset 3px 0 var(--diff-ins); }
 .token.operator,
 .token.entity,
@@ -5688,6 +5750,10 @@ footer {
      it gone the code moved into its 14px column and printed one letter to
      the line, so the code names its own. */
   pre.okt-line-numbered .okt-code-content { grid-column: 3; }
+  /* A file's name and what a change adds up to are read on paper too. */
+  .okt-code-bar:has(> :is(.okt-code-file, .okt-code-count)) { display: flex !important; min-height: 0; }
+  .okt-code-bar > .okt-wrap-btn { display: none; }
+  .okt-line-hidden + .okt-code-notes { display: grid; }
   /* Nothing to drag on paper: the two stand side by side. */
   .okt-ba-frame { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end; border-radius: 0; }
   /* A block the reader folded prints whole: paper cannot unfold it. */

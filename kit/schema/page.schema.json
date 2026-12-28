@@ -321,6 +321,19 @@
         },
         "lang": {
           "type": "string"
+        },
+        "title": {
+          "type": "string",
+          "description": "The file the code is from, shown in the block's header."
+        },
+        "marks": {
+          "type": "string",
+          "pattern": "^\\s*\\d+\\s*(-\\s*\\d+\\s*)?(,\\s*\\d+\\s*(-\\s*\\d+\\s*)?)*$",
+          "description": "The lines to mark, counted in `src` from 1: '3', '3-5', '1,4-6'."
+        },
+        "diff": {
+          "type": "boolean",
+          "description": "`src` is a diff of `lang` code: each line opens with `+`, `-` or a space. Drawn in the language's colours, the change marked."
         }
       }
     },
@@ -377,9 +390,42 @@
                     "minItems": 1
                   }
                 ]
+              },
+              "title": {
+                "type": "string",
+                "description": "A short heading for a note standing under its line."
+              },
+              "tone": {
+                "enum": [
+                  "note",
+                  "warning",
+                  "danger",
+                  "success"
+                ],
+                "description": "The colour of a note's dot."
               }
             }
           }
+        },
+        "title": {
+          "type": "string",
+          "description": "The file the code is from, shown in the block's header."
+        },
+        "marks": {
+          "type": "string",
+          "pattern": "^\\s*\\d+\\s*(-\\s*\\d+\\s*)?(,\\s*\\d+\\s*(-\\s*\\d+\\s*)?)*$",
+          "description": "The lines to mark, counted in `src` from 1: '3', '3-5', '1,4-6'."
+        },
+        "diff": {
+          "type": "boolean",
+          "description": "`src` is a diff of `lang` code: each line opens with `+`, `-` or a space. Drawn in the language's colours, the change marked."
+        },
+        "notes": {
+          "enum": [
+            "list",
+            "under"
+          ],
+          "description": "Where the annotations stand: `list` (the default) below the code, each with a numbered chip; `under` puts each one under the last line it is about, as a reviewer's note."
         }
       }
     },
@@ -2633,7 +2679,13 @@
               },
               "type": {
                 "type": "string",
-                "enum": ["paper", "rfc", "release", "blog", "other"],
+                "enum": [
+                  "paper",
+                  "rfc",
+                  "release",
+                  "blog",
+                  "other"
+                ],
                 "description": "The icon on the citation's hover card, as an ext-ref entry's. Inferred from the link when absent."
               }
             }

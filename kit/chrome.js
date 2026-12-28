@@ -6296,6 +6296,7 @@ function initReadingAids() {
     // A label stamped before the host existed moves into the row.
     var pill = pre.querySelector(':scope > .okt-code-lang');
     if (pill) bar.insertBefore(pill, bar.firstChild);
+    __okuCodeHead(pre, bar);
     return host;
   }
 
@@ -6319,7 +6320,8 @@ function initReadingAids() {
       btn.type = 'button';
       btn.innerHTML = ICON_CLIPBOARD;
       btn.title = 'Copy code to clipboard';
-      btn.setAttribute('aria-label', 'Copy code to clipboard');
+      if (pre.hasAttribute('data-oku-diff')) btn.title = okuT('Copy the code after the change');
+      btn.setAttribute('aria-label', btn.title);
       bar.appendChild(btn);
       btn.addEventListener('click', function () {
         var code = pre.querySelector('code');
@@ -6484,6 +6486,7 @@ function initReadingAids() {
       // Skip blocks Prism is responsible for — the hook will handle them.
       if (/language-[\w-]+/.test(code.className)) return;
       pre.setAttribute('data-okt-lines-wrapped', '1');
+      if (code.querySelector(':scope > .okt-code-line')) return;
       _hdtWrapCodeLines(code);
     });
   }, 0);
@@ -8381,7 +8384,9 @@ function _hdtAfterPrismHighlight(env) {
     pill.setAttribute('data-language', lang);
     __okuQueueLanguagePillSweep();
   }
-  if (/^(js|javascript|ts|typescript|jsx|tsx|json|json5|css|scss|less)$/.test(lang)) {
+  // Not in a diff: its two versions are interleaved, so a brace may close
+  // the other one's block.
+  if (!pre.hasAttribute('data-oku-diff') && /^(js|javascript|ts|typescript|jsx|tsx|json|json5|css|scss|less)$/.test(lang)) {
     // Skip fold detection on short blocks. A 3-line shell command
     // doesn't benefit from fold markers in the gutter — the chrome
     // costs more attention than the affordance pays back. Threshold
@@ -8493,7 +8498,148 @@ function _okuWrapPendingCodeBlocks() {
   });
 }
 
+/* A line spec, `1-3,5`, as a sorted list of 1-based numbers; what is not
+   one is left out (`oku check` names it). */
+function okuLineSpec(spec) {
+  var out = [];
+  String(spec || '').split(',').forEach(function (part) {
+    var m = /^\s*(\d+)\s*(?:-\s*(\d+)\s*)?$/.exec(part);
+    if (!m) return;
+    var lo = +m[1], hi = Math.min(m[2] ? +m[2] : lo, lo + 9999);
+    for (var i = Math.max(lo, 1); i <= hi; i++) if (out.indexOf(i) < 0) out.push(i);
+  });
+  return out.sort(function (a, b) { return a - b; });
+}
+
+/* ============ A change drawn as code ============ *
+ * A diff that names its language (```diff lang=python) is read twice: the
+ * sign in front of each line goes to the row, and what is left is code. So
+ * the code element holds the program, Prism reads a language it knows, and
+ * the signs are drawn by CSS, in no text and no selection.
+ *
+ * Mirrors `_diff_kinds` in cli.py: `@@` opens a hunk and gives the line
+ * numbers; `---` and `+++` are a file header only as a pair before a hunk,
+ * since `--- x` is also a removed SQL comment. */
+function okuDiffRows(text) {
+  var lines = String(text).replace(/\n$/, '').split('\n');
+  var rows = [], was = 1, now = 1, added = 0, removed = 0, hunk = false;
+  lines.forEach(function (line, i) {
+    var at = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(line);
+    var header = !hunk && (/^(?:diff |index |new file|deleted file|similarity |rename )/.test(line)
+      || (/^--- /.test(line) && /^\+\+\+ /.test(lines[i + 1] || '') && /^@@ /.test(lines[i + 2] || ''))
+      || (/^\+\+\+ /.test(line) && /^--- /.test(lines[i - 1] || '') && /^@@ /.test(lines[i + 1] || '')));
+    if (at) { was = +at[1]; now = +at[2]; hunk = true; }
+    if (at || header || line.charAt(0) === '\\') { rows.push({ kind: '@', text: line, n: '' }); return; }
+    if (hunk && /^diff /.test(line)) { hunk = false; rows.push({ kind: '@', text: line, n: '' }); return; }
+    var sign = line.charAt(0);
+    if (sign === '-') { removed++; rows.push({ kind: '-', text: line.slice(1), n: was++ }); return; }
+    if (sign === '+') { added++; rows.push({ kind: '+', text: line.slice(1), n: now++ }); return; }
+    was++;
+    rows.push({ kind: ' ', text: sign === ' ' ? line.slice(1) : line, n: now++ });
+  });
+  return { rows: rows, added: added, removed: removed };
+}
+
+/* What a reader takes away from a change: the code as it is after it. Where
+   the change leaves nothing, the lines it removed. */
+function okuDiffResult(diff) {
+  function side(keep) {
+    return diff.rows.filter(function (r) { return r.kind === ' ' || r.kind === keep; })
+      .map(function (r) { return r.text; }).join('\n');
+  }
+  return side('+') || side('-');
+}
+
+/* The diff of a code element, read once and the signs taken out of its
+   text; null for any other block. */
+function __okuDiffOf(code) {
+  var pre = code.parentElement;
+  if (code._okuDiff) return code._okuDiff;
+  if (!pre || pre.tagName !== 'PRE' || !pre.hasAttribute('data-oku-diff')) return null;
+  var diff = code._okuDiff = okuDiffRows(code.textContent);
+  code.textContent = diff.rows.map(function (r) { return r.text; }).join('\n');
+  if (!pre.closest('oku-annotated-code')) {
+    pre.setAttribute('data-oku-copy-source', '');
+    pre._okuCopyText = okuDiffResult(diff);
+  }
+  return diff;
+}
+
+/* The block's row says which file this is and how much changed. */
+function __okuCodeHead(pre, bar) {
+  var file = pre.getAttribute('data-oku-file');
+  var code = pre.querySelector(':scope > code');
+  var diff = code && __okuDiffOf(code);
+  var before = bar.querySelector(':scope > :is(.okt-wrap-btn, .copy-btn)');
+  if (file) {
+    var name = document.createElement('span');
+    name.className = 'okt-code-file';
+    name.setAttribute('data-oku-verbatim', '');
+    name.innerHTML = ICON_FILE;
+    name.appendChild(document.createElement('span')).textContent = file;
+    bar.insertBefore(name, before);
+  }
+  if (diff) {
+    var count = document.createElement('span');
+    count.className = 'okt-code-count';
+    count.innerHTML = '<span class="okt-diff-plus">+' + diff.added + '</span><span class="okt-diff-minus">\u2212' + diff.removed + '</span>';
+    bar.insertBefore(count, before);
+  }
+}
+
+/* Each side of a change in its own colours: the old and the new version of
+   every hunk are read as the programs they are, so a string one of them
+   opens does not run into the other. */
+function __okuDiffTokens(code, lines, rows) {
+  var P = window.Prism;
+  var lang = (code.className.match(/language-([\w-]+)/) || [])[1];
+  var grammar = lang && P && P.languages && P.languages[lang];
+  if (!grammar || typeof P.highlight !== 'function') return;
+  function paint(from, to, side) {
+    var held = [];
+    for (var i = from; i < to; i++) if (rows[i].kind === ' ' || rows[i].kind === side) held.push(i);
+    if (!held.length) return;
+    var read = document.createElement('code');
+    read.innerHTML = P.highlight(held.map(function (n) { return rows[n].text; }).join('\n'), grammar, lang);
+    _hdtWrapCodeLines(read);
+    held.forEach(function (n, k) {
+      if (!read.children[k] || (rows[n].kind === ' ' && side === '-')) return;
+      var cell = lines[n].lastChild, made = read.children[k].lastChild;
+      cell.textContent = '';
+      while (made.firstChild) cell.appendChild(made.firstChild);
+      if (k === held.length - 1 && n < lines.length - 1) cell.appendChild(document.createTextNode('\n'));
+    });
+  }
+  var start = 0;
+  for (var i = 0; i <= rows.length; i++) {
+    if (i < rows.length && rows[i].kind !== '@') continue;
+    if (i > start) { paint(start, i, '-'); paint(start, i, '+'); }
+    start = i + 1;
+  }
+}
+
+/* What the author said about this block's lines, on the rows that now
+   exist. Runs after every wrap, because a second Prism pass rebuilds them. */
+function __okuDressLines(code, lines) {
+  var pre = code.parentElement;
+  if (!pre || pre.tagName !== 'PRE') return;
+  if (code._okuDiff) {
+    var rows = code._okuDiff.rows;
+    __okuDiffTokens(code, lines, rows);
+    lines.forEach(function (line, i) {
+      var row = rows[i];
+      if (!row) return;
+      line.classList.add(row.kind === '+' ? 'okt-diff-add' : row.kind === '-' ? 'okt-diff-del' : row.kind === '@' ? 'okt-diff-at' : 'okt-diff-same');
+      line.firstChild.setAttribute('data-ln', row.n);
+    });
+  }
+  okuLineSpec(pre.getAttribute('data-oku-marks')).forEach(function (n) {
+    if (lines[n - 1]) lines[n - 1].classList.add('okt-line-mark');
+  });
+}
+
 function _hdtWrapCodeLines(code) {
+  __okuDiffOf(code);
   // Each .okt-code-line is a grid row with three cells:
   //   [.okt-code-ln (number)]  [.okt-fold-marker]  [.okt-code-content]
   //
@@ -8629,6 +8775,7 @@ function _hdtWrapCodeLines(code) {
   Array.prototype.slice.call(code.childNodes).forEach(emit);
   code.innerHTML = '';
   lines.forEach(function (line) { code.appendChild(line); });
+  __okuDressLines(code, lines);
 }
 
 /* Find brace-delimited foldable regions: each line ending with '{',
@@ -19090,6 +19237,29 @@ function okuBareNoteRe(lang) {
   return new RegExp('([ \\t]*)(' + signs.join('|') + ')[ \\t]*((?:\\(\\d+\\)[ \\t]*)+)(?:-->|\\*\\/)?[ \\t]*(?=\\n|$)', 'g');
 }
 
+/* Where a reviewer's note stands: under the last of its `lines`, the line
+   its `(N)` is on, the first line holding its `match`, or the end of the
+   block. The markers have then done their work and leave the code. */
+function okuPlaceNotes(code, annos, bareNote, placed, lineSpec) {
+  var at = {};
+  var lines = code.split('\n').map(function (line, i) {
+    line.replace(/\((\d+)\)/g, function (all, id) { if (placed(all) && !at[id]) at[id] = i + 1; return all; });
+    bareNote.lastIndex = 0;
+    return line
+      .replace(bareNote, function (all, space, sign, ids) { return placed(ids) ? '' : all; })
+      .replace(/\(\d+\)/g, function (all) { return placed(all) ? '' : all; });
+  });
+  var under = {};
+  annos.forEach(function (a) {
+    var own = lineSpec(a.lines).filter(function (n) { return n <= lines.length; });
+    var needle = Array.isArray(a.match) ? a.match[0] : a.match;
+    var found = needle ? lines.findIndex(function (line) { return line.indexOf(needle) >= 0; }) + 1 : 0;
+    var row = own[own.length - 1] || at[String(a.id)] || found || lines.length;
+    (under[row] = under[row] || []).push(a);
+  });
+  return { code: lines.join('\n'), under: under };
+}
+
 class OkuAnnotatedCode extends HTMLElement {
   connectedCallback() {
     // Same re-init guard as OkuChart / OkuDiagram: the init below wipes
@@ -19136,16 +19306,23 @@ class OkuAnnotatedCode extends HTMLElement {
     // A comment that holds markers and nothing else goes with them.
     var bareNote = okuBareNoteRe(lang);
     function allPlaced(ids) { return ids.match(/\d+/g).every(function (id) { return annos.some(function (a) { return String(a.id) === id; }); }); }
+    var diff = this.hasAttribute('diff');
+    var notes = this.getAttribute('notes') === 'under' ? okuPlaceNotes(code, annos, bareNote, allPlaced, okuLineSpec) : null;
+    if (notes) code = notes.code;
     this._okuCopyText = code.replace(bareNote, function (all, space, open, ids) { return allPlaced(ids) ? '' : all; });
+    if (diff) this._okuCopyText = okuDiffResult(okuDiffRows(this._okuCopyText));
 
     var pre = document.createElement('pre');
     var codeEl = document.createElement('code');
     if (lang) codeEl.className = 'language-' + lang;
     codeEl.textContent = code;
     pre.appendChild(codeEl);
+    if (this.getAttribute('file')) pre.setAttribute('data-oku-file', this.getAttribute('file'));
+    if (this.getAttribute('marks')) pre.setAttribute('data-oku-marks', this.getAttribute('marks'));
+    if (diff) pre.setAttribute('data-oku-diff', '');
     this.appendChild(pre);
 
-    if (annos.length) {
+    if (annos.length && !notes) {
       var list = document.createElement('ol');
       list.className = 'okc-anno-list';
       annos.forEach(function (a) {
@@ -19169,37 +19346,11 @@ class OkuAnnotatedCode extends HTMLElement {
     var self = this;
     var validIds = annos.reduce(function (acc, a) { acc[String(a.id)] = true; return acc; }, {});
 
-    // Parse `lines: "1-3,5"` into a sorted unique array of 1-based line
-    // numbers. Empty / malformed input → [].
-    function parseLineSpec(spec) {
-      if (!spec) return [];
-      var seen = {};
-      var out = [];
-      String(spec).split(',').forEach(function (part) {
-        part = part.trim();
-        if (!part) return;
-        var dash = part.indexOf('-');
-        if (dash !== -1) {
-          var lo = parseInt(part.slice(0, dash), 10);
-          var hi = parseInt(part.slice(dash + 1), 10);
-          if (lo > 0 && hi >= lo) {
-            for (var i = lo; i <= hi; i++) {
-              if (!seen[i]) { seen[i] = true; out.push(i); }
-            }
-          }
-        } else {
-          var n = parseInt(part, 10);
-          if (n > 0 && !seen[n]) { seen[n] = true; out.push(n); }
-        }
-      });
-      return out.sort(function (a, b) { return a - b; });
-    }
-
     // Per-annotation: { lines: [1-based ints], match: [strings] }.
     // Captures structured target info the markers carry as data attrs.
     var annoTargets = {};
     annos.forEach(function (a) {
-      var lines = parseLineSpec(a.lines);
+      var lines = okuLineSpec(a.lines);
       var match = [];
       if (typeof a.match === 'string' && a.match) match = [a.match];
       else if (Array.isArray(a.match)) match = a.match.filter(function (s) { return typeof s === 'string' && s; });
@@ -19625,7 +19776,28 @@ class OkuAnnotatedCode extends HTMLElement {
        handlers because _hdtWrapCodeLines clones-then-clears the code's
        children; the new buttons in the wrapped lines would be cloneless
        copies with no listeners. */
+    function buildNotes() {
+      if (!codeEl.querySelector(':scope > .okt-code-line')) _hdtWrapCodeLines(codeEl);
+      var rows = codeEl.querySelectorAll(':scope > .okt-code-line');
+      Object.keys(notes.under).forEach(function (n) {
+        var box = document.createElement('span');
+        box.className = 'okt-code-notes';
+        notes.under[n].forEach(function (a) {
+          var note = box.appendChild(document.createElement('span'));
+          note.className = 'okt-code-note';
+          note.setAttribute('role', 'note');
+          note.setAttribute('data-oku-verbatim', '');
+          note.setAttribute('data-tone', /^(warning|danger|success)$/.test(a.tone) ? a.tone : 'note');
+          if (a.title) note.appendChild(document.createElement('b')).textContent = a.title;
+          note.appendChild(document.createElement('span')).innerHTML = a.content || '';
+        });
+        rows[n - 1].after(box);
+      });
+      // The notes are in the code element now; see buildMarkers.
+      self._okuMarkersBuilt = true;
+    }
     function buildMarkers() {
+      if (notes) { buildNotes(); return; }
       prepareLineSlots();
       injectSubstringMarks(); // wrap `match` occurrences BEFORE injecting (N) markers
       injectMarkers();        // walks text nodes inside per-line spans

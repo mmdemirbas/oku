@@ -166,6 +166,20 @@ Kod blokları. `language` bilgilendirme amaçlıdır; işleyici iç `<code>` ö�
 {"code":{"k":"code","src":"{\n  \"kind\": \"code\",\n  \"language\": \"python\",\n  \"source\": \"def hello():\\n    print('world')\"\n}","lang":"json"},"output":"```python\ndef hello():\n    print('world')\n```"}
 ```
 
+Çitin bilgi satırı iki şey daha söyler. GitHub ikisini de yok sayar, yani kaynak orada da okunur. `title="src/rooms.py"` dosyanın adını bloğun başlığına koyar. `{2-3}` satırları işaretler: `{1,4-6}` gibi, 1'den sayılan satırlar ve aralıklar.
+
+```oku-example
+{"code":{"k":"code","src":"```python title=\"src/rooms.py\" {2-3}\ndef book(room, night):\n    with lock(room.no, night):\n        if room.taken(night):\n            raise Taken(room.no)\n        return Booking(room.no, night)\n```","lang":"markdown"},"output":"```python title=\"src/rooms.py\" {2-3}\ndef book(room, night):\n    with lock(room.no, night):\n        if room.taken(night):\n            raise Taken(room.no)\n        return Booking(room.no, night)\n```"}
+```
+
+Bir değişiklikte dili `diff` çitine yazın: `lang=python`. İki taraf da kendi renklerini korur, silinen ve eklenen satırların zemini ayrıdır, başlık bunları sayar. İşaretler kendi sütununda durur, metnin parçası değildir. Satır numaraları dosyanındır: silinen satırda eskisi, ötekilerde yenisi; bir `@@` satırı varsa onun söylediği yerden başlar. Kopyalama düğmesi kodun değişiklikten sonraki hâlini verir. İki anahtarı da taşımayan yalın `diff` çiti yama olarak kalır, kopyalama düğmesi de yamayı verir.
+
+```oku-example
+{"code":{"k":"code","src":"```diff lang=python title=\"src/rooms.py\"\n def book(room, night):\n-    if room.taken(night):\n-        raise Taken(room.no)\n-    return Booking(room.no, night)\n+    with lock(room.no, night):\n+        if room.taken(night):\n+            raise Taken(room.no)\n+        return Booking(room.no, night)\n```","lang":"markdown"},"output":"```diff lang=python title=\"src/rooms.py\"\n def book(room, night):\n-    if room.taken(night):\n-        raise Taken(room.no)\n-    return Booking(room.no, night)\n+    with lock(room.no, night):\n+        if room.taken(night):\n+            raise Taken(room.no)\n+        return Booking(room.no, night)\n```"}
+```
+
+`oku check` blokta olmayan bir satırın işaretlendiğini, dili yazılıp hiçbir satırı değişmeyen bir `diff`i ve bir harfi yanlış yazılmış anahtarı bildirir (`code-info`). Tek bir satır hakkındaki not için [annotated-code](#annotated-code) ve `"notes":"under"` kullanın.
+
 ### annotated-code {#annotated-code}
 
 Numaralı kod açıklamaları. Kaynağın içindeki `(1)` / `(2)` gibi imler, yanlarında numaralı bir yan panelle eşleşen dairesel vurgu rozetlerine dönüşür. Bir rozetin üzerine gelmek, ipucunu satırın ALTINA açar (kodu hiç örtmez) ve gösterdiği satırı vurgular. Rozetle panel öğesi arasında gidip gelmek için tıklayın. İçinde imden başka bir şey olmayan yorum, `# (1)` ya da `// (1)`, hem sayfada hem kopyalama düğmesinin verdiği metinde imle birlikte kalkar.
@@ -174,6 +188,12 @@ Her açıklama ayrıca bir aralık ya da küme işaretlemek için `lines` (1'den
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"annotated-code\",\n  \"language\": \"javascript\",\n  \"source\": \"const x = 1; // (1)\\nfunction greet(name) {\\n  return `Hello, ${name}!`;\\n}\",\n  \"annotations\": [\n    { \"id\": 1, \"content\": \"<code>const</code> blok kapsamlı bir bağ oluşturur.\" },\n    { \"id\": 2, \"content\": \"İşlev gövdesi — 2-4. satırları vurgular.\", \"lines\": \"2-4\" },\n    { \"id\": 3, \"content\": \"Şablon dizgesinde değer yerleştirme.\", \"match\": \"${name}\" }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","src":"const x = 1; // (1)\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}","lang":"javascript","annotations":[{"id":1,"content":"<code>const</code> blok kapsamlı bir bağ oluşturur."},{"id":2,"content":"İşlev gövdesi — bu rozetin üzerine gelmek 2-4. satırları kenar sütununda vurgular.","lines":"2-4"},{"id":3,"content":"Şablon dizgesinde değer yerleştirme — bu rozetin üzerine gelmek <code>${name}</code> parçasını vurgular.","match":"${name}"}]}}
+```
+
+`"notes":"under"` açıklamaları gözden geçirenin notlarına çevirir: her biri ilgili son satırın altında açıkça durur, rozet ve liste yoktur. Notun bir başlığı (`title`) ve başlığın yanındaki noktanın rengini veren bir tonu (`tone`: `note`, `warning`, `danger`, `success`) olabilir. Bloktaki `title`, `marks` ve `"diff":true`, [kod çitindekilerin](#code) aynısıdır. `lines`, diff'te de `src` içindeki satırları yazıldığı sırayla 1'den sayar. Kopyalama düğmesi notları dışarıda bırakır.
+
+```oku-example
+{"code":{"k":"code","src":"{\n  \"lang\": \"python\",\n  \"title\": \"src/rooms.py\",\n  \"diff\": true,\n  \"notes\": \"under\",\n  \"src\": \" def book(room, night):\\n-    if room.taken(night):\\n-        raise Taken(room.no)\\n-    return Booking(room.no, night)\\n+    with lock(room.no, night):\\n+        if room.taken(night):\\n+            raise Taken(room.no)\\n+        return Booking(room.no, night)\",\n  \"annotations\": [\n    {\n      \"id\": 1,\n      \"lines\": \"5-6\",\n      \"title\": \"Önemli\",\n      \"tone\": \"warning\",\n      \"content\": \"Kilit artık sorgudan önce alınıyor. İki kişi aynı odayı aynı gece için ayıramaz.\"\n    }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","lang":"python","title":"src/rooms.py","diff":true,"notes":"under","src":" def book(room, night):\n-    if room.taken(night):\n-        raise Taken(room.no)\n-    return Booking(room.no, night)\n+    with lock(room.no, night):\n+        if room.taken(night):\n+            raise Taken(room.no)\n+        return Booking(room.no, night)","annotations":[{"id":1,"lines":"5-6","title":"Önemli","tone":"warning","content":"Kilit artık sorgudan önce alınıyor. İki kişi aynı odayı aynı gece için ayıramaz."}]}}
 ```
 
 ### Yan yana resimler, önce ve sonra {#images}

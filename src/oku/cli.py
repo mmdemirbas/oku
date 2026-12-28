@@ -1166,6 +1166,26 @@ _FENCE_OPEN_RE = re.compile(r"^([`~]{3,})\s*([\w-]*)([^\n]*)$")
 _FENCE_INFO_ID_RE = re.compile(r"\{#([^\s{}]+)\}")
 
 
+# What a code fence's info string may say after the language. Mirrors
+# `fenceInfo` in renderer.js.
+_FENCE_ATTR_RE = re.compile(r"""(^|\s)(title|lang)=(?:"([^"]*)"|'([^']*)'|([^\s{}"']+))""")
+_FENCE_MARKS_RE = re.compile(r"\{([\d\s,-]+)\}")
+
+
+def fence_info(line: str) -> dict[str, str]:
+    """`title`, `lang` and `marks` of a fence's opening line:
+    ```` ```python title="src/app.py" {3-5} ````."""
+    m = _FENCE_OPEN_RE.match(line)
+    info = (m.group(3) or "") if m else ""
+    out = {"title": "", "lang": "", "marks": ""}
+    for a in _FENCE_ATTR_RE.finditer(info):
+        out[a.group(2)] = (a.group(3) or a.group(4) or a.group(5) or "").strip()
+    marks = _FENCE_MARKS_RE.search(_FENCE_ATTR_RE.sub(r"\1", info))
+    if marks:
+        out["marks"] = re.sub(r"\s+", "", marks.group(1))
+    return out
+
+
 def _fence_close_re(opener: str) -> re.Pattern[str]:
     return re.compile(r"^" + re.escape(opener[0]) + r"{" + str(len(opener)) + r",}\s*$")
 
@@ -3944,6 +3964,110 @@ def _image_size(path: Path) -> tuple[float, float] | None:
     return None
 
 
+def _marks_problem(spec: str, count: int) -> str:
+    """What is wrong with a line spec for a block of `count` lines, or ""."""
+    for part in spec.split(","):
+        m = re.fullmatch(r"\s*(\d+)\s*(?:-\s*(\d+)\s*)?", part)
+        if not m:
+            return f"`{part.strip()}` is not a line or a range of lines"
+        first, last = int(m.group(1)), int(m.group(2) or m.group(1))
+        if first < 1:
+            return "lines count from 1"
+        if last < first:
+            return f"the range `{part.strip()}` ends before it starts"
+        if last > count:
+            return f"line {last} is past the end, the block has {count}"
+    return ""
+
+
+def _diff_kinds(text: str) -> str:
+    """One character per line of a diff: `+`, `-`, a space, or `@` for a
+    hunk or file header. Mirrors `okuDiffRows` in chrome.js."""
+    lines = re.sub(r"\n$", "", text).split("\n")
+    out, hunk = "", False
+    for i, line in enumerate(lines):
+        after = [*lines[i + 1 : i + 3], "", ""]
+        before = lines[i - 1] if i else ""
+        if re.match(r"@@ -\d+(?:,\d+)? \+\d+(?:,\d+)? @@", line):
+            hunk = True
+            out += "@"
+        elif hunk and line.startswith("diff "):
+            hunk = False
+            out += "@"
+        elif line.startswith("\\") or (
+            not hunk
+            and (
+                re.match(r"diff |index |new file|deleted file|similarity |rename ", line)
+                or (line.startswith("--- ") and after[0].startswith("+++ ") and after[1].startswith("@@ "))
+                or (line.startswith("+++ ") and before.startswith("--- ") and after[0].startswith("@@ "))
+            )
+        ):
+            out += "@"
+        else:
+            out += line[:1] if line[:1] in ("-", "+") else " "
+    return out
+
+
+def _code_issues(src: str, *, lang: str, marks: str, diff: bool) -> list[str]:
+    """What is wrong with what a code block says about its own lines."""
+    out = []
+    if marks and (problem := _marks_problem(marks, len(re.sub(r"\n$", "", src).split("\n")))):
+        out.append(f"The marked lines `{marks}` do not fit the code: {problem}.")
+    if diff and not set(_diff_kinds(src)) & {"+", "-"}:
+        out.append(
+            f"This is a diff{f' of {lang}' if lang else ''} and no line in it opens with `+` or `-`, so "
+            "nothing is marked as changed."
+        )
+    return out
+
+
+def _code_fence_issues(text: str) -> list[tuple[str, str, str, str]]:
+    """A code fence whose info string names lines that are not there, a
+    change with nothing changed, or a key one letter off."""
+    lines = text.split("\n")
+    out: list[tuple[str, str, str, str]] = []
+    for lineno, lang, body, _closed in _split_md_fences(text)[1]:
+        if lang in ("mermaid", "math") or lang.startswith("oku-"):
+            continue
+        said = fence_info(lines[lineno - 1])
+        named = bool(said["lang"] or said["title"])
+        found = _code_issues(body, lang=said["lang"], marks=said["marks"], diff=lang == "diff" and named)
+        if said["lang"] and lang != "diff":
+            found.append(
+                f"`lang={said['lang']}` belongs on a ```diff fence, where it names the language the change is "
+                f"in. Here the language is already `{lang or said['lang']}`."
+            )
+        rest = _FENCE_ATTR_RE.sub(" ", (_FENCE_OPEN_RE.match(lines[lineno - 1]) or [""] * 4)[3] or "")
+        for key in re.findall(r"(?:^|\s)([A-Za-z_-]+)=", rest):
+            if near := difflib.get_close_matches(key.lower(), ("title", "lang"), n=1, cutoff=0.6):
+                found.append(f"`{key}=` is not a key a code fence reads. Did you mean `{near[0]}=`?")
+        out.extend(("warning", "code-info", f"line {lineno}", message) for message in found)
+    return out
+
+
+def _annotated_code_issues(blk: dict) -> list[str]:
+    """What a code block written as a payload says about lines it lacks."""
+    src = blk.get("src") if isinstance(blk.get("src"), str) else ""
+    out = _code_issues(
+        src, lang=str(blk.get("lang") or ""), marks=str(blk.get("marks") or ""), diff=blk.get("diff") is True
+    )
+    count = len(src.rstrip("\n").split("\n"))
+    for note in _items(blk.get("annotations")):
+        if not isinstance(note, dict):
+            continue
+        name = f"Annotation {note.get('id')}"
+        lines, match = note.get("lines"), note.get("match")
+        if isinstance(lines, str) and (problem := _marks_problem(lines, count)):
+            out.append(f"{name} points at `{lines}`: {problem}.")
+        needles = [match] if isinstance(match, str) else match if isinstance(match, list) else []
+        out.extend(f"{name} points at `{n}`, which is not in the code." for n in needles if str(n) not in src)
+        if blk.get("notes") == "under" and not lines and not needles and f"({note.get('id')})" not in src:
+            out.append(
+                f"{name} stands under no line: give it `lines`, a `match`, or a `({note.get('id')})` in the code."
+            )
+    return out
+
+
 def _image_pair_issues(text: str, folder: Path) -> list[tuple[str, str, str, str]]:
     """Labelled images that will not open as the before/after pair they are
     written as, and a pair whose shapes differ."""
@@ -5555,7 +5679,7 @@ def check_pages(
                     abs_line=_abs,
                 )
                 str_issues = str_issues + _lint_md_reference_forms(blk, fn_defs, link_defs)
-                str_issues += _image_pair_issues(blk, p.parent)
+                str_issues += _image_pair_issues(blk, p.parent) + _code_fence_issues(blk)
                 for severity, code, loc, message in str_issues:
                     m_line = re.search(r"\bline (\d+)", loc or "")
                     if code == "island-unclosed":
@@ -5661,6 +5785,10 @@ def check_pages(
                     where,
                     "Code block has no `language` field; Prism syntax highlighting and the language pill are skipped.",
                 )
+
+            if kind in ("code", "annotated-code"):
+                for message in _annotated_code_issues(blk):
+                    add(p, "warning", "code-info", where, message, line=base)
 
             # 5b. A display formula KaTeX will refuse draws as an error
             # in place; say so here, at the fence's line.
@@ -8255,7 +8383,14 @@ def _code_langs(block) -> list[tuple[str, int | None]]:
     out: list[tuple[str, int | None]] = []
     if isinstance(block, str):
         _prose, fences = _split_md_fences(block)
-        out += [(lang, lineno) for lineno, lang, _body, _closed in fences if lang]
+        lines = block.split("\n")
+        for lineno, lang, _body, _closed in fences:
+            # A diff that names its language is drawn with that grammar.
+            said = fence_info(lines[lineno - 1]) if lang == "diff" else {}
+            if said.get("lang") or said.get("title"):
+                lang = said["lang"]
+            if lang:
+                out.append((lang, lineno))
         scrubbed = _INLINE_CODE_RE.sub("", _md_fence_mask(block))
         out += [
             (m.group(1), scrubbed[: m.start()].count("\n") + 1)
