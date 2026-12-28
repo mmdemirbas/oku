@@ -318,7 +318,7 @@ def test_the_step_survives_a_new_drawing(browser, dist) -> None:
         page.locator("#yol .okd-steps-next").click()
         page.locator("#yol .okd-steps-next").click()
         before = page.locator("#yol .okd-render svg").get_attribute("id")
-        page.evaluate("() => applyTheme('dark', false)")
+        page.evaluate("() => { applyTheme('dark', false); announceTheme(); }")
         until(
             page,
             "() => { const s = document.querySelector('#yol .okd-render svg'); return s && s.id !== %s && s.hasAttribute('data-okd-stepping'); }"
@@ -420,7 +420,7 @@ def test_an_editor_s_update_keeps_the_step(browser, dist) -> None:
         edited["steps"][1]["text"] = "Site bekliyor."
         body = "## Yol {#yol}\n\nSözler.\n\n" + _fence(edited)
         model = cli.md_to_v2_page("---\ntitle: T\nlang: tr\nlazy_figures: false\n---\n\n" + body)
-        page.evaluate("(p) => window.OkuRenderer.update(p)", model)
+        page.evaluate("(p) => { new OkuRenderer({}).update(p); }", model)
         until(
             page,
             "() => document.querySelector('#yol .okd-render svg[data-okd-stepping]')",
@@ -481,8 +481,11 @@ def test_reduced_motion_steps_without_a_transition(browser, dist) -> None:
     page, close = _open(browser, dist, reduced_motion="reduce")
     try:
         page.locator("#yol .okd-steps-next").click()
-        assert page.evaluate(
-            """() => getComputedStyle(document.querySelector('#yol .okd-render [data-okd-step="off"]')).opacity"""
-        ).startswith("0.2")
+        assert (
+            page.evaluate(
+                """() => parseFloat(getComputedStyle(document.querySelector('#yol .okd-render [data-okd-step="off"]')).transitionDuration)"""
+            )
+            <= 0.001
+        )
     finally:
         close()

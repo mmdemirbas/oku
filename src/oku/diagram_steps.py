@@ -668,7 +668,8 @@ def step_issues(src: str, steps: object) -> list[tuple[str, str, str]]:
     for n, step in enumerate(steps, 1):
         path = step.get("path") if isinstance(step, dict) else None
         if isinstance(path, list):
-            names = [one.strip() if isinstance(one, str) else one for one in path]
+            # Anything else in it is the schema's to report.
+            names = [one.strip() if isinstance(one, str) else one for one in path if type(one) in (str, int)]
             out += [
                 ("warning", "diagram-step-path", f"step {n} {said}") for said in _path_issues(g, names, src)
             ]
