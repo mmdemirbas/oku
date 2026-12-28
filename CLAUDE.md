@@ -296,9 +296,10 @@ he chose takes one reference page's visual system whole. A blue-grey
 canvas (`--bg` #edf1f6, dark #0c1220) under white cards (`--surface`,
 dark #141c2c): the cover is the hero card, each `##` section is a card
 (`main > section`, bleeding outward by `--sec-pad` so the text inside
-keeps the column's edges), and every figure — chart, diagram, table,
-code, compare and step card — is a white sheet with one hairline edge
-(`--border`) at `--r-md` 14px. Before this every element lay on
+keeps the column's edges). A table, a code block, a compare and a step
+card are sheets with one hairline edge (`--border`) at `--r-md` 14px; a
+chart and a diagram are drawn straight on the section's card, and only
+the `calm` style, which has no section cards, gives them a sheet. Before this every element lay on
 one paper and only a line told a figure from the text around it, so a
 page's structure could not be seen before its words were read. One
 elevation system: the hairline, plus a faint two-layer shadow on the

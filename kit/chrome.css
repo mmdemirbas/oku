@@ -8075,9 +8075,9 @@ html[data-oku-changes-hidden][data-oku-unread-hidden] main [data-oku-changed]::b
 /* =====================================================================
  * Section cards
  *
- * Each `##` section is a white card on the canvas, and everything drawn
- * inside one (chart, diagram, table, code, compare and step card) is a
- * sheet with one hairline edge. The structure of a page shows before a
+ * Each `##` section is a white card on the canvas. A table, a code block,
+ * a compare and a step card inside one are sheets with one hairline edge;
+ * a chart and a diagram are drawn straight on the card. The structure of a page shows before a
  * word of it is read.
  *
  * Nothing here clips its content: a table header has to stick to the
