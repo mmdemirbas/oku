@@ -3904,9 +3904,9 @@
       if (cols && cols > 0) {
         const share = 'calc((100% - ' + (cols - 1) * GAP + 'px) / ' + cols + ')';
         grid.style.gridTemplateColumns =
-          'repeat(auto-fit, minmax(max(' + FLOOR + 'px, ' + share + '), 1fr))';
+          'repeat(auto-fit, minmax(min(100%, max(' + FLOOR + 'px, ' + share + ')), 1fr))';
       } else {
-        grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(220px, 1fr))';
+        grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))';
       }
       const childType = block.child_type || 'sparkline';
       /* Panels of one type share their value axis, or 93 to 135 looks as

@@ -92,3 +92,13 @@ def test_a_panel_keeps_inside_its_cell(browser, dist, width):
             assert len({round(c["left"]) for c in grid["cells"]}) == 1, "one under the other"
     else:
         assert len({round(c["left"]) for c in grids[1]["cells"]}) == 2, "two columns where they can be read"
+
+
+def test_a_large_text_size_keeps_them_in_too(browser, dist):
+    """At twice the size a phone's column is narrower than one panel's floor."""
+    page = browser.new_page(viewport={"width": 360, "height": 800})
+    page.add_init_script("localStorage.setItem('oku-text-scale', '2')")
+    page.goto((dist / "standalone" / "p.html").as_uri())
+    page_quiet(page)
+    assert page.evaluate("() => document.documentElement.scrollWidth - innerWidth") <= 1
+    page.close()
