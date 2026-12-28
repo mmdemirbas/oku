@@ -231,13 +231,14 @@ def _show(page, touch: bool, fig: str) -> None:
         )
 
 
-def test_the_pointer_is_put_down_on_a_figure_that_stands_still(view):
+@pytest.mark.parametrize("fig", ["chart-chord", "chart-sankey", "chart-line", "chart-radar"])
+def test_the_pointer_is_put_down_on_a_figure_that_stands_still(view, fig):
     """What failed now and then on CI, made to happen: the figure's corner
     under the band, on a slow machine."""
     page, touch = view
     if touch:
         pytest.skip("no pointer")
-    host = page.locator("#chart-chord").locator("xpath=ancestor-or-self::section").locator(HOSTS).first
+    host = page.locator(f"#{fig}").locator("xpath=ancestor-or-self::section").locator(HOSTS).first
     cdp = page.context.new_cdp_session(page)
     try:
         for under in (20, 40):
@@ -247,7 +248,7 @@ def test_the_pointer_is_put_down_on_a_figure_that_stands_still(view):
                 under,
             )
             cdp.send("Emulation.setCPUThrottlingRate", {"rate": 6})
-            _show(page, touch, "chart-chord")
+            _show(page, touch, fig)
             cdp.send("Emulation.setCPUThrottlingRate", {"rate": 1})
             assert host.evaluate("(h) => h.matches(':hover')"), under
     finally:
