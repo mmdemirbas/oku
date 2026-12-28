@@ -80,8 +80,14 @@ def _tree(root: Path, *, door: bool) -> Path:
         (docs / f"{name}.md").write_text(
             BODY.format(title=title, order=i, lang=lang, filler=filler), encoding="utf-8"
         )
+    (docs / "plain.md").write_text(
+        f"---\ntitle: Plain\nsummary: No sections.\nlang: en\n---\n\n{filler}\n\n{filler}\n", encoding="utf-8"
+    )
     if door:
-        (docs / "index.html").write_text(cli._stub_for("Documentation"), encoding="utf-8")
+        # As `oku init` writes it: the front door's shell carries the manifest.
+        (docs / "index.html").write_text(
+            cli._stub_for("Documentation", inline_manifest=cli.compute_manifest(docs)), encoding="utf-8"
+        )
     cwd = Path.cwd()
     os.chdir(docs)
     try:
@@ -224,6 +230,24 @@ def test_a_reload_keeps_the_way_back(ctx, place):
     _ready(page)
     _press(page)
     page.wait_for_url(start)
+
+
+@pytest.mark.parametrize("how", ["reload", "return"])
+def test_a_page_with_no_section_keeps_the_readers_place(ctx, place, how):
+    """The count is written on the entry, and a browser may drop the scroll
+    offset it keeps there; with no section, nothing else holds the place."""
+    if place.mode == "site":
+        pytest.skip("drawn after a fetch, too late for the browser to scroll it")
+    page = _arrive(ctx, place.outside(place.url("bare", "plain")), "same")
+    page.evaluate("() => window.scrollTo({ top: 900, behavior: 'instant' })")
+    page_quiet(page)
+    if how == "reload":
+        page.reload()
+    else:
+        page.goto(place.outside("about:blank"))
+        page.go_back()
+    _ready(page)
+    until(page, "() => Math.abs(window.scrollY - 900) < 5", what="the reader is where they were")
 
 
 def test_the_section_the_address_already_names_is_no_new_entry(ctx, place):

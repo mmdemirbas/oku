@@ -3507,6 +3507,7 @@ function drawerWasPinned() {
  *   from  is there an entry before the page's first: 0 no, 1 the tab has
  *         a history and nothing says whose, 2 known
  *   ref   may document.referrer be used as the way back
+ *   page  whose entry it is
  * The entry is the one store that survives a reload and a return to it
  * and is different for every place in the history. So every write of
  * `history.state` in this file goes through `write`, which merges.
@@ -3540,16 +3541,37 @@ var __okuBack = (function () {
   function here() { return pageOf(window.location.href); }
 
   function write(patch, url) {
+    if (url !== undefined && pageOf(url) !== seen.page) seen = Object.assign({}, seen, { page: pageOf(url) });
     var state = Object.assign({}, history.state, { okuBack: seen }, patch);
     if (url === undefined) history.replaceState(state, '');
     else history.replaceState(state, '', url);
     seenUrl = window.location.href;
   }
 
+  // The mark on the entry the browser is at, if it is this page's.
+  function marked() {
+    var mark = history.state && history.state.okuBack;
+    return mark && mark.page === here() ? mark : null;
+  }
+
+  // A write as the page is left. WebKit is at the NEXT entry by then, and
+  // a write there would put this page's count on another page.
+  function writeIfHere(patch) {
+    var mark = marked();
+    if (mark && mark.n === seen.n) write(patch);
+  }
+
+  // The mark of the entry after this one, or a new page's first.
+  function after(url) {
+    var page = pageOf(url);
+    return page === seen.page
+      ? { n: seen.n + 1, from: seen.from, ref: seen.ref, page: page }
+      : { n: 0, from: 2, ref: 0, page: page };
+  }
+
   // The state of an entry about to be pushed.
   function next(url) {
-    var same = pageOf(url) === here();
-    seen = same ? { n: seen.n + 1, from: seen.from, ref: seen.ref } : { n: 0, from: 2, ref: 0 };
+    seen = after(url);
     return { okuBack: seen };
   }
   function pushed() { seenUrl = window.location.href; }
@@ -3562,7 +3584,7 @@ var __okuBack = (function () {
   }
 
   function arrive() {
-    var mark = history.state && history.state.okuBack;
+    var mark = marked();
     if (mark) { seen = mark; seenUrl = window.location.href; leaveOn(); return; }
     // The button itself brought the reader here: the page they left is
     // the referrer now, and offering it would send them back and forth.
@@ -3576,7 +3598,7 @@ var __okuBack = (function () {
     // long history and nothing before it. Only a push rules that out.
     var how = window.navigation && window.navigation.activation;
     var pushed = !!(how && how.navigationType === 'push');
-    seen = { n: 0, from: up || history.length < 2 ? 0 : (pushed ? 2 : 1), ref: ref && !up ? 1 : 0 };
+    seen = { n: 0, from: up || history.length < 2 ? 0 : (pushed ? 2 : 1), ref: ref && !up ? 1 : 0, page: here() };
     try { write(); } catch (e) { /* no history here */ }
   }
 
@@ -3585,12 +3607,11 @@ var __okuBack = (function () {
   // drops its state: same URL, same mark.
   function moved() {
     clearTimeout(watch);
-    var mark = history.state && history.state.okuBack;
+    var mark = marked();
     if (mark) { seen = mark; seenUrl = window.location.href; }
     else {
       if (window.location.href !== seenUrl) {
-        var same = pageOf(seenUrl) === here();
-        seen = same ? { n: seen.n + 1, from: seen.from, ref: seen.ref } : { n: 0, from: 2, ref: 0 };
+        seen = after(window.location.href);
       }
       try { write(); } catch (e) { /* no history here */ }
     }
@@ -3672,7 +3693,7 @@ var __okuBack = (function () {
     // or the history is only likely, a press that moved nothing takes the
     // next way out, or takes the button away.
     if (!to.sure) watch = setTimeout(function () {
-      seen = { n: seen.n, from: 0, ref: seen.ref };
+      seen = Object.assign({}, seen, { from: 0 });
       try { write(); } catch (e) { /* no history here */ }
       var other = target();
       if (other && other.href) leaveTo(other.href, other.own); else refresh();
@@ -3742,7 +3763,7 @@ var __okuBack = (function () {
     refresh();
     __okuI18n.load().then(refresh);
   });
-  return { write: write, next: next, pushed: pushed, refresh: refresh, setDoor: setDoor };
+  return { write: write, writeIfHere: writeIfHere, next: next, pushed: pushed, refresh: refresh, setDoor: setDoor };
 })();
 
 /* ============ Hash-based SPA navigation ========================== *
@@ -11639,7 +11660,7 @@ var __okuLanding = (function () {
     if (arrivedAt !== null && window.location.pathname !== arrivedAt) return;
     var el = document.getElementById(named(window.location.hash) || ' ');
     if (!el) return;
-    try { __okuBack.write({ okuTop: el.getBoundingClientRect().top }); } catch (e) { /* no history here */ }
+    try { __okuBack.writeIfHere({ okuTop: el.getBoundingClientRect().top }); } catch (e) { /* no history here */ }
   }
   var stopped = 0;
   window.addEventListener('scroll', function () { clearTimeout(stopped); stopped = setTimeout(keepPlace, 300); }, { passive: true });
