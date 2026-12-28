@@ -352,6 +352,36 @@ def test_closing_the_popup_leaves_nothing_under_the_cursor(opened):
     assert opened.locator(".oku-tooltip").count() == 0
 
 
+def test_a_chip_uncovered_a_moment_after_the_close_stays_quiet(opened):
+    """The same, on the schedule that failed now and then on CI. The browser
+    says "entered" for the chip when it next works out what is under the
+    pointer. Usually that is before the turn in which Escape takes a second
+    look for cards, which then also cancelled this one; now and then it is
+    after. And the controller took any enter within 50ms of the last real
+    move for the reader's, which a fast machine is. Here the enter is made
+    to come late and the clock is stopped, so both always hold."""
+    opened.mouse.move(2, 400)
+    opened.evaluate(
+        """() => { const t = Date.now(); Date.now = () => t;
+          const c = document.createElement('div'); c.id = 'cover'; c.style.cssText = 'position:fixed;inset:0;z-index:99999;display:none';
+          document.body.append(c); }"""
+    )
+    _open(opened, "tiny.png")
+    opened.evaluate("() => { document.getElementById('cover').style.display = 'block'; }")
+    chip_js = "document.querySelector('oku-filepath[path=\"tiny.png\"]')"
+    _wait.until(opened, f"() => !{chip_js}.matches(':hover')", what="the chip covered")
+    opened.keyboard.press("Escape")
+    opened.wait_for_timeout(50)
+    opened.evaluate("() => document.getElementById('cover').remove()")
+    _wait.until(opened, f"() => {chip_js}.matches(':hover')", what="the chip under the pointer again")
+    opened.wait_for_timeout(700)  # outlasting both delays is the assertion
+    assert opened.locator(".oku-tooltip").count() == 0
+    # And a pointer that does move still gets its card.
+    opened.mouse.move(2, 400)
+    opened.hover('oku-filepath[path="tiny.png"] .okt-fp-label')
+    opened.wait_for_selector(".oku-tooltip")
+
+
 def test_the_chip_opens_from_the_keyboard(opened):
     """`role="button"` on anything that is not a `<button>` promises
     keyboard activation the browser does not provide: Enter and Space

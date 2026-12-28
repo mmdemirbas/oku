@@ -8806,14 +8806,15 @@ var __okuTooltip = (function () {
   // elements. Existing attachments keep the wiring they had — acceptable
   // tradeoff vs. listening for matchMedia changes and re-binding.
   function isTouch() { return window.matchMedia('(hover: none)').matches; }
-  /* When the pointer last actually moved. A `mouseenter` with no move
-     behind it is the cursor standing still while the element under it
-     changed — a layer above it closed, or the page scrolled by
-     keyboard. The reader did not reach for the thing now under their
-     cursor, and showing its card there is how a popup they just
-     dismissed comes back as a tooltip. */
-  var lastMove = 0;
-  document.addEventListener('mousemove', function () { lastMove = Date.now(); },
+  /* Where the pointer last moved to. A `mouseenter` at that same place is
+     the cursor standing still while the element under it changed — a
+     layer above it closed, or the page scrolled by keyboard. The reader
+     did not reach for the thing now under their cursor, and showing its
+     card there is how a popup they just dismissed comes back as a
+     tooltip. Places and not times: "a move in the last 50 ms" let the card
+     through when the popup was opened and closed faster than that. */
+  var lastMove = null;
+  document.addEventListener('mousemove', function (ev) { lastMove = ev.clientX + ',' + ev.clientY; },
     { passive: true, capture: true });
   var active = null; // { trigger, tooltip, pinned }
   var hideTimer = null;
@@ -8936,16 +8937,14 @@ var __okuTooltip = (function () {
       trigger.setAttribute('tabindex', '0');
     }
     if (!isTouch()) {
-      trigger.addEventListener('mouseenter', function () {
-        var enteredAt = Date.now();
+      trigger.addEventListener('mouseenter', function (ev) {
+        // The enter comes before the move that caused it, so a pointer
+        // that moved here enters at a place no move has named yet.
+        if (lastMove === ev.clientX + ',' + ev.clientY) return;
         clearTimers();
         showTimer = setTimeout(function () {
-          // Checked here rather than on entry, because a browser is
-          // free to dispatch the enter before the move that caused it —
-          // by the time the delay is up, both have landed. No move at
-          // all means the pointer stood still and a layer above this
-          // element went away. See lastMove.
-          if (lastMove < enteredAt - 50) return;
+          // Still none: the page was loaded under a resting cursor.
+          if (lastMove === null) return;
           show(trigger, false);
         }, SHOW_DELAY);
       });
@@ -9002,7 +9001,7 @@ var __okuTooltip = (function () {
      closes the frame and the card it restores focus into. */
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    if (active) { hideImmediate(); return; }
+    if (active) hideImmediate();
     /* Another handler for this same press can OPEN a card as a side
        effect of what it closes: the lightbox hands focus back to the
        element that opened it, and a focused trigger shows its card. So
