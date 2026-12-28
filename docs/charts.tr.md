@@ -107,7 +107,7 @@ X ekseni sürekli bir nicelik (ya da sıralı bir dizi) olduğunda ve konumu, e�
 
 ### type: scatter {#chart-scatter}
 
-Bir ya da daha çok {x, y} nokta serisi — bağlayıcı çizgi yok, yalnızca noktalar. Nokta başına etiket isteğe bağlıdır (imleç üzerine gelince görünür). Eksenler kendiliğinden ölçeklenir; logaritmik eksen için öğeye x-scale=log / y-scale=log geçirin.
+Bir ya da daha çok {x, y} nokta serisi — bağlayıcı çizgi yok, yalnızca noktalar. Nokta başına etiket isteğe bağlıdır. Grafikte her ada yer yoksa bir kısmı gizlenir: noktanın adını okumak için imleci üzerine getirin, dokunmatik ekranda noktaya ya da yakınına dokunun. Dokunuşa en yakın nokta yanıt verir ve okuma bir sonraki dokunuşa kadar kalır. Eksenler kendiliğinden ölçeklenir; logaritmik eksen için öğeye x-scale=log / y-scale=log geçirin.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"chart\",\n  \"type\": \"scatter\",\n  \"title\": \"Cost vs. impact\",\n  \"x_label\": \"Engineering cost\",\n  \"y_label\": \"User impact\",\n  \"series\": [\n    { \"label\": \"Sample series\", \"data\": [\n      { \"x\": 4, \"y\": 9, \"label\": \"H3\" },\n      { \"x\": 6, \"y\": 8, \"label\": \"S2-inline\" }\n    ]}\n  ]\n}","lang":"json"},"output":{"type":"scatter","title":"Grafik örneği — maliyet ve etki","x_label":"Mühendislik maliyeti","y_label":"Kullanıcı etkisi","series":[{"label":"Engelleyiciler + Yüksek","data":[{"x":4,"y":9,"label":"H3"},{"x":6,"y":8,"label":"S2-inline"},{"x":2,"y":5,"label":"schema-validate"}]},{"label":"Cilalama","data":[{"x":1,"y":2,"label":"L1"},{"x":1,"y":3,"label":"L3"},{"x":1,"y":2,"label":"isTouch"}]}],"k":"chart"}}

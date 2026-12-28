@@ -107,7 +107,7 @@ Use when the x-axis is a continuous quantity (or ordered sequence) and you want 
 
 ### type: scatter {#chart-scatter}
 
-One or more series of {x, y} points — no connecting line, just dots. Per-point label optional (shown on hover). Axes auto-scale; pass x-scale=log / y-scale=log on the element for log axes.
+One or more series of {x, y} points — no connecting line, just dots. Per-point label optional. Where the plot has no room for every name, some are hidden: point at a dot to read its name, or on a touch screen tap on it or near it. The nearest point answers a tap, and the reading stays until the next one. Axes auto-scale; pass x-scale=log / y-scale=log on the element for log axes.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"chart\",\n  \"type\": \"scatter\",\n  \"title\": \"Cost vs. impact\",\n  \"x_label\": \"Engineering cost\",\n  \"y_label\": \"User impact\",\n  \"series\": [\n    { \"label\": \"Sample series\", \"data\": [\n      { \"x\": 4, \"y\": 9, \"label\": \"H3\" },\n      { \"x\": 6, \"y\": 8, \"label\": \"S2-inline\" }\n    ]}\n  ]\n}","lang":"json"},"output":{"type":"scatter","title":"Chart sample — cost vs. impact","x_label":"Engineering cost","y_label":"User impact","series":[{"label":"Showstoppers + High","data":[{"x":4,"y":9,"label":"H3"},{"x":6,"y":8,"label":"S2-inline"},{"x":2,"y":5,"label":"schema-validate"}]},{"label":"Polish","data":[{"x":1,"y":2,"label":"L1"},{"x":1,"y":3,"label":"L3"},{"x":1,"y":2,"label":"isTouch"}]}],"k":"chart"}}

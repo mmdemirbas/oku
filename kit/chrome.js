@@ -11107,6 +11107,7 @@ class OkuChart extends HTMLElement {
     if (oldSvg) oldSvg.remove();
     this._add(document.createRange().createContextualFragment(parts.join('')));
     this._wireInteractivity();
+    if (!drawsConnector) this._wireTapReading(sx, sy);
     if (type !== 'quadrant') {
       this._wireCartesianCursor({
         padLeft: pad.left, padRight: pad.right,
@@ -11258,6 +11259,46 @@ class OkuChart extends HTMLElement {
     svg.addEventListener('mouseleave', function () {
       cursor.setAttribute('visibility', 'hidden');
       if (self._hideCursorTip && !self._tipPinned) self._hideCursorTip();
+    });
+  }
+
+  /* A tap on a scatter names the point it is nearest to, and holds the
+     reading. The cursor's reading answers by x alone, so on a phone, where
+     a crowded plot hides half its names, a finger a few px off a dot read
+     another point's name; and a second tap only took the first one down.
+     Two reaches: a fingertip's 24 CSS px, or the point whose name was
+     tapped. Further out the tap is the cursor's, as before. */
+  _wireTapReading(sx, sy) {
+    var self = this, svg = this.querySelector(':scope > svg.okc-svg'), touch = false;
+    if (!svg) return;
+    svg.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch'; });
+    svg.addEventListener('click', function (e) {
+      if (!touch) return;
+      var ctm = svg.getScreenCTM(), name = e.target.closest && e.target.closest('.okc-point-label'), best = null;
+      if (!ctm) return;
+      (self._series || []).forEach(function (s, i) {
+        (s.data || []).forEach(function (p, j) {
+          var at = new DOMPoint(sx(p.x), sy(p.y)).matrixTransform(ctm), key = i + '-' + j;
+          var d = name && name.getAttribute('data-point-key') === key ? 0 : Math.hypot(at.x - e.clientX, at.y - e.clientY);
+          if (d <= 24 && (!best || d < best.d)) best = { d: d, key: key, s: s, p: p, x: at.x, y: at.y };
+        });
+      });
+      if (!best) return;
+      e.stopPropagation();
+      var held = self._tipPinned && self._tapKey === best.key;
+      self._unpinTip();
+      if (held) return;
+      var line = svg.querySelector('.okc-cartesian-cursor');
+      if (line) line.setAttribute('visibility', 'hidden');
+      self._tapKey = best.key;
+      self._showCursorTip({
+        series: best.s.label || '', label: best.p.label != null ? String(best.p.label) : '',
+        kv: [Object.assign(self._xLabel ? { k: self._xLabel } : { kit: 'x' }, { v: fmtReading(best.p.x) }),
+          Object.assign(self._yLabel ? { k: self._yLabel } : { kit: 'y' }, { v: fmtReading(best.p.y) })]
+      }, best.x, best.y - 8);
+      self._pinTip();
+      // Its own name on the figure too, where the crowd had hidden it.
+      self.querySelectorAll('[data-point-key="' + best.key + '"]').forEach(function (el) { el.classList.add('hovered'); });
     });
   }
 
@@ -14770,7 +14811,12 @@ class OkuChart extends HTMLElement {
       if (pinnedFree) unpinFree();
       else if (pinnedAnchor) unpinRich();
     }
+    // For a reading that is held as it is shown (_wireTapReading).
+    self._pinTip = pinFree;
+    self._unpinTip = unpinAny;
     function unpinFree() {
+      self._tapKey = null;
+      self.querySelectorAll('.hovered').forEach(function (el) { el.classList.remove('hovered'); });
       // Takes the reading down itself rather than delegating to
       // `_hideCursorTip`, which declines unless the CURSOR owns the
       // tooltip — an owner check that exists for a different purpose.
