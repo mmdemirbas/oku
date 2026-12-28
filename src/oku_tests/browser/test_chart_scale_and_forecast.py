@@ -64,19 +64,19 @@ def test_the_reader_turns_the_scale_and_back(browser, dist):
         pressed = "[...el.querySelectorAll('.okc-scale-switch button')].map(b => [b.dataset.scale, b.getAttribute('aria-pressed')])"
         assert ask(page, "log", pressed) == [["linear", "false"], ["log", "true"]]
         says = ask(page, "log", "el.querySelector('.okc-scale-says').textContent")
-        page.locator("section:has(#log) .okc-scale-switch button").first.focus()
+        page.locator("#log .okc-scale-switch button").first.focus()
         page.keyboard.press("Enter")
         assert ask(page, "log", pressed) == [["linear", "true"], ["log", "false"]]
         assert ask(page, "log", HEIGHTS) != before
         assert ask(page, "log", "el.querySelector('.okc-scale-says').textContent") != says
-        page.locator("section:has(#log) .okc-scale-switch button").last.click()
+        page.locator("#log .okc-scale-switch button").last.click()
         assert ask(page, "log", HEIGHTS) == before
 
 
 def test_the_switch_moves_and_ends_where_a_still_one_does(browser, dist):
     with opened(browser, dist, reduced_motion="no-preference") as page:
         page.evaluate(
-            "() => { const el = document.querySelector('section:has(#log) oku-chart'); window.__steps = new Set();"
+            "() => { const el = document.querySelector('#log oku-chart'); window.__steps = new Set();"
             " new MutationObserver(() => { const d = el.querySelector('.okc-dot'); if (d) window.__steps.add(d.getAttribute('cy')); })"
             ".observe(el, { childList: true }); el.querySelector('.okc-scale-switch button').click(); }"
         )
@@ -134,7 +134,7 @@ def test_a_reading_names_the_forecast_and_its_range(browser, dist, served):
             page, "area", """el.querySelector('.okc-dot[data-point-key="0-7"]').getAttribute('aria-label')"""
         )
         assert label.endswith("tahmin, 16800 – 36000")
-        svg = page.locator("section:has(#area) svg.okc-svg").first
+        svg = page.locator("#area svg.okc-svg").first
         svg.scroll_into_view_if_needed()
         box = svg.bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.97, box["y"] + box["height"] * 0.8)
@@ -153,7 +153,7 @@ def test_a_chart_that_asks_for_none_of_it_has_none_of_it(page):
     assert not ask(
         page,
         "plain",
-        "el.querySelector('.okc-scale-switch, .okc-scale-says, .okc-forecast, .okc-note-marks, .okc-notes')",
+        "el.querySelector('.okc-scale-switch, .okc-scale-says, .okc-forecast, .okc-forecast-from, .okc-notes')",
     )
 
 

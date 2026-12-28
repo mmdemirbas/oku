@@ -88,7 +88,7 @@ def test_a_reading_says_the_date_in_the_pages_words(page):
     label = ask(page, "days", "el.querySelector('.okc-dot').getAttribute('aria-label')")
     assert "3 Eylül 2025" in label and "62" in label
     assert "Ocak 2024" in ask(page, "months", "el.querySelector('.okc-dot').getAttribute('aria-label')")
-    svg = page.locator("#days svg.okc-svg, section:has(#days) svg.okc-svg").first
+    svg = page.locator("#days svg.okc-svg").first
     svg.scroll_into_view_if_needed()
     box = svg.bounding_box()
     page.mouse.move(box["x"] + box["width"] * 0.98, box["y"] + box["height"] * 0.5)
@@ -105,7 +105,7 @@ def test_the_first_the_highest_and_the_last_value_are_written(page):
 
 def test_a_zoom_goes_from_months_to_days(browser, dist):
     with opened(browser, dist) as page:
-        svg = page.locator("section:has(#days) svg.okc-svg").first
+        svg = page.locator("#days svg.okc-svg").first
         svg.scroll_into_view_if_needed()
         box = svg.bounding_box()
         page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)

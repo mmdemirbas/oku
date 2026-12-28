@@ -100,7 +100,7 @@ def test_every_note_is_there_in_words_or_as_a_number(page, name):
         """const list = el.querySelector('.okc-notes'), text = (s) => [...el.querySelectorAll(s)].map(e => e.textContent);
         const li = [...list.children].map(l => l.lastChild.textContent);
         return { li, seen: list.getBoundingClientRect().width > 2, numbers: text('.okc-note-no, .okc-bar-no').sort(),
-          words: [...el.querySelectorAll('.okc-note, .okc-bar-note')].map(e => [...(e.children.length ? e.children : [e])].map(c => c.textContent).join(' ').replace(/\\n/g, ' ')).sort() };""",
+          words: [...el.querySelectorAll('.okc-note:not(.okc-note-value), .okc-bar-note')].map(e => [...(e.children.length ? e.children : [e])].map(c => c.textContent).join(' ').replace(/\\n/g, ' ')).sort() };""",
     )
     assert got["li"] == want
     if page.kind == "phone" or name == "grid":
@@ -172,7 +172,7 @@ def test_notes_hold_at_a_larger_text_size(browser, dist):
 
 def test_a_zoom_keeps_the_notes_with_their_points(browser, dist):
     with opened(browser, dist) as page:
-        svg = page.locator("section:has(#line) svg.okc-svg").first
+        svg = page.locator("#line svg.okc-svg").first
         svg.scroll_into_view_if_needed()
         box = svg.bounding_box()
         page.mouse.move(box["x"] + box["width"] * 0.45, box["y"] + box["height"] * 0.4)
@@ -208,7 +208,9 @@ NAMES = ["Ankara", "Izmir", "Bursa", "Adana", "Konya", "Antalya", "Gaziantep", "
 
 
 def _crowd(kind="scatter", **more) -> dict:
-    data = [{"x": 40 + (i * 37 % 11), "y": 50 + (i * 23 % 13), "label": n} for i, n in enumerate(NAMES)]
+    # A knot of eleven in one corner and one far off, which sets the scale.
+    data = [{"x": i * 5 % 11, "y": i * 3 % 7, "label": n} for i, n in enumerate(NAMES)]
+    data[-1] |= {"x": 45, "y": 30}
     return {"type": kind, "title": "T", "series": [{"label": "city", "data": data}], **more}
 
 

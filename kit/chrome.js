@@ -10490,13 +10490,19 @@ function okuTimeTicks(lo, hi, px, grain) {
   return { vals: pick.vals, text: pick.text, eras: eras };
 }
 /* The axis itself: a short mark at each gridline and the two rows. */
-function okuTimeAxis(ticks, x, foot) {
+function okuTimeAxis(ticks, x, foot, W) {
+  // Whole at the figure's edges: a label that would hang over one is held
+  // to its gridline by that side instead.
+  function anchor(at, word, kind) {
+    var half = okuTextW(word, kind) / 2;
+    return at + half > W ? 'end' : at - half < 0 ? 'start' : 'middle';
+  }
   return ticks.vals.map(function (v, i) {
     var px = x(v).toFixed(1);
     return '<line x1="' + px + '" y1="' + foot + '" x2="' + px + '" y2="' + (foot + 5) + '" class="okc-axis"/>' +
-      '<text x="' + px + '" y="' + (foot + 18) + '" text-anchor="middle" class="okc-tick">' + escapeXml(ticks.text[i]) + '</text>';
+      '<text x="' + px + '" y="' + (foot + 18) + '" text-anchor="' + anchor(+px, ticks.text[i], 'tick') + '" class="okc-tick">' + escapeXml(ticks.text[i]) + '</text>';
   }).join('') + ticks.eras.map(function (e) {
-    return '<text x="' + x(e.x).toFixed(1) + '" y="' + (foot + 34) + '" text-anchor="middle" class="okc-tick okc-tick-era">' + escapeXml(e.text) + '</text>';
+    return '<text x="' + x(e.x).toFixed(1) + '" y="' + (foot + 34) + '" text-anchor="' + anchor(x(e.x), e.text, 'value') + '" class="okc-tick okc-tick-era">' + escapeXml(e.text) + '</text>';
   }).join('');
 }
 
@@ -11476,7 +11482,7 @@ class OkuChart extends HTMLElement {
       if (!drawsConnector) parts.push('<line x1="' + pos + '" y1="' + pad.top + '" x2="' + pos + '" y2="' + yFoot + '" class="okc-grid"/>');
       if (!xDates) parts.push('<text x="' + pos + '" y="' + (yFoot + 18) + '" text-anchor="middle" class="okc-tick">' + xText[ti] + '</text>');
     });
-    if (xDates) parts.push(okuTimeAxis(xDates, sx, yFoot));
+    if (xDates) parts.push(okuTimeAxis(xDates, sx, yFoot, W));
     parts.push(okuBaseline(x0, x1, yFoot));
 
     // Quadrants: two reference lines under the data, and the four region
@@ -12248,9 +12254,12 @@ class OkuChart extends HTMLElement {
         rows.push(box);
         at.push(box);
       }
-      if (ahead) put({ kind: 'moment', x: self._from, word: ahead }, okuTextW(ahead.text, 'label'));
-      list.forEach(function (n) {
-        if (n.kind === 'period' || n.kind === 'moment') put(n, numbers ? OKU_NOTE_NO : okuTextW(n.text, 'label'));
+      // From the right: a name stands to the right of its rule, so the rule
+      // of an earlier one passes it by on the way up.
+      var over = list.filter(function (n) { return n.kind === 'period' || n.kind === 'moment'; });
+      if (ahead) over.push({ kind: 'moment', x: self._from, word: ahead });
+      over.sort(function (a, b) { return b.x - a.x; }).forEach(function (n) {
+        put(n, n.word ? okuTextW(n.word.text, 'label') : numbers ? OKU_NOTE_NO : okuTextW(n.text, 'label'));
       });
       var deep = rows.reduce(function (m, b) { return Math.max(m, b.r + 1); }, 0);
       return { at: at, rows: deep, fits: fits && deep <= 3 };
@@ -14571,7 +14580,7 @@ class OkuChart extends HTMLElement {
     function sx(v) { return left + (v - rx.dom[0]) / (rx.dom[1] - rx.dom[0]) * (right - left); }
     function sy(v) { return foot - (v - ry.dom[0]) / (ry.dom[1] - ry.dom[0]) * (foot - top); }
     return { W: W, H: H, left: left, right: right, top: top, foot: foot, sx: sx, sy: sy,
-      axis: (this._xDate ? okuTimeAxis(okuTimeTicks(rx.dom[0], rx.dom[1], right - left, this._xDate), sx, foot) : okuAxisX(xT, sx, top, foot)) + okuAxisY(yT, sy, left, right, yText) + okuBaseline(left, right, foot) +
+      axis: (this._xDate ? okuTimeAxis(okuTimeTicks(rx.dom[0], rx.dom[1], right - left, this._xDate), sx, foot, W) : okuAxisX(xT, sx, top, foot)) + okuAxisY(yT, sy, left, right, yText) + okuBaseline(left, right, foot) +
         (this._yLabel ? '<text x="0" y="' + ((o.above || 0) + 12) + '" class="okc-axis-label">' + escapeXml(okuCut(this._yLabel, W, 'tick')) + '</text>' : '') +
         (this._xLabel ? '<text x="' + right + '" y="' + (foot + 37 + era) + '" text-anchor="end" class="okc-axis-label">' + escapeXml(okuCut(this._xLabel, W, 'tick')) + '</text>' : '') };
   }
@@ -16697,7 +16706,11 @@ function okuBarNotes(host) {
       if (v.w > 2) blocks.push(v);
       after[i] = up ? 0 : blocks.reduce(function (m, b) { return b.y < tracks[i].y - P.y + tracks[i].h && b.y + b.h > tracks[i].y - P.y ? Math.max(m, b.x + b.w) : m; }, 0);
     });
-    var frame = { x1: up ? 0 : 0, x2: home.width / z - P.x - (parseFloat(getComputedStyle(host).paddingRight) || 0), y1: up ? -22 : -2, y2: P.h + (up ? -2 : 2) };
+    // The top of what stands on each column, its number included, and the
+    // top of the first row, whose name may be over its bar.
+    var crown = tracks.map(function (t) { return blocks.reduce(function (m, b) { return b.x < t.x - P.x + t.w && b.x + b.w > t.x - P.x ? Math.min(m, b.y) : m; }, P.h); });
+    var crest = up ? -24 : Math.min(-4, box(rows[0]).y - P.y - 4);
+    var frame = { x1: 0, x2: home.width / z - P.x - (parseFloat(getComputedStyle(host).paddingRight) || 0), y1: up ? -72 : -2, y2: P.h + (up ? -2 : 2) };
 
     var tops = [], items = [], ink = [], fits = true, disc = [{ w: OKU_NOTE_NO, h: OKU_NOTE_NO, cost: 0 }];
     function top(n, i, a, b, rule) {
@@ -16706,8 +16719,8 @@ function okuBarNotes(host) {
       if (rule === null || numbers) x = Math.max(-P.x, Math.min(frame.x2 - w, mid - w / 2)); else x = mid + 6 + w <= frame.x2 ? mid + 6 : mid - 6 - w;
       tops.push({ n: n, i: i, x: x, w: w, mid: mid, rule: rule, r: okuHeadRow(tops, x, w, rule) });
     }
-    notes.forEach(function (n, i) {
-      var item = { n: n, i: i, cands: [] }, shapes = numbers ? disc : shape[n.text] || okuNoteShapes(n.text, up ? Math.min(230, P.w * 0.45) : P.w * 0.8);
+    notes.map(function (n, i) { return { n: n, i: i }; }).sort(function (a, b) { return (b.n.y || 0) - (a.n.y || 0); }).forEach(function (one) {
+      var n = one.n, i = one.i, item = { n: n, i: i, cands: [] }, shapes = numbers ? disc : shape[n.text] || okuNoteShapes(n.text, up ? Math.min(230, P.w * 0.45) : P.w * 0.8);
       if (n.kind === 'period' && n.x === null) n.kind = 'band';
       if (n.kind === 'level' || n.kind === 'band') {
         var a = along(n.y), b = n.kind === 'band' ? along(n.y2) : a;
@@ -16728,8 +16741,11 @@ function okuBarNotes(host) {
         var at = n.kind === 'moment' ? end[n.x] : n.y / max * (up ? P.h : P.w), t = tracks[n.x];
         item.ring = n.kind === 'point';
         if (up) {
-          item.x = t.x - P.x + t.w / 2; item.y = P.h - at;
+          item.x = t.x - P.x + t.w / 2; item.y = item.ring ? P.h - at : crown[n.x];
           item.cands = okuPointSpots(item.x, item.y, shapes, frame, item.ring ? 7 : 3);
+          // Or beside the column, clear of it.
+          var side = blocks.filter(function (b) { return b.row === n.x; }).reduce(function (m, b) { return Math.max(m, b.x + b.w); }, item.x);
+          shapes.forEach(function (s) { item.cands.push({ x: side + 6, y: Math.max(item.y, P.h - end[n.x]) - (item.ring ? s.h / 2 : 0), w: s.w, h: s.h, lines: s.lines, cost: s.cost + 0.5 }); });
         } else {
           item.x = at; item.y = t.y - P.y + t.h / 2;
           shapes.forEach(function (s) { item.cands.push({ x: after[n.x] + (numbers ? 6 : 12), y: item.y - s.h / 2, w: s.w, h: s.h, lines: s.lines, cost: s.cost }); });
@@ -16743,7 +16759,10 @@ function okuBarNotes(host) {
     var deep = tops.reduce(function (m, b) { return Math.max(m, b.r + 1); }, 0);
     if (!numbers && !(fits && deep <= 3 && at.every(function (b) { return b && b.ok; }))) return false;
 
-    var shift = deep * step;
+    // What a column's note takes over the 24px the columns keep.
+    var lift = up ? at.reduce(function (m, b) { return Math.max(m, crest - b.y); }, 0) : 0;
+    crest -= lift;
+    var shift = deep * step + lift;
     head.style.height = shift + 'px';
     [under, over].forEach(function (l) { l.textContent = ''; l.style.top = (P.y + shift) + 'px'; l.style.height = P.h + 'px'; });
     /* A box in the plot: held to its anchor in per cent, the rest in px. */
@@ -16774,7 +16793,7 @@ function okuBarNotes(host) {
     });
     tops.forEach(function (b) {
       // Over the plot; over the 24px the columns keep, too.
-      var y = (up ? -24 : -4) - (b.r + 1) * step;
+      var y = crest - (b.r + 1) * step;
       if (b.rule !== null) put(over, 'okc-bar-level okc-bar-upright', b.rule, b.rule, y + (numbers ? OKU_NOTE_NO : 3), null, P.h - y - (numbers ? OKU_NOTE_NO : 3));
       word(b.i, { x: b.x, y: y + 1 }, b.mid);
     });
