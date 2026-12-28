@@ -6351,9 +6351,10 @@ function initReadingAids() {
     });
   })();
 
-  /* Expand affordance on content images. Hover reveals a small chip at
-     the image's top-right; click opens the image in the shared lightbox
-     overlay. Skip images inside hosts that own their own expand path
+  /* Expand affordance on content images. A small chip at the image's
+     top-right, brought out by hover and always there on a touch screen,
+     opens the image in the shared lightbox overlay; so does the image
+     itself, unless it is a link. Skip images inside hosts that own their own expand path
      (charts, diagrams, tooltips, custom snippets). */
   (function () {
     if (!window.__okuLightbox) return;
@@ -6372,16 +6373,21 @@ function initReadingAids() {
       btn.type = 'button';
       btn.className = 'okt-img-expand';
       btn.innerHTML = ICON_EXPAND;
-      btn.title = 'Expand image';
-      btn.setAttribute('aria-label', 'Expand image');
+      btn.title = okuT('Expand image');
+      btn.setAttribute('aria-label', okuT('Expand image'));
       host.appendChild(btn);
-      btn.addEventListener('click', function () {
+      function enlarge() {
         var big = document.createElement('img');
         big.src = img.currentSrc || img.src;
         big.alt = img.alt || '';
         big.className = 'okt-lightbox-img';
-        __okuLightbox.open(big, { title: img.alt || 'Expanded image' });
-      });
+        __okuLightbox.open(big, { title: img.alt || okuT('Expanded view') });
+      }
+      btn.addEventListener('click', enlarge);
+      if (!img.closest('a, button, [role="button"], [onclick]')) {
+        img.classList.add('okt-img-opens');
+        img.addEventListener('click', enlarge);
+      }
     });
   })();
 

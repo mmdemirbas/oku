@@ -1685,6 +1685,12 @@ pre.okt-wrap .okt-code-content {
 .okt-img-host:hover .okt-img-expand,
 .okt-img-host:focus-within .okt-img-expand,
 .okt-img-expand:focus-visible { opacity: 1; }
+.okt-img-host > .okt-img-opens { cursor: zoom-in; }
+/* No pointer to bring it out: it is there, at a finger's size. */
+@media (hover: none), (pointer: coarse) {
+  .okt-img-expand { opacity: 1; width: 44px; height: 44px; }
+  .okt-img-expand svg { width: 18px; height: 18px; }
+}
 .okt-img-expand:hover {
   color: var(--accent-strong);
   border-color: var(--accent);
