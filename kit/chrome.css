@@ -7080,7 +7080,8 @@ oku-chart .okc-sparkline-cursor { stroke: var(--text-soft); stroke-width: 1; }
 
 /* ---- What is a forecast, and on which scale. ---- */
 oku-chart .okc-note { fill: var(--text); font: var(--okc-font-label); paint-order: stroke fill; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
-:is(oku-chart, .bar-chart) .okc-note-zone { fill: color-mix(in srgb, var(--text) 7%, transparent); }
+oku-chart .okc-note-zone { fill: color-mix(in srgb, var(--text) 7%, transparent); }
+.bar-chart .okc-note-zone { background: color-mix(in srgb, var(--text) 7%, transparent); }
 oku-chart .okc-note-level { stroke: var(--text-soft); stroke-width: 1.5; stroke-dasharray: 5 4; }
 oku-chart .okc-note-rule { stroke: var(--text-soft); stroke-width: 1; }
 oku-chart .okc-note-moment { stroke-width: 1.25; stroke-dasharray: 5 4; }
@@ -7097,6 +7098,11 @@ oku-chart .okc-name-no { pointer-events: none; }
 /* The rows' own font: the room is written in em. */
 .okc-bar-notes { position: absolute; left: 0; right: var(--val-room, 0px); font: var(--okc-font-label); pointer-events: none; }
 .okc-bar-under { z-index: -1; }
+/* A bar's number stands in front of a level that passes through it. */
+.okc-has-notes > .bar-row > .bar-value { position: relative; }
+.okc-has-notes > .bar-row > .bar-value, .okc-has-notes.bar-values-each .bar-fill::after {
+  z-index: 1; text-shadow: 0 0 1px var(--surface), 0 0 2px var(--surface), 0 0 3px var(--surface), 0 0 4px var(--surface);
+}
 /* `2 / -1`: an open end is the card's padding edge to a box out of flow. */
 .bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 2 / -1; }
 .bar-chart-vertical > .okc-bar-notes { grid-column: 1 / -1; right: 0; }
