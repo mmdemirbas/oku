@@ -241,6 +241,10 @@ def test_a_page_with_no_section_keeps_the_readers_place(ctx, place, how):
     page = _arrive(ctx, place.outside(place.url("bare", "plain")), "same")
     page.evaluate("() => window.scrollTo({ top: 900, behavior: 'instant' })")
     page_quiet(page)
+    # WebKit saves the offset a moment after the scroll stops, and shows
+    # nobody when: a reload at once loses it on any page, with or without
+    # the kit's write (6 of 6 each way; 600 ms later, none of 6).
+    page.wait_for_timeout(1000)
     if how == "reload":
         page.reload()
     else:
