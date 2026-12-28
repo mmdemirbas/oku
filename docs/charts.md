@@ -571,6 +571,6 @@ What the panels share:
 
 A panel may set its own `type`. It then shares with the panels of that type only: a line and a bar beside each other keep their own axes. A panel that sets `min`, `max` or `domain` keeps that end, and its data does not stretch the others.
 
-For panels in different units, such as latency beside error rate, ask for `"scales": "separate"`. Each panel is then fitted to its own data, so compare shapes and not heights.
+For panels in different units, such as latency beside error rate, ask for `"scales": "separate"`. Each panel is then fitted to its own data, so compare shapes and not heights. `oku check` warns with `chart-grid-flattened` when the shared scale leaves a panel almost flat. On a phone, panels with axes stand one under the other, since two side by side cannot be read there.
 
 Read left to right: eu-west rising, us-east falling, ap-south compounding, sa-east unchanged. On one axis those four series would cross each other eleven times.

@@ -571,6 +571,6 @@ Panellerin ortak kullandığı şeyler:
 
 Bir panel kendi `type` değerini yazabilir. O zaman yalnızca o türden panellerle ortak ölçek kullanır: yan yana duran bir çizgi ile bir çubuk kendi eksenlerinde kalır. `min`, `max` ya da `domain` yazan panel o ucu korur, verisi de ötekilerin eksenini uzatmaz.
 
-Birimleri farklı paneller için, örneğin gecikmenin yanında hata oranı, `"scales": "separate"` yazın. Her panel kendi verisine göre ölçeklenir; o zaman yükseklikleri değil biçimleri karşılaştırın.
+Birimleri farklı paneller için, örneğin gecikmenin yanında hata oranı, `"scales": "separate"` yazın. Her panel kendi verisine göre ölçeklenir; o zaman yükseklikleri değil biçimleri karşılaştırın. Ortak ölçek bir paneli neredeyse düz bırakıyorsa `oku check`, `chart-grid-flattened` uyarısı verir. Telefonda eksenli paneller alt alta durur, çünkü orada yan yana ikisi okunmaz.
 
 Soldan sağa okuyun: eu-west yükseliyor, us-east düşüyor, ap-south katlanarak artıyor, sa-east değişmiyor. Tek eksende bu dört dizi birbirini on bir kez keserdi.

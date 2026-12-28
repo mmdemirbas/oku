@@ -1845,3 +1845,59 @@ def test_an_island_image_with_no_file_is_reported(tmp_path):
     ]
     assert sorted(i["where"].split()[-1] for i in found) == ["md-yok.png", "yok.png", "zemin.png"], found
     assert {i["line"] for i in found} == {8, 9, 16}, found
+
+
+class TestAChartGridDrawnFlat:
+    """Panels share one scale, so one in another unit is a straight line."""
+
+    BARS = [("Memory (MB)", [1000, 487, 446]), ("Processes", [8, 5, 4])]
+
+    @staticmethod
+    def _found(tmp_path: Path, grid: dict) -> list[dict]:
+        page = {
+            "k": "page",
+            "t": "T",
+            "m": {"summary": "s"},
+            "b": ["## A\n\nWords.", {"k": "chart-grid", **grid}],
+        }
+        return [i for i in _run(page, tmp_path=tmp_path) if i["code"] == "chart-grid-flattened"]
+
+    def _bars(self, **more) -> dict:
+        panels = [
+            {"label": n, "rows": [{"label": str(i), "value": v} for i, v in enumerate(vs)]}
+            for n, vs in self.BARS
+        ]
+        return {"child_type": "bar", "panels": panels, **more}
+
+    def test_the_flat_panel_is_named_with_the_way_out(self, tmp_path):
+        (found,) = self._found(tmp_path, self._bars())
+        assert found["severity"] == "warning"
+        assert "'Processes' uses 0.8% of it" in found["message"] and "Memory" not in found["message"]
+        assert '"scales":"separate"' in found["message"]
+
+    @pytest.mark.parametrize("scales", ["separate", "shared"])
+    def test_an_author_who_chose_is_not_asked_again(self, tmp_path, scales):
+        assert self._found(tmp_path, self._bars(scales=scales)) == []
+
+    def test_a_panel_with_its_own_end_is_not_on_the_shared_scale(self, tmp_path):
+        grid = self._bars()
+        grid["panels"][1]["max"] = 10
+        assert self._found(tmp_path, grid) == []
+
+    def test_panels_of_two_types_do_not_share(self, tmp_path):
+        grid = self._bars()
+        grid["panels"].append({"type": "sparkline", "label": "x", "values": [1, 2]})
+        assert "'x'" not in self._found(tmp_path, grid)[0]["message"]
+
+    @pytest.mark.parametrize(
+        ("kind", "small", "flat"),
+        [("line", [93, 135], False), ("line", [201, 203], True), ("line", [7, 7], False)],
+    )
+    def test_a_line_is_measured_by_its_own_rise(self, tmp_path, kind, small, flat):
+        """A panel that moves a tenth of the scale is the comparison the grid
+        is for; one that never moves is flat on any scale."""
+        panels = [
+            {"label": n, "series": [{"label": n, "data": [{"x": i, "y": y} for i, y in enumerate(ys)]}]}
+            for n, ys in (("big", [200, 470]), ("small", small))
+        ]
+        assert bool(self._found(tmp_path, {"child_type": kind, "panels": panels})) is flat

@@ -33,6 +33,7 @@ import html as html_lib
 import http.server
 import io
 import ipaddress
+import itertools
 import json
 import math
 import mimetypes
@@ -4683,6 +4684,68 @@ _CHART_ORDERED_PAIRS: dict[str, tuple[str, tuple[tuple[str, str], ...]]] = {
 }
 
 
+# Under this share of the shared value axis a panel's own movement is a few
+# pixels of a 230px plot and reads as a straight line. Set between what was
+# measured on sixteen real grids: the smallest panel of a grid in one unit
+# used 5.8% or more, and of one that mixed units 1.1% or less.
+_FLAT_PANEL_SHARE = 0.04
+
+
+def _is_number(v: object) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _flattened_panels(grid: dict) -> list[tuple[int, str, float]]:
+    """`(index, label, share)` of each panel a shared scale draws flat: its
+    own range against the range of every panel of its type. A grid that
+    says `scales` has answered the question, and a panel with bounds of its
+    own is not on the shared scale. Mirrors `_span` in chrome.js and
+    `_barMax` in renderer.js."""
+    if "scales" in grid:
+        return []
+    ends: dict[str, list[tuple[int, str, float, float]]] = {}
+    for idx, panel in enumerate(_items(grid.get("panels"))):
+        if not isinstance(panel, dict) or {"min", "max", "domain"} & set(panel):
+            continue
+        kind = str(panel.get("type") or grid.get("child_type") or "sparkline")
+        series = [s for s in _items(panel.get("series")) if isinstance(s, dict)]
+        if kind == "bar":
+            found = [r.get("value") for r in _items(panel.get("rows")) if isinstance(r, dict)]
+        elif kind == "grouped-bar":
+            found = [v for s in series for v in _items(s.get("values"))]
+        elif kind == "stacked-bar":
+            lists = [[v if _is_number(v) else 0 for v in _items(s.get("values"))] for s in series]
+            found = [sum(column) for column in itertools.zip_longest(*lists, fillvalue=0)]
+        elif kind == "sparkline":
+            found = _items(panel.get("values"))
+        elif kind in ("line", "area", "scatter", "bubble"):
+            found = [d.get("y") for s in series for d in _items(s.get("data")) if isinstance(d, dict)]
+        else:
+            continue
+        values = [float(v) for v in found if _is_number(v)]
+        if not values:
+            continue
+        # A bar and an area are lengths from zero.
+        floor = [0.0] if kind.endswith("bar") or kind == "area" else []
+        ends.setdefault(kind, []).append(
+            (
+                idx,
+                str(panel.get("label") or panel.get("title") or idx),
+                min(values + floor),
+                max(values + floor),
+            )
+        )
+    flat = []
+    for panels in ends.values():
+        whole = max(hi for *_, hi in panels) - min(lo for *_, lo, _hi in panels)
+        flat += [
+            (idx, label, (hi - lo) / whole)
+            for idx, label, lo, hi in panels
+            if hi > lo and (hi - lo) / whole < _FLAT_PANEL_SHARE
+        ]
+    return sorted(flat)
+
+
 def _chart_shape_issues(blk: dict) -> list[tuple[str, str]]:
     """Chart payload sanity by type — friendlier than the raw schema
     error. Returns (code, message) tuples."""
@@ -5384,6 +5447,20 @@ def check_pages(
                         where,
                         f"{empty_kind} has no `{field}`; it renders as a zero-height gap.",
                     )
+            flat = _flattened_panels(blk) if kind == "chart-grid" else []
+            if flat:
+                add(
+                    p,
+                    "warning",
+                    "chart-grid-flattened",
+                    where,
+                    "Drawn flat on the scale the panels share: "
+                    + ", ".join(
+                        f"panels[{idx}] {label!r} uses {share:.1%} of it" for idx, label, share in flat
+                    )
+                    + '. For panels in different units write `"scales":"separate"`; '
+                    'if the flat panel is the point, write `"scales":"shared"`.',
+                )
             # A table carries its rows either in `rows` or under
             # `groups[].rows`, and counting only the first reported every
             # grouped table on the page as empty.
