@@ -73,6 +73,7 @@ const ICON_MENU = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
 const ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/><line x1="4.5" y1="4.5" x2="6.6" y2="6.6"/><line x1="17.4" y1="17.4" x2="19.5" y2="19.5"/><line x1="4.5" y1="19.5" x2="6.6" y2="17.4"/><line x1="17.4" y1="6.6" x2="19.5" y2="4.5"/></svg>';
 const ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>';
 const ICON_DISPLAY = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/></svg>';
+const ICON_LEAVE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 5 8 12 15 19"/></svg>';
 const ICON_UP = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="12" y1="19" x2="12" y2="5"/><polyline points="5 12 12 5 19 12"/></svg>';
 /* Three-segment width indicator, one segment per mode. Outline boxes;
    CSS fills them left-to-right from body[data-content-width=...] so the
@@ -3486,6 +3487,232 @@ function drawerWasPinned() {
   } catch (e) { return false; }
 }
 
+/* ============ The way back out of a page ============ *
+ * A page opened from an app on a phone's home screen has no browser
+ * around it, so no back button: the reader was stuck on it. This one
+ * stands beside the Contents button, and only where it leads somewhere.
+ * With nowhere to go it is not in the DOM at all.
+ *
+ * Where it leads, in order: the page the reader came from in this tab's
+ * history; the page that opened this tab, when it is of this site; the
+ * tree's front door; the site that opened this tab.
+ *
+ * One press LEAVES THE PAGE. Every section jump adds a history entry, so
+ * a plain history.back() would walk the reader through each heading they
+ * visited. How many entries belong to this page comes from the
+ * Navigation API where the browser has it. Where it does not (an iPhone
+ * before iOS 26.2, a page on an opaque origin), each entry carries the
+ * count itself, in `history.state.okuBack`:
+ *   n     entries of this page before this one
+ *   from  is there an entry before the page's first: 0 no, 1 the tab has
+ *         a history and nothing says whose, 2 known
+ *   ref   may document.referrer be used as the way back
+ * The entry is the one store that survives a reload and a return to it
+ * and is different for every place in the history. So every write of
+ * `history.state` in this file goes through `write`, which merges.
+ *
+ * Not drawn in a frame: whoever embeds the page (the board, a site) has
+ * its own way back, and the frame's history is mixed with theirs. Nor in
+ * an editor's preview, which is not a place one came to.
+ * ---------------------------------------------------------------- */
+var __okuBack = (function () {
+  var UP_KEY = 'oku-went-up';
+  // How long a step nobody vouched for may take before it counts as dead.
+  var DEAD_MS = 4000;
+  var framed;
+  try { framed = window.self !== window.top; } catch (e) { framed = true; }
+  var seen = null;      // the mark of the entry the reader is on
+  var seenUrl = '';
+  var door = null;      // the front door's URL
+  var watch = 0;
+
+  // An entry is known by the page it shows; the legacy `#page.html` form
+  // names another page than its path does.
+  function pageOf(url) {
+    var u;
+    try { u = new URL(url, window.location.href); } catch (e) { return null; }
+    var m = /^#([^:#]+\.html)(?::|$)/.exec(u.hash);
+    if (m) try { u = new URL(__okuDocsRoot + m[1]); } catch (e) { /* keep the path */ }
+    return u.origin + u.pathname.replace(/\/index\.html$/, '/');
+  }
+  function here() { return pageOf(window.location.href); }
+
+  function write(patch, url) {
+    var state = Object.assign({}, history.state, { okuBack: seen }, patch);
+    if (url === undefined) history.replaceState(state, '');
+    else history.replaceState(state, '', url);
+    seenUrl = window.location.href;
+  }
+
+  // The state of an entry about to be pushed.
+  function next(url) {
+    var same = pageOf(url) === here();
+    seen = same ? { n: seen.n + 1, from: seen.from, ref: seen.ref } : { n: 0, from: 2, ref: 0 };
+    return { okuBack: seen };
+  }
+  function pushed() { seenUrl = window.location.href; }
+
+  function sameSite(url) {
+    try {
+      var u = new URL(url);
+      return u.origin === window.location.origin && u.origin !== 'null';
+    } catch (e) { return false; }
+  }
+
+  function arrive() {
+    var mark = history.state && history.state.okuBack;
+    if (mark) { seen = mark; seenUrl = window.location.href; return; }
+    // The button itself brought the reader here: the page they left is
+    // the referrer now, and offering it would send them back and forth.
+    var up = false;
+    try {
+      up = sessionStorage.getItem(UP_KEY) === here();
+      sessionStorage.removeItem(UP_KEY);
+    } catch (e) { /* no storage on an opaque origin */ }
+    var ref = document.referrer && pageOf(document.referrer) !== here();
+    // A page put in the first entry's place, with entries after it, has a
+    // long history and nothing before it. Only the browser's list rules
+    // that out.
+    var nav = window.navigation;
+    var last = !!(nav && nav.currentEntry && nav.currentEntry.index === nav.entries().length - 1);
+    seen = { n: 0, from: up || history.length < 2 ? 0 : (ref && last ? 2 : 1), ref: ref && !up ? 1 : 0 };
+    try { write(); } catch (e) { /* no history here */ }
+  }
+
+  // A fragment followed natively makes an entry with no state. Following
+  // the fragment the address already names replaces the entry instead and
+  // drops its state: same URL, same mark.
+  function moved() {
+    clearTimeout(watch);
+    var mark = history.state && history.state.okuBack;
+    if (mark) { seen = mark; seenUrl = window.location.href; }
+    else {
+      if (window.location.href !== seenUrl) {
+        var same = pageOf(seenUrl) === here();
+        seen = same ? { n: seen.n + 1, from: seen.from, ref: seen.ref } : { n: 0, from: 2, ref: 0 };
+      }
+      try { write(); } catch (e) { /* no history here */ }
+    }
+    refresh();
+  }
+
+  // null where the browser has no list of entries to give.
+  function listed() {
+    var nav = window.navigation;
+    var at = nav && nav.currentEntry ? nav.currentEntry.index : -1;
+    if (at < 0) return null;
+    var entries = nav.entries(), page = here();
+    for (var i = at - 1; i >= 0; i--) {
+      if (!entries[i].url || pageOf(entries[i].url) !== page) return { steps: at - i, sure: true };
+    }
+    return { steps: at + 1, sure: false };
+  }
+
+  function target() {
+    if (framed || window.__okuHost) return null;
+    var inl = window.__okuManifest;
+    if (window.location.protocol === 'file:' && inl && inl.root_abs) return null;   // `oku preview`
+    var list = listed();
+    if (list && list.sure) return list;
+    if (seen.from) return { steps: list ? list.steps : seen.n + 1, sure: seen.from === 2 && (!!list || !seen.n) };
+    var ref = seen.ref ? document.referrer : '';
+    if (ref && sameSite(ref)) return { href: ref };
+    if (door && pageOf(door) !== here()) return { href: door };
+    return ref ? { href: ref } : null;
+  }
+
+  function leaveTo(href) {
+    try { sessionStorage.setItem(UP_KEY, pageOf(href)); } catch (e) { /* see arrive() */ }
+    // In place of this entry: a way back that adds to the history would
+    // make the browser's own Back return here.
+    window.location.replace(href);
+  }
+
+  function press() {
+    // What the reader opened over the page closes first.
+    if (__okuLightbox.depth()) { __okuLightbox.close(); return; }
+    if (__okuDrawerState === 'modal') { setDrawerState('closed'); return; }
+    var to = target();
+    if (!to) { refresh(); return; }
+    if (to.href) { leaveTo(to.href); return; }
+    clearTimeout(watch);
+    // A step past the first entry is refused in silence. Where the count
+    // or the history is only likely, a press that moved nothing takes the
+    // next way out, or takes the button away.
+    if (!to.sure) watch = setTimeout(function () {
+      seen = { n: seen.n, from: 0, ref: seen.ref };
+      try { write(); } catch (e) { /* no history here */ }
+      var other = target();
+      if (other && other.href) leaveTo(other.href); else refresh();
+    }, DEAD_MS);
+    history.go(-to.steps);
+  }
+
+  function refresh() {
+    var chrome = document.querySelector('page-chrome');
+    var toggle = chrome && chrome.querySelector('.drawer-toggle');
+    if (!toggle) return;
+    var btn = chrome.querySelector('.ctrl-btn.page-back');
+    var wanted = !!target();
+    if (wanted && !btn) {
+      btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'ctrl-btn page-back';
+      btn.innerHTML = ICON_LEAVE;
+      btn.addEventListener('click', press);
+      toggle.before(btn);
+    } else if (!wanted && btn) {
+      if (btn === document.activeElement) toggle.focus({ preventScroll: true });
+      btn.remove();
+    }
+    if (wanted) {
+      var word = menuWord('Back');
+      btn.setAttribute('aria-label', word);
+      btn.title = word;
+    }
+    if (document.body.hasAttribute('data-oku-back') !== wanted) {
+      document.body.toggleAttribute('data-oku-back', wanted);
+      if (window.__okuRebuildRail) window.__okuRebuildRail();
+    }
+  }
+
+  /* The tree's front door, from the manifest; a translated page's is the
+     door in its language. A page opened from disk may have been handed
+     over without its tree, and then the door is not beside it: asked
+     first, since a missing file is an error page with no way back. */
+  function setDoor(manifest, base) {
+    if (!manifest || !manifest.home) return;
+    var path = manifest.home;
+    var lang = document.documentElement.getAttribute('data-lang');
+    (manifest.pages || []).forEach(function (p) {
+      if (p && p.path === manifest.home && p.variants && p.variants[lang]) path = p.variants[lang];
+    });
+    var url = new URL(base + path, window.location.href).href;
+    if (window.location.protocol !== 'file:') { door = url; refresh(); return; }
+    if (target() || pageOf(url) === here()) return;
+    var probe = document.createElement('link');
+    probe.rel = 'preload';
+    probe.as = 'script';
+    probe.onload = function () { probe.remove(); door = url; refresh(); };
+    probe.onerror = function () { probe.remove(); };
+    probe.href = url;
+    document.head.appendChild(probe);
+  }
+
+  arrive();
+  window.addEventListener('popstate', moved);
+  window.addEventListener('hashchange', moved);
+  ['beforeunload', 'pagehide'].forEach(function (ev) {
+    window.addEventListener(ev, function () { clearTimeout(watch); });
+  });
+  window.addEventListener('pageshow', function (e) { if (e.persisted) moved(); });
+  window.addEventListener('oku:rendered', function () {
+    refresh();
+    __okuI18n.load().then(refresh);
+  });
+  return { write: write, next: next, pushed: pushed, refresh: refresh, setDoor: setDoor };
+})();
+
 /* ============ Hash-based SPA navigation ========================== *
  * `oku init` only writes docs/index.html on disk. Sub-pages
  * (architecture.html, etc.) live as JSON sources with no .html
@@ -3676,7 +3903,7 @@ window.addEventListener('hashchange', function () {
   if (!parsed.page) return;
   try { window.dispatchEvent(new Event('oku:hash-routing')); } catch (e) { /* ignore */ }
   var target = __okuDocsRoot + parsed.page + (parsed.anchor ? '#' + parsed.anchor : '');
-  try { history.replaceState(null, '', target); } catch (e2) { window.location.href = target; return; }
+  try { __okuBack.write({ okuTop: null }, target); } catch (e2) { window.location.href = target; return; }
   __okuRenderIfNeeded(parsed.page, parsed.anchor).catch(function (err) {
     console.warn('[oku] navigation failed', err);
   });
@@ -3742,7 +3969,8 @@ document.addEventListener('click', function (e) {
   var target = url.pathname + (anchor ? '#' + anchor : '');
   try {
     __okuLanding.keepPlace();
-    history.pushState(null, '', target);
+    history.pushState(__okuBack.next(target), '', target);
+    __okuBack.pushed();
   } catch (err2) {
     // file:// or a sandboxed host that refuses pushState — fall back
     // to a normal full navigation; every page has a real stub.
@@ -4406,6 +4634,7 @@ class PageChrome extends HTMLElement {
     // and re-sync aria here, where the button is finally in the DOM.
     initDrawerPeek();
     syncDrawerButton();
+    __okuBack.refresh();
 
     // Text size, width and theme live in the presentation menu, whose
     // button belongs to the top-right cluster. The cluster is on <body>
@@ -4800,7 +5029,7 @@ function buildTOC(tocList) {
     // on index the hash collapses to empty.
     if (window.scrollY < 80) {
       if (window.location.hash !== pageBase) {
-        try { history.replaceState({ okuTop: null }, '', window.location.pathname + window.location.search + pageBase); } catch (e) { /* ignore */ }
+        try { __okuBack.write({ okuTop: null }, window.location.pathname + window.location.search + pageBase); } catch (e) { /* ignore */ }
         lastHash = pageBase;
       }
       return;
@@ -4811,7 +5040,7 @@ function buildTOC(tocList) {
       return;
     }
     try {
-      history.replaceState({ okuTop: null }, '', window.location.pathname + window.location.search + nextHash);
+      __okuBack.write({ okuTop: null }, window.location.pathname + window.location.search + nextHash);
       lastHash = nextHash;
     } catch (e) { /* ignore in environments without history API */ }
   }
@@ -5077,6 +5306,13 @@ function placeRail(rail) {
   var r = Math.round(right + 12) + 'px';
   if (rail.style.getPropertyValue('--okt-rail-left') !== l) rail.style.setProperty('--okt-rail-left', l);
   if (rail.style.getPropertyValue('--okt-rail-right') !== r) rail.style.setProperty('--okt-rail-right', r);
+  // Under 120px the line, the number and the air around them do not fit;
+  // under 88px the number does not either.
+  var room = window.innerWidth - parseInt(l, 10) - parseInt(r, 10);
+  var tight = room < 88 ? '2' : room < 120 ? '1' : null;
+  if (rail.getAttribute('data-tight') !== tight) {
+    if (tight) rail.setAttribute('data-tight', tight); else rail.removeAttribute('data-tight');
+  }
 }
 
 /* The rail's landmarks in document order, measured and thinned to what
@@ -8573,7 +8809,7 @@ var __okuKitBase = (function () {
   var m = /^#([^:#]+\.html)(?::(.*))?$/.exec(window.location.hash || '');
   if (!m) return;
   var target = __okuDocsRoot + m[1] + (m[2] ? '#' + m[2] : '');
-  try { history.replaceState(null, '', target); } catch (e) { window.location.href = target; }
+  try { __okuBack.write({ okuTop: null }, target); } catch (e) { window.location.href = target; }
 })();
 
 /* Boot stamp — emit once per page so a stale-cached chrome.js is obvious
@@ -11371,7 +11607,7 @@ var __okuLanding = (function () {
     if (arrivedAt !== null && window.location.pathname !== arrivedAt) return;
     var el = document.getElementById(named(window.location.hash) || ' ');
     if (!el) return;
-    try { history.replaceState({ okuTop: el.getBoundingClientRect().top }, ''); } catch (e) { /* no history here */ }
+    try { __okuBack.write({ okuTop: el.getBoundingClientRect().top }); } catch (e) { /* no history here */ }
   }
   var stopped = 0;
   window.addEventListener('scroll', function () { clearTimeout(stopped); stopped = setTimeout(keepPlace, 300); }, { passive: true });
@@ -22130,6 +22366,7 @@ class PageNav extends HTMLElement {
           if (panel) panel.remove();
         }
         __okuLangSwitch.build(inlineManifest);
+        if (here) __okuBack.setDoor(inlineManifest, here.prefix + '/');
         __okuI18n.load().then(function () {
           if (showTree) {
             self._renderTree(inlineManifest, { base: here.prefix + '/', current: here.path });
@@ -22151,6 +22388,7 @@ class PageNav extends HTMLElement {
           // The switch first: it is what stamps `data-lang` on <html>,
           // and both the string table and _renderTree read that.
           __okuLangSwitch.build(manifest);
+          __okuBack.setDoor(manifest, __okuDocsRoot);
           __okuI18n.load().then(function () {
             self._renderTree(manifest);
             self._renderBuild(manifest);

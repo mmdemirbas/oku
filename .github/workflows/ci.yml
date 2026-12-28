@@ -40,8 +40,8 @@ jobs:
       - name: Build
         run: uv run oku build
 
-      - name: Install chromium for browser tests
-        run: uv run playwright install --with-deps chromium
+      - name: Install the browsers for browser tests
+        run: uv run playwright install --with-deps chromium webkit
 
       # OKU_REQUIRE_BROWSER makes the browser package FAIL instead of
       # skip when chromium is missing. Without it a broken install turns
