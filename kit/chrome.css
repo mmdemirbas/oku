@@ -7117,7 +7117,7 @@ oku-chart .okc-name-no { pointer-events: none; }
 /* A bar's number stands in front of a level that passes through it. */
 .okc-has-notes > .bar-row > .bar-value { position: relative; }
 .okc-has-notes > .bar-row > .bar-value, .okc-has-notes.bar-values-each .bar-fill::after {
-  z-index: 1; text-shadow: 0 0 1px var(--surface), 0 0 2px var(--surface), 0 0 3px var(--surface), 0 0 4px var(--surface);
+  z-index: 1; paint-order: stroke fill; -webkit-text-stroke: 5px var(--surface);
 }
 /* `2 / -1`: an open end is the card's padding edge to a box out of flow. */
 .bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 2 / -1; }
