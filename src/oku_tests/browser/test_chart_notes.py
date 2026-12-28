@@ -228,7 +228,7 @@ def test_a_name_with_no_room_is_a_number_with_a_key(browser, names, name):
             name,
             """const no = [...el.querySelectorAll('.okc-name-no')].map(g => [+g.textContent, g.dataset.pointKey]);
             const key = [...el.querySelectorAll('.okc-notes li')].map(l => l.lastChild.textContent);
-            const shown = [...el.querySelectorAll('.okc-point-label:not(.okc-label-hidden)')].map(l => l.textContent);
+            const shown = [...el.querySelectorAll('.okc-point-label:not(.okc-label-hidden)')].map(l => (l.querySelector('title') || l).textContent);
             const boxes = [...el.querySelectorAll('.okc-name-no, .okc-dot, .okc-point-label:not(.okc-label-hidden), .okc-note-no')].map(e => e.getBoundingClientRect());
             let hits = 0;
             el.querySelectorAll('.okc-name-no').forEach(g => { const a = g.getBoundingClientRect(); boxes.forEach(b => {

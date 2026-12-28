@@ -6831,7 +6831,8 @@ oku-chart .okc-name-no { pointer-events: none; }
 /* The rows' own font: the room is written in em. */
 .okc-bar-notes { position: absolute; left: 0; right: var(--val-room, 0px); font: var(--okc-font-label); pointer-events: none; }
 .okc-bar-under { z-index: -1; }
-.bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 2; }
+/* `2 / -1`: an open end is the card's padding edge to a box out of flow. */
+.bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 2 / -1; }
 .bar-chart-vertical > .okc-bar-notes { grid-column: 1 / -1; right: 0; }
 .bar-chart > :is(.okc-bar-head, .okc-notes) { grid-column: 1 / -1; min-width: 0; }
 .okc-bar-notes > * { position: absolute; box-sizing: border-box; }

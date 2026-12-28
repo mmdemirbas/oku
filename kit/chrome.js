@@ -12128,7 +12128,7 @@ class OkuChart extends HTMLElement {
       });
       // No room for a number either: its dot's reading still names it.
       if (!spot) return;
-      if (first) { names.push(el.textContent); key[el.dataset.pointKey] = from + names.length; }
+      if (first) { names.push((el.querySelector('title') || el).textContent); key[el.dataset.pointKey] = from + names.length; }
       el.classList.add('okc-label-hidden');
       placed.push(spot.box);
       var g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
@@ -12185,10 +12185,18 @@ class OkuChart extends HTMLElement {
       return i !== null;
     }
     // A held reading does not hold the figure: the next tap on it moves on.
-    this.addEventListener('pointerdown', function (e) { if (self._tipPinned && e.target.closest('.okc-svg')) self._unpinTip(); }, true);
+    // A figure whose marks are dragged takes the pointer, so its click names
+    // the drawing; what was pressed is what the press began on.
+    var down = null;
+    this.addEventListener('pointerdown', function (e) {
+      down = { i: self._itemAt(e.target), x: e.clientX, y: e.clientY };
+      if (self._tipPinned && e.target.closest('.okc-svg')) self._unpinTip();
+    }, true);
     this.addEventListener('click', function (e) {
       if (!e.target.closest('.okc-svg, .okc-sparkline-row')) return;
-      if (!press(e) && front.near) front.hold(front.near[0]);
+      if (press(e)) return;
+      if (down && down.i !== null && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 5) front.hold(down.i);
+      else if (front.near) front.hold(front.near[0]);
     }, true);
     this.addEventListener('keydown', function (e) {
       if (e.key === 'Escape') { front.near = front.held = null; front.show(true); }
@@ -12207,7 +12215,7 @@ class OkuChart extends HTMLElement {
   _itemAt(el) {
     var says = /--okc-i(\d+)/, m = null;
     for (var n = el; n && n !== this && !m; n = n.parentElement) m = says.exec(n.cloneNode(false).outerHTML);
-    var group = !m && el.closest('.okc-legend-chip, .okc-donut-legend, .okc-waffle-legend, .okc-radar-legend, .okc-hl-group, .okc-treemap-cell');
+    var group = !m && el.closest('.okc-legend-chip, .okc-donut-legend, .okc-waffle-legend, .okc-radar-legend, .okc-hl-group, .okc-treemap-cell, .okc-network-node');
     if (group) m = says.exec(group.innerHTML);
     return m ? +m[1] : null;
   }
@@ -13140,7 +13148,7 @@ class OkuChart extends HTMLElement {
     }
     items.forEach(function (it, i) {
       var from = +it.from || 0, to = +it.to || 0, delta = to - from, fy = sy(from), ty = sy(to);
-      var color = __okuChartPalette[it.color] || (delta >= 0 ? 'var(--chart-pos)' : 'var(--chart-neg)');
+      var color = __okuChartPalette[it.color] || (/^@/.test(it.color) && __okuPickColor(it.color)) || (delta >= 0 ? 'var(--chart-pos)' : 'var(--chart-neg)');
       var pct = from === 0 ? null : Math.round((delta / Math.abs(from)) * 100);
       var payload = Object.assign({
         kv: [
@@ -14706,7 +14714,7 @@ class OkuChart extends HTMLElement {
       var laneTop = top + si * laneH, base = laneTop + laneH - 4, h = laneH - 4, color = s.color ? __okuPickColor(s.color, si) : '', kit = s.label ? null : okuKitWord(['series {0}', si + 1]);
       // A lane is a series: the highlight quietens the others as a whole,
       // since its own marks are transparent slices.
-      parts.push('<g class="okc-series" data-series-idx="' + si + '"><rect x="' + left + '" y="' + laneTop + '" width="' + (right - left) + '" height="' + h + '" class="okc-horizon-lane"/>');
+      parts.push('<g class="okc-series" data-series-idx="' + si + '" data-ink="' + color + '"><rect x="' + left + '" y="' + laneTop + '" width="' + (right - left) + '" height="' + h + '" class="okc-horizon-lane"/>');
       parts.push(kit ? '<text x="' + (left - 12) + '" y="' + (laneTop + h / 2 + 4) + '" text-anchor="end" class="okc-row-label"' + kit.attrs + '>' + escapeXml(kit.text) + '</text>' : fit.text(left - 12, laneTop + h / 2, 'okc-horizon-label', s.label));
       [1, -1].forEach(function (sign) {
         if (sign < 0 && low >= 0) return;
