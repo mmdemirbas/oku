@@ -16529,10 +16529,13 @@ var __okuVisualTools = (function () {
           if (c && c !== 'transparent' && !/, 0\)$/.test(c)) bg = c;
         }
         bg = bg || '#ffffff';
-        var blob = new Blob([xml], { type: 'image/svg+xml;charset=utf-8' });
-        var url = URL.createObjectURL(blob);
+        // A data: URL, not a blob: one. A diagram's words are HTML in a
+        // <foreignObject>, and Chromium will not hand back the pixels of a
+        // picture holding one unless it came from a data: URL.
+        var url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(xml);
         var img = new Image();
-        img.onload = function () {
+        img.onload = function () { try { drawn(); } catch (e) { reject(e); } };
+        var drawn = function () {
           var scale = Math.max(window.devicePixelRatio || 1, 2);
           var canvas = document.createElement('canvas');
           // The title is not part of the drawing, so it is written over it
@@ -16559,7 +16562,6 @@ var __okuVisualTools = (function () {
             lines.forEach(function (line, i) { ctx.fillText(line, M, M + (i + 0.78) * lh); });
           }
           ctx.drawImage(img, M, top, w, h);
-          URL.revokeObjectURL(url);
           canvas.toBlob(function (pngBlob) {
             if (!pngBlob) { reject(new Error('toBlob failed')); return; }
             var a = document.createElement('a');
@@ -16572,7 +16574,7 @@ var __okuVisualTools = (function () {
             resolve();
           }, 'image/png');
         };
-        img.onerror = function (e) { URL.revokeObjectURL(url); reject(e); };
+        img.onerror = reject;
         img.src = url;
       } catch (e) { reject(e); }
     });
