@@ -192,4 +192,6 @@ def test_a_link_in_a_source_is_checked_like_any_other(tmp_path):
 def test_oku_spec_prints_the_fields(capsys):
     assert cli.cmd_spec(argparse.Namespace(name="chart-fields", json=False)) == 0
     out = capsys.readouterr().out
-    assert all(f"{f}: " in out for f in ("subtitle", "source", "highlight", "annotate", "y_scale", "forecast_from"))
+    assert all(
+        f"{f}: " in out for f in ("subtitle", "source", "highlight", "annotate", "y_scale", "forecast_from")
+    )
