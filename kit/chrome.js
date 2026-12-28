@@ -3599,7 +3599,11 @@ var __okuBack = (function () {
     if (framed || window.__okuHost) return null;
     var inl = window.__okuManifest;
     if (window.location.protocol === 'file:' && inl && inl.root_abs) return null;   // `oku preview`
+    // WebKit's list starts over when a document is loaded again (a reload,
+    // a return to it), so a list shorter than the entry's own count has
+    // lost some.
     var list = listed();
+    if (list && list.steps <= seen.n) list = null;
     if (list && list.sure) return list;
     if (seen.from) return { steps: list ? list.steps : seen.n + 1, sure: seen.from === 2 && (!!list || !seen.n) };
     var ref = seen.ref ? document.referrer : '';
