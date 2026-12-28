@@ -253,7 +253,7 @@ Top-level only. Highlighted opener box with optional `title`, a `summary` line, 
 
 ### compare-grid {#compare-grid}
 
-Side-by-side cards. `verdict` is `good`, `bad`, or `neutral` — sets the top-border color.
+Side-by-side cards. `verdict` is `good`, `bad`, or `neutral` — sets the top-border color. Two cards stand side by side and three in one row; past that they go two by two, and a last one alone fills its row. On a phone they stack.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"compare-grid\",\n  \"cards\": [\n    { \"verdict\": \"bad\",  \"title\": \"Before\", \"content\": \"...\" },\n    { \"verdict\": \"good\", \"title\": \"After\",  \"content\": \"...\" }\n  ]\n}","lang":"json"},"output":{"k":"compare-grid","cards":[{"t":"Authored HTML (v1)","b":"Hand-written tags. Tree-edits via string ops. AI tooling brittle.","verdict":"bad"},{"t":"Authored JSON","b":"Structured tree. Atomic edits. JSON.parse is the contract.","verdict":"good"}]}}

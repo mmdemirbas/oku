@@ -253,7 +253,7 @@ Yalnızca üst düzeyde kullanılır. İsteğe bağlı `title`, bir `summary` sa
 
 ### compare-grid {#compare-grid}
 
-Yan yana kartlar. `verdict` değeri `good`, `bad` ya da `neutral` olur — üst kenarlığın rengini belirler.
+Yan yana kartlar. `verdict` değeri `good`, `bad` ya da `neutral` olur — üst kenarlığın rengini belirler. Üç kart tek satırı paylaşır; daha fazlası ikişer ikişer dizilir ve tek kalan sonuncu, satırını doldurur. Telefonda alt alta gelirler.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"compare-grid\",\n  \"cards\": [\n    { \"verdict\": \"bad\",  \"title\": \"Önce\", \"content\": \"...\" },\n    { \"verdict\": \"good\", \"title\": \"Sonra\", \"content\": \"...\" }\n  ]\n}","lang":"json"},"output":{"k":"compare-grid","cards":[{"t":"Elle yazılan HTML (v1)","b":"Elle yazılmış etiketler. Ağaç düzenlemeleri dizge işlemleriyle. Yapay zekâ araçları için kırılgan.","verdict":"bad"},{"t":"Yazılan JSON","b":"Yapılandırılmış ağaç. Atomik düzenlemeler. Sözleşme JSON.parse'tır.","verdict":"good"}]}}

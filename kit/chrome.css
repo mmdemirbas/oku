@@ -4977,6 +4977,9 @@ table tbody tr[tabindex] {
   gap: 12px; margin: 24px 0;
 }
 .kpi-grid:has(> :nth-child(2):last-child) { --kpi-cols: 2; }
+/* The seventh, or a phone's third: a tile alone under full rows has the row. */
+@media (min-width: 769px) { .kpi-grid > :nth-child(3n + 1):last-child:not(:nth-child(-n + 4)) { grid-column: 1 / -1; } }
+@media (max-width: 768px) { .kpi-grid > :nth-child(odd):last-child:not(:first-child) { grid-column: 1 / -1; } }
 @media (min-width: 769px) { .kpi-grid:has(> :nth-child(4):last-child) { --kpi-cols: 4; } }
 @media (max-width: 768px) { .kpi-grid { --kpi-cols: 2; } }
 .kpi {
@@ -5102,6 +5105,12 @@ ol.okt-timeline::before {
 }
 
 .compare-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; margin: 24px 0; }
+/* Three options are one comparison, so they are one row; a fifth or a
+   seventh has the row it is alone in. */
+@media (min-width: 769px) {
+  .compare-grid:has(> :nth-child(3):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .compare-grid:not(:has(> a.compare-card-link)) > :nth-child(odd):last-child:not(:nth-child(-n + 3)) { grid-column: 1 / -1; }
+}
 /* A grid item defaults to min-width: auto, so it refuses to shrink below
    the widest unbreakable token it contains — one long path, URL or
    percent-encoded string in a card and the whole PAGE scrolls sideways
