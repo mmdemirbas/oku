@@ -17380,6 +17380,16 @@ var __prismLoader = (function () {
   // where languages_path is set.
   var servedLocally = false;
 
+  /* Whether asking for this grammar can only fail: an `oku-` fence name, or
+     a name the local directory says it does not carry. */
+  function cannotServe(lang) {
+    var name = String(lang).toLowerCase();
+    if (/^oku-/.test(name)) return true;
+    var have = servedLocally ? window.__okuPrismCarried : null;
+    if (!have || !have.ids) return false;
+    return have.ids.indexOf((have.aliases && have.aliases[name]) || name) < 0;
+  }
+
   /* `marksSource` says whether this file's outcome is the answer to
      "where did Prism come from". Only the core and the autoloader are:
      they decide what `languages_path` points at. Every later fetch used
@@ -17486,15 +17496,7 @@ var __prismLoader = (function () {
           var _load = window.Prism.plugins.autoloader.loadLanguages;
           if (typeof _load === 'function') {
             window.Prism.plugins.autoloader.loadLanguages = function (langs, success, error) {
-              var want = typeof langs === 'string' ? [langs] : (langs || []);
-              var have = servedLocally ? window.__okuPrismCarried : null;
-              var refused = want.filter(function (l) {
-                var name = String(l);
-                if (/^oku-/.test(name)) return true;
-                if (!have || !have.ids) return false;
-                var id = (have.aliases && have.aliases[name.toLowerCase()]) || name.toLowerCase();
-                return have.ids.indexOf(id) < 0;
-              });
+              var refused = (typeof langs === 'string' ? [langs] : (langs || [])).filter(cannotServe);
               if (refused.length) {
                 if (typeof error === 'function') error(refused);
                 return;
@@ -17561,6 +17563,13 @@ var __prismLoader = (function () {
          * autoloader itself uses while a grammar is in flight. */
         if (window.Prism && window.Prism.hooks) {
           window.Prism.hooks.add('before-sanity-check', function (env) {
+            /* The autoloader's own `complete` hook calls its loader by a
+               local name, so the wrapped loadLanguages above never saw the
+               language on a block: a ```madeup fence asked for a file that
+               is not there. `none` is the one name that hook leaves alone;
+               the block's class, and so its label, stay the author's. */
+            if (!env.grammar && env.language && env.language !== 'none'
+                && cannotServe(env.language.replace(/^diff-(?=.)/i, ''))) env.language = 'none';
             var el = env && env.element;
             var host = el && el.closest && el.closest('oku-annotated-code');
             if (host && host._okuMarkersBuilt) env.code = '';

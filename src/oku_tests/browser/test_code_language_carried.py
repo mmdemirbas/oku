@@ -56,6 +56,27 @@ puts 1
 ```python
 x = 1
 ```
+
+```madeup
+one = 1
+```
+
+```Madeup-Two title="notes.x" {1}
+two = 2
+```
+
+```diff lang=madeupthree
+-three = 2
++three = 3
+```
+
+```diff-madeupfour
++four
+```
+
+```oku-annotated-code
+{"lang":"madeupfive","src":"five = 5","annotations":[{"id":1,"lines":"1","content":"Note."}]}
+```
 """
 
 
@@ -144,6 +165,22 @@ def test_the_kit_does_not_ask_for_a_grammar_that_does_not_exist(opened):
         "the page asked for a component for ```text, which is not a Prism grammar"
     )
     assert tokens.get("text") == 0, "a block with no grammar renders as plain text"
+
+
+def test_a_made_up_language_is_never_asked_for(opened):
+    """```text above cannot show this: Prism has a `text` of its own. A name
+    Prism has never heard of went to the autoloader's own hook, which the
+    refusal did not reach, and every such block was a failed request."""
+    page, url = opened
+    tokens, asked, failed = _read(page, url)
+    assert "prism.min.js" in asked and any(a.startswith("prism-hcl") for a in asked), asked
+    assert [a for a in asked if "madeup" in a.lower()] == [] == [f for f in failed if "prism" in f]
+    named = {k: v for k, v in tokens.items() if "adeup" in k}
+    assert named == {"madeup": 0, "Madeup-Two": 0, "madeupthree": 0, "diff-madeupfour": 0, "madeupfive": 0}
+    wrapped = page.evaluate(
+        "() => [...document.querySelectorAll('pre > code')].every(c => c.querySelector('.okt-code-line'))"
+    )
+    assert wrapped, "a block with no grammar still gets its lines"
 
 
 def test_an_alias_still_reaches_its_grammar(opened):
