@@ -7898,6 +7898,7 @@ figure.okt-numbered {
 }
 figure.okt-numbered > figcaption.okt-numcap {
   margin: 8px 0 0;
+  padding: 0 21px;
   font-size: var(--fs-sm);
   color: var(--text-soft);
   text-align: center;

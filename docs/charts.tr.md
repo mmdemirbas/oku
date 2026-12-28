@@ -562,4 +562,15 @@ Tek bir grafik biçiminin, ortak ölçek üzerinde N panelde yinelenmesi. Panell
 {"code": {"k": "code", "src": "{\n  \"kind\": \"chart-grid\",\n  \"title\": \"Requests per second, by region\",\n  \"cols\": 4,\n  \"child_type\": \"line\",\n  \"panels\": [\n    {\n      \"title\": \"eu-west\",\n      \"series\": [\n        \"...\"\n      ]\n    },\n    {\n      \"title\": \"us-east\",\n      \"series\": [\n        \"...\"\n      ]\n    },\n    {\n      \"title\": \"ap-south\",\n      \"series\": [\n        \"...\"\n      ]\n    },\n    {\n      \"title\": \"sa-east\",\n      \"series\": [\n        \"...\"\n      ]\n    }\n  ]\n}", "lang": "json"}, "output": {"k": "chart-grid", "title": "Requests per second, by region", "cols": 4, "child_type": "line", "panels": [{"title": "eu-west", "series": [{"label": "rps", "data": [{"x": 1, "y": 41}, {"x": 2, "y": 44}, {"x": 3, "y": 52}, {"x": 4, "y": 61}, {"x": 5, "y": 58}, {"x": 6, "y": 66}]}]}, {"title": "us-east", "series": [{"label": "rps", "data": [{"x": 1, "y": 88}, {"x": 2, "y": 84}, {"x": 3, "y": 79}, {"x": 4, "y": 71}, {"x": 5, "y": 64}, {"x": 6, "y": 55}]}]}, {"title": "ap-south", "series": [{"label": "rps", "data": [{"x": 1, "y": 12}, {"x": 2, "y": 19}, {"x": 3, "y": 31}, {"x": 4, "y": 47}, {"x": 5, "y": 66}, {"x": 6, "y": 90}]}]}, {"title": "sa-east", "series": [{"label": "rps", "data": [{"x": 1, "y": 22}, {"x": 2, "y": 23}, {"x": 3, "y": 21}, {"x": 4, "y": 24}, {"x": 5, "y": 22}, {"x": 6, "y": 23}]}]}]}}
 ```
 
+Panellerin ortak kullandığı şeyler:
+
+- **Değer ekseni.** Aynı türden paneller, hepsini içine alan aralıkta çizilir. x'in sayı olduğu türlerde (scatter, line, histogram, gantt) x ekseni de ortaktır.
+- **Renk tonu.** Isı haritası, takvim, karo harita ve hexbin için: bir renk her panelde aynı sayıyı gösterir.
+- **Ad başına bir eksen.** Radar, scatter-matrix ve parallel-coordinates için: etiketi ya da anahtarı aynı olan eksenler aralığını paylaşır.
+- **Hiçbir şey**, değer ekseni olmayan türlerde: bütünün payları (donut, pie, waffle, funnel, treemap, sunburst, marimekko, pareto), sıralamalar (bump), ağlar (network, sankey, chord, arc-diagram) ve uçlarını sizin yazdığınız gauge ile bullet.
+
+Bir panel kendi `type` değerini yazabilir. O zaman yalnızca o türden panellerle ortak ölçek kullanır: yan yana duran bir çizgi ile bir çubuk kendi eksenlerinde kalır. `min`, `max` ya da `domain` yazan panel o ucu korur, verisi de ötekilerin eksenini uzatmaz.
+
+Birimleri farklı paneller için, örneğin gecikmenin yanında hata oranı, `"scales": "separate"` yazın. Her panel kendi verisine göre ölçeklenir; o zaman yükseklikleri değil biçimleri karşılaştırın.
+
 Soldan sağa okuyun: eu-west yükseliyor, us-east düşüyor, ap-south katlanarak artıyor, sa-east değişmiyor. Tek eksende bu dört dizi birbirini on bir kez keserdi.

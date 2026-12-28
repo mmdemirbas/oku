@@ -10736,7 +10736,75 @@ var __okuWork = (function () {
 })();
 window.__okuBusy = function () { return __okuWork.busy(); };
 
+/* A chart's payload, read off the scripts the renderer left in it. They
+   stay in the document after the chart is drawn, so a panel of a grid can
+   read the others' whether they have been drawn or not. */
+function okuChartData(el) {
+  var out = { _type: okuChartType(el), _extras: {}, _series: [], _xLabel: el.getAttribute('x-label') || '', _yLabel: el.getAttribute('y-label') || '', _error: null };
+  var data = el.querySelector('script[type="application/json"]:not([data-extras])');
+  if (data) { try { out._series = JSON.parse(data.textContent || '[]') || []; } catch (e) { out._error = e; } }
+  // Extras hold type-specific payloads that don't fit the `series`
+  // shape: quadrant reference lines, donut slices, etc.
+  el.querySelectorAll('script[data-extras]').forEach(function (n) {
+    var key = n.getAttribute('data-extras');
+    if (!key) return;
+    try { out._extras[key] = JSON.parse(n.textContent || 'null'); } catch (e) { /* keep as undefined */ }
+  });
+  return out;
+}
+/* Canonical type to internal type. renderer.js does the same before it
+   creates the element; an oku-chart written by hand arrives here with
+   type="plot", "arc" or "bar". */
+function okuChartType(el) {
+  var type = el.getAttribute('type') || 'scatter', mode = (el.getAttribute('mode') || '').toLowerCase();
+  if (type === 'plot') {
+    var marks = (el.getAttribute('marks') || 'dots').toLowerCase().split(',').map(function (s) { return s.trim(); });
+    return marks.indexOf('area') !== -1 ? 'area' : marks.indexOf('line') !== -1 ? 'line' : 'scatter';
+  }
+  if (type === 'arc') return mode === 'pie' ? 'pie' : 'donut';
+  if (type === 'bar' && (mode === 'stacked' || mode === 'grouped')) return mode + '-bar';
+  return type;
+}
+/* Whether the author fixed this end of a chart's own scale. */
+function okuFixedEnd(c, end) {
+  var x = c._extras[c._type] || {};
+  return (Array.isArray(x.domain) && x.domain.length === 2) || (x[end] !== undefined && x[end] !== null);
+}
+
 class OkuChart extends HTMLElement {
+  /* ---- One scale across a chart grid ----
+     A panel is drawn on the scale of every panel of its type in the same
+     grid, so a rise that is twice as large looks twice as large. `_peers`
+     are the others; a chart on its own has none and nothing changes.
+
+     `_pool(read)` is what `read` finds in this chart and in each of its
+     peers; `_span(read)` is the two ends of those numbers. An end an
+     author fixed on a panel (`min`, `max`, `domain`) is that panel's own
+     and does not stretch the others: the renderer puts it over the span
+     as it always did, and here the panel is left out of that end. */
+  _pool(read) {
+    return [].concat.apply([], [this].concat(this._peers || []).map(read));
+  }
+  /* The names of the peers' rows, for a gutter that is one width. */
+  _names(rowsOf) {
+    return [].concat.apply([], (this._peers || []).map(function (c) { return rowsOf(c).map(function (r) { return r.label || ''; }); }));
+  }
+  /* Which axes are named anywhere in the grid: a name on one panel takes
+     its line in all of them, or their plots would differ in height. */
+  _axisNames() {
+    var all = [this].concat(this._peers || []);
+    return { x: all.some(function (c) { return c._xLabel; }), y: all.some(function (c) { return c._yLabel; }) };
+  }
+  _span(read) {
+    var self = this, own = read(this), ends = ['min', 'max'].map(function (end) {
+      var all = own;
+      if (!okuFixedEnd(self, end)) (self._peers || []).forEach(function (c) {
+        if (!okuFixedEnd(c, end)) all = all.concat(read(c).filter(isFinite));
+      });
+      return Math[end].apply(null, all);
+    });
+    return ends;
+  }
   connectedCallback() {
     // Guard against re-init when the host is moved (e.g., relocated
     // into the lightbox stage). connectedCallback fires on every
@@ -10750,55 +10818,25 @@ class OkuChart extends HTMLElement {
   _drawChart() {
     var dataNode = this.querySelector('script[type="application/json"]:not([data-extras])');
     var extrasNodes = this.querySelectorAll('script[data-extras]');
-    var series = [];
-    if (dataNode) {
-      try {
-        series = JSON.parse(dataNode.textContent || '[]');
-      } catch (e) {
-        // An empty box is indistinguishable from a chart of zero rows,
-        // so malformed data used to look like authored emptiness.
-        series = [];
-        window.dispatchEvent(new CustomEvent('oku:warnings', {
-          detail: [{
-            code: 'chart-data-unparseable',
-            msg: 'A chart rendered empty — its data is not valid JSON: ' + (e.message || e),
-            level: 'error'
-          }]
-        }));
-      }
+    var data = okuChartData(this);
+    if (data._error) {
+      // An empty box is indistinguishable from a chart of zero rows,
+      // so malformed data used to look like authored emptiness.
+      window.dispatchEvent(new CustomEvent('oku:warnings', {
+        detail: [{
+          code: 'chart-data-unparseable',
+          msg: 'A chart rendered empty — its data is not valid JSON: ' + (data._error.message || data._error),
+          level: 'error'
+        }]
+      }));
     }
-    // Extras hold type-specific payloads that don't fit the `series`
-    // shape — quadrant reference lines, donut slices, etc.
-    var extras = {};
-    Array.prototype.forEach.call(extrasNodes, function (n) {
-      var key = n.getAttribute('data-extras');
-      if (!key) return;
-      try { extras[key] = JSON.parse(n.textContent || 'null'); } catch (e) { /* keep as undefined */ }
-    });
-    this._series   = series;
-    this._extras   = extras;
-    this._type     = this.getAttribute('type') || 'scatter';
-    // Canonical-type → legacy-alias normalisation. The renderer.js
-    // chart-block dispatcher does this same step before creating the
-    // oku-chart element, but direct DOM creation (or any code that
-    // sets type="plot"/"arc"/"bar" without going through the renderer)
-    // would otherwise leave OkuChart's dispatcher without a matching
-    // branch. Mirror the renderer.js logic so both entry points
-    // converge on the same internal type.
-    var _modeAttr = (this.getAttribute('mode') || '').toLowerCase();
-    var _marksAttr = (this.getAttribute('marks') || '').toLowerCase();
-    if (this._type === 'plot') {
-      var marksList = _marksAttr ? _marksAttr.split(',').map(function (s) { return s.trim(); }) : ['dots'];
-      if (marksList.indexOf('area') !== -1)      this._type = 'area';
-      else if (marksList.indexOf('line') !== -1) this._type = 'line';
-      else                                        this._type = 'scatter';
-    } else if (this._type === 'arc') {
-      this._type = _modeAttr === 'pie' ? 'pie' : 'donut';
-    } else if (this._type === 'bar' && (_modeAttr === 'stacked' || _modeAttr === 'grouped')) {
-      // Not actually rendered here (bar goes through renderer.js), but
-      // keep the mapping consistent if someone reaches this branch.
-      this._type = _modeAttr === 'stacked' ? 'stacked-bar' : 'grouped-bar';
-    }
+    this._series   = data._series;
+    this._extras   = data._extras;
+    this._type     = data._type;
+    var self = this, grid = this.closest('.okt-chart-grid');
+    this._peers = !grid || grid.dataset.scales === 'separate' ? [] :
+      Array.prototype.filter.call(grid.querySelectorAll('oku-chart'), function (el) { return el !== self && okuChartType(el) === self._type; })
+        .map(function (el) { return el._okuData || (el._okuData = okuChartData(el)); });
     this._title    = this.getAttribute('title') || '';
     this._xLabel   = this.getAttribute('x-label') || '';
     this._yLabel   = this.getAttribute('y-label') || '';
@@ -11619,9 +11657,8 @@ class OkuChart extends HTMLElement {
     var cells = x.cells || [];
     if (!cells.length || !cells[0] || !cells[0].length) return;
     var rows = cells.length, cols = cells[0].length;
-    var all = [];
-    cells.forEach(function (r) { r.forEach(function (v) { all.push(+v); }); });
-    var vmin = Math.min.apply(null, all), vmax = Math.max.apply(null, all);
+    var ends = this._span(function (c) { return [].concat.apply([], (c._extras.heatmap || {}).cells || []).map(Number); });
+    var vmin = ends[0], vmax = ends[1];
     if (Array.isArray(x.domain) && x.domain.length === 2) { vmin = +x.domain[0]; vmax = +x.domain[1]; }
     var diverging = x.scale === 'diverging';
     var bound = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
@@ -11681,8 +11718,12 @@ class OkuChart extends HTMLElement {
     var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); });
     if (!values.length) return;
     var variant = x.variant || 'line', end = x.end_label ? String(x.end_label) : fmtNum(values[values.length - 1]);
-    var W = Math.max(90, Math.min(420, this._figW() - okuTextW(end, 'value') - 16)), H = 44, pad = 5;
-    var minV = Math.min.apply(null, values), maxV = Math.max.apply(null, values), lo = minV, hi = maxV;
+    // The card's own width, not the floor `_figW` keeps for a figure with
+    // axes: two panels side by side on a phone are narrower than that, and
+    // the line ran out of its card and took the page with it.
+    var W = Math.max(48, Math.min(420, (__okuHostWidth(this) || this._figW()) - okuTextW(end, 'value') - 16)), H = 44, pad = 5;
+    var minV = Math.min.apply(null, values), maxV = Math.max.apply(null, values);
+    var ends = this._span(function (c) { return ((c._extras.sparkline || {}).values || []).map(Number).filter(isFinite); }), lo = ends[0], hi = ends[1];
     if (variant === 'bar') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
     if (lo === hi) { lo -= 1; hi += 1; }
     var plotW = W - pad * 2, plotH = H - pad * 2, n = values.length;
@@ -11945,7 +11986,7 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.radar) || {};
     var axes = x.axes || [], series = this._series || [];
     if (axes.length < 3 || !series.length) return;
-    var W = this._figW(), n = axes.length;
+    var self = this, W = this._figW(), n = axes.length;
     var names = series.map(function (s, i) { return { label: s.label || readingWord(['series {0}', i + 1]) }; });
     var lg = this._seriesLegendLayout(names, 0, W), lgH = lg.rows * lg.rowH + 6;
     var R = Math.max(70, Math.min(150, (W - 2 * Math.min(110, Math.max.apply(null, axes.map(function (a) { return okuTextW(a.label || ''); })) + 16)) / 2));
@@ -11953,7 +11994,13 @@ class OkuChart extends HTMLElement {
     function dir(i) { var a = -Math.PI / 2 + i * 2 * Math.PI / n; return [Math.cos(a), Math.sin(a)]; }
     // Shared scale: largest value across series + per-axis max (if any).
     var axMax = axes.map(function (a, i) {
-      return series.reduce(function (m, s) { return Math.max(m, +(s.values || [])[i] || 0); }, +a.max || 0) || 1;
+      // Across a grid, an axis is the same one where its name is.
+      var top = +a.max ? [0] : self._pool(function (c) {
+        return ((c._extras.radar || {}).axes || []).map(function (b, k) {
+          return b.label !== a.label || (c !== self && +b.max) ? 0 : Math.max.apply(null, c._series.map(function (s) { return +(s.values || [])[k] || 0; }).concat([0]));
+        });
+      });
+      return series.reduce(function (m, s) { return Math.max(m, +(s.values || [])[i] || 0); }, Math.max.apply(null, top.concat([+a.max || 0]))) || 1;
     });
     function at(i, t) { var d = dir(i); return (cx + d[0] * R * t).toFixed(1) + ',' + (cy + d[1] * R * t).toFixed(1); }
     var foot = Math.max.apply(null, axes.map(function (_, i) { return dir(i)[1]; }));
@@ -12002,10 +12049,9 @@ class OkuChart extends HTMLElement {
     if (!boxes.length) return;
     var vertical = this.getAttribute('orientation') === 'vertical' || x.orientation === 'vertical';
     var names = boxes.map(function (b, i) { return b.label || readingWord(['box {0}', i + 1]); });
-    var vals = [];
-    boxes.forEach(function (b) {
-      vals.push(+b.min, +b.q1, +b.median, +b.q3, +b.max);
-      (b.outliers || []).forEach(function (o) { vals.push(+o); });
+    function boxesOf(c) { return (c._extras['box-plot'] || {}).boxes || []; }
+    var vals = this._span(function (c) {
+      return [].concat.apply([], boxesOf(c).map(function (b) { return [b.min, b.q1, b.median, b.q3, b.max].concat(b.outliers || []).map(Number); }));
     });
     function reading(b, i) {
       return ' tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({
@@ -12022,7 +12068,7 @@ class OkuChart extends HTMLElement {
     function line(x1, y1, x2, y2, cls) { return '<line x1="' + x1.toFixed(1) + '" y1="' + y1.toFixed(1) + '" x2="' + x2.toFixed(1) + '" y2="' + y2.toFixed(1) + '" stroke="currentColor" class="' + cls + '"/>'; }
     var parts, f;
     if (!vertical) {
-      f = this._rowFrame(names, { values: vals, rowH: 42 });
+      f = this._rowFrame(names, { values: vals, rowH: 42, gutter: this._names(boxesOf) });
       parts = [this._open(f.W, f.H, 'okc-boxplot', 'Box plot'), f.axis];
       boxes.forEach(function (b, i) {
         var y = f.mid(i), color = __okuPickColor(b.color, 0), iqr = markSpan(f.sx(+b.q1), f.sx(+b.q3), 0), m = f.sx(+b.median);
@@ -12145,9 +12191,9 @@ class OkuChart extends HTMLElement {
     var leftPad = Math.max.apply(null, leftText.map(function (t) { return okuTextW(t, 'value'); })) + 14;
     var nameFit = okuFitLabelGutter(items.map(function (it) { return it.label || ''; }), { width: W, maxFrac: 0.34, pad: 8 });
     var x0 = leftPad, x1 = Math.min(W - numW - nameFit.gutter - 16, x0 + 640), top = 34;
-    var vals = [];
-    items.forEach(function (it) { vals.push(+it.from || 0, +it.to || 0); });
-    var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+    var ends = this._span(function (c) {
+      return [].concat.apply([], ((c._extras.slope || {}).items || []).map(function (it) { return [+it.from || 0, +it.to || 0]; }));
+    }), lo = ends[0], hi = ends[1];
     if (lo === hi) { lo -= 1; hi += 1; }
     var plotH = Math.max(150, items.length * LINE + 10, Math.min(260, W * 0.36)), foot = top + plotH, H = foot + 12;
     function sy(v) { return foot - (v - lo) / (hi - lo) * plotH; }
@@ -12188,9 +12234,10 @@ class OkuChart extends HTMLElement {
     var bins = x.bins || [];
     if (!bins.length) return;
     var horizontal = this.getAttribute('orientation') === 'horizontal' || x.orientation === 'horizontal';
-    var lo = +bins[0].lo, hi = +bins[bins.length - 1].hi;
+    function binsOf(c) { return (c._extras.histogram || {}).bins || []; }
+    var ends = this._span(function (c) { var bs = binsOf(c); return bs.length ? [+bs[0].lo, +bs[bs.length - 1].hi] : []; }), lo = ends[0], hi = ends[1];
     if (lo === hi) hi = lo + 1;
-    var maxCount = Math.max.apply(null, bins.map(function (b) { return +b.count || 0; }).concat([0])) || 1;
+    var maxCount = Math.max.apply(null, this._pool(function (c) { return binsOf(c).map(function (b) { return +b.count || 0; }); }).concat([0])) || 1;
     var W = this._figW(), color = __okuPickColor(x.color, 0);
     function mark(b, d) {
       var name = '[' + fmtReading(+b.lo) + ', ' + fmtReading(+b.hi) + ')';
@@ -12242,8 +12289,10 @@ class OkuChart extends HTMLElement {
     var counts = {};
     keys.forEach(function (k) { var y = parseInt(k.slice(0, 4), 10); if (!isNaN(y)) counts[y] = (counts[y] || 0) + 1; });
     var year = +x.year || +Object.keys(counts).sort(function (a, b) { return counts[b] - counts[a]; })[0] || (new Date()).getFullYear();
-    var nums = keys.map(function (k) { return +dv[k]; }).filter(function (v) { return !isNaN(v); });
-    var vmin = Math.min.apply(null, nums), vmax = Math.max.apply(null, nums);
+    var ends = this._span(function (c) {
+      var of = (c._extras['calendar-heatmap'] || {}).date_values || {};
+      return Object.keys(of).map(function (k) { return +of[k]; }).filter(function (v) { return !isNaN(v); });
+    }), vmin = ends[0], vmax = ends[1];
     if (Array.isArray(x.domain) && x.domain.length === 2) { vmin = +x.domain[0]; vmax = +x.domain[1]; }
     var diverging = x.scale === 'diverging', bound = Math.max(Math.abs(vmin), Math.abs(vmax)) || 1;
     // Day and month names in the page's own language.
@@ -12348,9 +12397,9 @@ class OkuChart extends HTMLElement {
     var distributions = x.distributions || [];
     if (distributions.length < 2) return;
     var names = distributions.map(function (d, i) { return d.label || readingWord(['distribution {0}', i + 1]); });
-    var all = [];
-    distributions.forEach(function (d) { (d.values || []).forEach(function (v) { all.push(+v); }); });
-    var lift = 26, f = this._rowFrame(names, { values: all, rowH: 40, top: 14 + lift });
+    function distsOf(c) { return (c._extras.ridgeline || {}).distributions || []; }
+    var all = this._span(function (c) { return [].concat.apply([], distsOf(c).map(function (d) { return (d.values || []).map(Number); })); });
+    var lift = 26, f = this._rowFrame(names, { values: all, rowH: 40, top: 14 + lift, gutter: this._names(distsOf) });
     // What the cursor needs to map a pointer back to a value.
     this._ridge = { left: f.left, right: f.right, W: f.W };
     var parts = [this._open(f.W, f.H, 'okc-ridgeline', 'Ridgeline'), f.axis];
@@ -12781,7 +12830,7 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras['scatter-matrix']) || {};
     var vars = (x.variables || []).slice(), records = (x.records || []).slice();
     if (vars.length < 2 || records.length < 2) return;
-    vars = okuDomains(vars, records);
+    vars = okuDomains(vars, this._pool(function (c) { return (c._extras[c._type] || {}).records || []; }));
     var n = vars.length, W = this._figW(), size = Math.min(W, 640), cell = size / n, g = 3;
     var parts = [this._open(size, size, 'okc-scatter-matrix', 'Scatter matrix').replace('<svg ', '<svg style="max-width:' + size + 'px" ')];
     function correlation(a, b) {
@@ -12835,7 +12884,7 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras['parallel-coordinates']) || {};
     var vars = (x.variables || []).slice(), records = (x.records || []).slice();
     if (vars.length < 2 || records.length < 1) return;
-    vars = okuDomains(vars, records);
+    vars = okuDomains(vars, this._pool(function (c) { return (c._extras[c._type] || {}).records || []; }));
     var W = this._figW(), top = 40, H = Math.round(Math.max(250, Math.min(380, W * 0.44))), foot = H - 22;
     var names = vars.map(function (v) { return v.label || v.key; }), step = W / (vars.length - 1);
     // The outer axes stand far enough in to hold half their own name.
@@ -12930,7 +12979,9 @@ class OkuChart extends HTMLElement {
     var regions = (x.regions || []).slice();
     var values = regions.map(function (r) { return +r.value; }).filter(function (v) { return !isNaN(v); });
     if (!values.length) return;
-    var vMin = Math.min.apply(null, values), vMax = Math.max.apply(null, values);
+    var ends = this._span(function (c) {
+      return ((c._extras.geo || c._extras['tile-map'] || {}).regions || []).map(function (r) { return +r.value; }).filter(function (v) { return !isNaN(v); });
+    }), vMin = ends[0], vMax = ends[1];
     if (vMin === vMax) { vMin -= 1; vMax += 1; }
     /* The tile grid, written as the picture it is: one line per row, one
        token per column, `.` for an empty cell. Two regions cannot share a
@@ -12996,10 +13047,12 @@ class OkuChart extends HTMLElement {
   _dotRows(rows, x, cls, fallback, stem) {
     var base = cls.slice(4);
     var nums = rows.map(function (r) { return fmtNum(+r.value || 0); });
+    function rowsOf(c) { return (c._extras[c._type] || {}).rows || []; }
+    function values(c) { return rowsOf(c).map(function (r) { return +r.value || 0; }); }
     var f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), {
-      values: rows.map(function (r) { return +r.value || 0; }), zero: stem, rowH: 32,
+      values: this._span(values), zero: stem, rowH: 32, gutter: this._names(rowsOf),
       min: x.min !== undefined ? +x.min : undefined, max: x.max !== undefined ? +x.max : undefined,
-      right: Math.max.apply(null, nums.map(function (t) { return okuTextW(t, 'value'); })) + 20
+      right: Math.max.apply(null, this._pool(values).map(function (v) { return okuTextW(fmtNum(v), 'value'); })) + 20
     });
     var parts = [this._open(f.W, f.H, cls, fallback), f.axis], x0 = f.sx(Math.max(f.lo, Math.min(f.hi, 0)));
     rows.forEach(function (r, i) {
@@ -13023,7 +13076,8 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.density) || {};
     var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; });
     if (values.length < 2) return;
-    var lo = x.min !== undefined ? +x.min : values[0], hi = x.max !== undefined ? +x.max : values[values.length - 1];
+    var ends = this._span(function (c) { return ((c._extras[c._type] || {}).values || []).map(Number).filter(function (v) { return !isNaN(v); }); });
+    var lo = x.min !== undefined ? +x.min : ends[0], hi = x.max !== undefined ? +x.max : ends[1];
     if (lo === hi) { lo -= 1; hi += 1; }
     // Two samples at least: one is a division by zero in the step.
     var samples = okuDensity(values, lo, hi, Math.max(2, Math.round(+x.sample_count) || 120), x.bandwidth);
@@ -13076,8 +13130,9 @@ class OkuChart extends HTMLElement {
     var entries = (x.entries || []).slice();
     if (!entries.length) return;
     var horizontal = this.getAttribute('orientation') === 'horizontal' || x.orientation === 'horizontal';
-    var vals = [];
-    entries.forEach(function (e) { vals.push(+e.low, +e.high); });
+    var vals = this._span(function (c) {
+      return [].concat.apply([], ((c._extras.candlestick || {}).entries || []).map(function (e) { return [+e.low, +e.high]; }));
+    });
     var names = entries.map(function (e) { return String(e.date || ''); });
     var f = horizontal ? this._rowFrame(names, { values: vals, rowH: 24 }) : this._columnFrame(names, { values: vals });
     var parts = [this._open(f.W, f.H, 'okc-candlestick', 'Candlestick'), f.axis, horizontal ? '' : f.names];
@@ -13217,8 +13272,8 @@ class OkuChart extends HTMLElement {
     var categories = x.categories || [], series = x.series || [], n = categories.length;
     if (n < 2 || !series.length) return;
     function at(s, i) { return Math.max(0, +(s.values && s.values[i]) || 0); }
-    var totals = categories.map(function (_, i) { return series.reduce(function (t, s) { return t + at(s, i); }, 0); });
-    var peak = Math.max.apply(null, totals.concat([1]));
+    function totalsOf(p) { return (p.categories || []).map(function (_, i) { return (p.series || []).reduce(function (t, s) { return t + at(s, i); }, 0); }); }
+    var totals = totalsOf(x), peak = Math.max.apply(null, this._pool(function (c) { return totalsOf(c._extras.stream || {}); }).concat([1]));
     var palette = series.map(function (s, i) { return __okuPickColor(s.color, i); });
     var W = this._figW(), lgH = this._seriesLegendLayout(series, 0, W).rows * 22;
     var top = lgH ? lgH + 10 : 0, plotH = Math.max(180, Math.min(290, W * 0.36)), foot = top + plotH, H = foot + 24;
@@ -13259,14 +13314,17 @@ class OkuChart extends HTMLElement {
      Shape: mirrored density curve, with median + IQR marked. */
   _renderViolin() {
     var x = (this._extras && this._extras.violin) || {};
-    var dists = (x.distributions || []).map(function (d) {
-      return { label: d.label || '', color: d.color, vs: (d.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; }) };
-    }).filter(function (d) { return d.vs.length > 1; });
+    function distsOf(c) {
+      return ((c._extras.violin || {}).distributions || []).map(function (d) {
+        return { label: d.label || '', color: d.color, vs: (d.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; }) };
+      }).filter(function (d) { return d.vs.length > 1; });
+    }
+    var dists = distsOf(this);
     if (!dists.length) return;
     var vertical = this.getAttribute('orientation') === 'vertical' || x.orientation === 'vertical';
-    var all = [].concat.apply([], dists.map(function (d) { return [d.vs[0], d.vs[d.vs.length - 1]]; }));
+    var all = this._span(function (c) { return [].concat.apply([], distsOf(c).map(function (d) { return [d.vs[0], d.vs[d.vs.length - 1]]; })); });
     var names = dists.map(function (d) { return d.label; });
-    var f = vertical ? this._columnFrame(names, { values: all, names: true }) : this._rowFrame(names, { values: all, rowH: 64 });
+    var f = vertical ? this._columnFrame(names, { values: all, names: true }) : this._rowFrame(names, { values: all, rowH: 64, gutter: this._names(distsOf) });
     var parts = [this._open(f.W, f.H, 'okc-violin', 'Violin'), f.axis, vertical ? f.names : ''];
     var pos = vertical ? f.sy : f.sx, half = vertical ? Math.min(f.colW * 0.42, 46) : f.rowH * 0.42;
     // `along` is the value axis and `across` the shape's thickness, so one
@@ -13297,7 +13355,8 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.beeswarm) || {};
     var values = (x.values || []).map(Number).filter(function (v) { return !isNaN(v); }).sort(function (a, b) { return a - b; });
     if (!values.length) return;
-    var lo = x.min !== undefined ? +x.min : values[0], hi = x.max !== undefined ? +x.max : values[values.length - 1];
+    var ends = this._span(function (c) { return ((c._extras[c._type] || {}).values || []).map(Number).filter(function (v) { return !isNaN(v); }); });
+    var lo = x.min !== undefined ? +x.min : ends[0], hi = x.max !== undefined ? +x.max : ends[1];
     if (lo === hi) { lo -= 1; hi += 1; }
     var W = this._figW(), r = +x.dot_radius || (values.length > 160 || W < 430 ? 4 : 5.5), left = r + 2, right = W - r - 2;
     function sx(v) { return left + (v - lo) / (hi - lo) * (right - left); }
@@ -13337,14 +13396,16 @@ class OkuChart extends HTMLElement {
     // Where each step starts and ends on the running total. `start` and
     // `total` stand on the baseline at their own value, `end` at what the
     // steps have come to.
-    var running = 0;
-    var entries = steps.map(function (s) {
-      var v = +s.value || 0, kind = s.kind || (v >= 0 ? 'plus' : 'minus'), from = running, whole = kind === 'start' || kind === 'total' || kind === 'end';
-      if (kind === 'start' || kind === 'total') running = v; else if (kind !== 'end') running += v;
-      return { label: s.label || '', kind: kind, whole: whole, value: v, from: whole ? 0 : from, to: running };
-    });
-    var vals = [];
-    entries.forEach(function (e) { vals.push(e.from, e.to); });
+    function entriesOf(c) {
+      var running = 0;
+      return ((c._extras.waterfall || {}).steps || []).map(function (s) {
+        var v = +s.value || 0, kind = s.kind || (v >= 0 ? 'plus' : 'minus'), from = running, whole = kind === 'start' || kind === 'total' || kind === 'end';
+        if (kind === 'start' || kind === 'total') running = v; else if (kind !== 'end') running += v;
+        return { label: s.label || '', kind: kind, whole: whole, value: v, from: whole ? 0 : from, to: running };
+      });
+    }
+    var entries = entriesOf(this);
+    var vals = this._span(function (c) { return [].concat.apply([], entriesOf(c).map(function (e) { return [e.from, e.to]; })); });
     var words = entries.map(function (e) { return e.whole ? fmtNum(e.to) : (e.value >= 0 ? '+' : '−') + fmtNum(Math.abs(e.value)); });
     var f = this._columnFrame(entries.map(function (e) { return e.label; }), { values: vals, zero: true, names: true, top: 22 });
     var parts = [this._open(f.W, f.H, 'okc-waterfall', 'Waterfall'), f.axis, f.names], bw = Math.min(f.colW * 0.66, 64);
@@ -13382,12 +13443,12 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.dumbbell) || {};
     var rows = (x.rows || []).slice();
     if (!rows.length) return;
-    var vals = [];
-    rows.forEach(function (r) { vals.push(+r.from || 0, +r.to || 0); });
+    function rowsOf(c) { return (c._extras.dumbbell || {}).rows || []; }
+    function values(c) { return [].concat.apply([], rowsOf(c).map(function (r) { return [+r.from || 0, +r.to || 0]; })); }
     var from = __okuChartPalette[x.from_color] || 'var(--chart-other)', to = __okuPickColor(x.to_color, 0);
     var W = this._figW(), top = 28;
-    var numW = Math.max.apply(null, vals.map(function (v) { return okuTextW(fmtNum(v), 'value'); }));
-    var f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), { values: vals, rowH: 34, top: top, right: numW + 20, lead: numW + 18 });
+    var numW = Math.max.apply(null, this._pool(values).map(function (v) { return okuTextW(fmtNum(v), 'value'); }));
+    var f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), { values: this._span(values), rowH: 34, top: top, right: numW + 20, lead: numW + 18, gutter: this._names(rowsOf) });
     var parts = [this._open(W, f.H, 'okc-dumbbell', 'Dumbbell')];
     // What the two dots are, over the plot: the author's names, or the
     // kit's for a before and an after.
@@ -13418,7 +13479,7 @@ class OkuChart extends HTMLElement {
     var sectors = x.sectors || [];
     if (!sectors.length) return;
     function val(s) { return Math.max(0, +s.value || 0); }
-    var top = Math.max.apply(null, sectors.map(val)) || 1, total = sectors.reduce(function (s, c) { return s + val(c); }, 0) || 1;
+    var top = Math.max.apply(null, this._pool(function (c) { return ((c._extras['polar-area'] || {}).sectors || []).map(val); })) || 1, total = sectors.reduce(function (s, c) { return s + val(c); }, 0) || 1;
     var W = this._figW(), step = Math.PI * 2 / sectors.length;
     var R = Math.max(70, Math.min(170, W * 0.3)), labelR = R + 14, cx = W / 2, cy = R + 26, H = cy + R + 26;
     var parts = [this._open(W, H, 'okc-polar-area', 'Polar area')];
@@ -13457,12 +13518,14 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras.gantt) || {};
     var tasks = (x.tasks || []).slice();
     if (!tasks.length) return;
-    var dates = x.tick_format === 'date', vals = [];
-    tasks.forEach(function (t) { vals.push(+t.start || 0, +t.end || 0); });
+    function tasksOf(c) { return (c._extras.gantt || {}).tasks || []; }
+    var dates = x.tick_format === 'date', vals = this._span(function (c) {
+      return [].concat.apply([], tasksOf(c).map(function (t) { return [+t.start || 0, +t.end || 0]; }));
+    });
     var groups = [];
     tasks.forEach(function (t) { if (t.group && groups.indexOf(t.group) < 0) groups.push(t.group); });
     function word(v) { return dates ? new Date(v).toISOString().slice(0, 10) : fmtReading(v); }
-    var f = this._rowFrame(tasks.map(function (t) { return t.label || ''; }), { values: vals, rowH: 32, ticks: dates ? okuDateTicks : null, tickText: dates ? okuDateText : null });
+    var f = this._rowFrame(tasks.map(function (t) { return t.label || ''; }), { values: vals, rowH: 32, gutter: this._names(tasksOf), ticks: dates ? okuDateTicks : null, tickText: dates ? okuDateText : null });
     var parts = [this._open(f.W, f.H, 'okc-gantt', 'Gantt'), f.axis];
     tasks.forEach(function (t, i) {
       var a = +t.start || 0, b = +t.end || 0, s = markSpan(f.sx(a), f.sx(b), 0), w = Math.max(3, s.size), y = f.mid(i) - 9;
@@ -13547,8 +13610,11 @@ class OkuChart extends HTMLElement {
     var vals = sides.map(function (s) { return (s.values || []).map(function (v) { return Math.abs(+v || 0); }); });
     if (!cats.length || !vals[0].length || !vals[1].length) return;
     var W = this._figW(), top = 28, rowH = Math.max(20, Math.min(30, 420 / cats.length)), foot = top + cats.length * rowH, H = foot + 24;
-    var fit = okuFitLabelGutter(cats, { width: W, maxFrac: 0.24, pad: 20, kind: 'tick' }), mid = W / 2, half = fit.gutter / 2, room = W / 2 - half;
-    var most = Math.max.apply(null, vals[0].concat(vals[1])) || 1, dom = okuNice(0, most, okuTickCount(room, 80)), ticks = okuTicks(0, dom[1], okuTickCount(room, 80)), text = fmtTicks(ticks);
+    var fit = okuFitLabelGutter(this._pool(function (c) { return (c._extras['population-pyramid'] || {}).categories || []; }), { width: W, maxFrac: 0.24, pad: 20, kind: 'tick' }), mid = W / 2, half = fit.gutter / 2, room = W / 2 - half;
+    var most = Math.max.apply(null, this._pool(function (c) {
+      var p = c._extras['population-pyramid'] || {};
+      return [].concat.apply([], [p.left, p.right].map(function (s) { return ((s || {}).values || []).map(function (v) { return Math.abs(+v || 0); }); }));
+    })) || 1, dom = okuNice(0, most, okuTickCount(room, 80)), ticks = okuTicks(0, dom[1], okuTickCount(room, 80)), text = fmtTicks(ticks);
     var parts = [this._open(W, H, 'okc-pop-pyramid', 'Population pyramid')];
     sides.forEach(function (s, si) {
       var dir = si ? 1 : -1, base = mid + dir * half, color = __okuPickColor(s.color, si);
@@ -13571,8 +13637,8 @@ class OkuChart extends HTMLElement {
 /* Two value axes: the frame of the connected scatter and the hexbin.
    Named the way the line and scatter family names them. */
   _planeFrame(pts, o) {
-    var W = this._figW(), H = Math.round(Math.max(230, Math.min(400, W * 0.52))) + (o.extra || 0);
-    var top = (o.above || 0) + (this._yLabel ? 27 : 8), foot = H - (o.extra || 0) - 26 - (this._xLabel ? 20 : 0);
+    var W = this._figW(), H = Math.round(Math.max(230, Math.min(400, W * 0.52))) + (o.extra || 0), named = this._axisNames();
+    var top = (o.above || 0) + (named.y ? 27 : 8), foot = H - (o.extra || 0) - 26 - (named.x ? 20 : 0);
     function range(key, px, each) {
       var v = pts.map(function (p) { return +p[key]; }), lo = Math.min.apply(null, v), hi = Math.max.apply(null, v);
       if (lo === hi) { lo -= 1; hi += 1; }
@@ -13601,8 +13667,10 @@ class OkuChart extends HTMLElement {
     var self = this, series = (this._series || []).map(function (s, i) {
       return { label: s.label, i: i, color: __okuPickColor(s.color, i), pts: (s.data || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); }) };
     });
-    var all = [].concat.apply([], series.map(function (s) { return s.pts; }));
-    if (all.length < 2) return;
+    if (series.reduce(function (n, s) { return n + s.pts.length; }, 0) < 2) return;
+    var all = this._pool(function (c) {
+      return [].concat.apply([], c._series.map(function (s) { return (s.data || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); }); }));
+    });
     var many = series.length > 1, rows = many ? this._seriesLegendLayout(series, 0, this._figW()).rows : 0;
     var f = this._planeFrame(all, { above: rows ? rows * 22 + 8 : 0 }), labels = [];
     var parts = [this._open(f.W, f.H, 'okc-conn-scatter', 'Connected scatter'), many ? this._renderSeriesLegend(series, series.map(function (s) { return s.color; }), { x: 0, y: 0, width: f.W }) : '', f.axis];
@@ -13683,8 +13751,11 @@ class OkuChart extends HTMLElement {
     var cats = x.categories || [], series = x.series || [], n = cats.length, bands = Math.max(1, Math.min(6, Math.round(+x.bands) || 3));
     if (n < 2 || !series.length) return;
     function at(s, i) { return +(s.values && s.values[i]) || 0; }
-    var most = 0, low = 0;
-    series.forEach(function (s) { cats.forEach(function (_, i) { most = Math.max(most, Math.abs(at(s, i))); low = Math.min(low, at(s, i)); }); });
+    var all = this._pool(function (c) {
+      var p = c._extras.horizon || {};
+      return [].concat.apply([0], (p.series || []).map(function (s) { return (p.categories || []).map(function (_, i) { return at(s, i); }); }));
+    });
+    var low = Math.min.apply(null, all), most = Math.max(-low, Math.max.apply(null, all));
     most = okuNice(0, most || 1, bands)[1];
     var size = most / bands, W = this._figW(), laneH = 38, top = 30;
     var fit = okuFitLabelGutter(series.map(function (s) { return s.label || ''; }), { width: W, maxFrac: 0.3 }), left = fit.gutter, right = W;
@@ -13754,23 +13825,24 @@ class OkuChart extends HTMLElement {
      row*1.5*r) with col offset by 0.5 on odd rows. */
   _renderHexbin() {
     var x = (this._extras && this._extras.hexbin) || {};
-    var points = (x.points || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); });
-    if (!points.length) return;
-    var f = this._planeFrame(points, { extra: 26 });
+    function pointsOf(c) { return ((c._extras.hexbin || {}).points || []).filter(function (p) { return !isNaN(+p.x) && !isNaN(+p.y); }); }
+    if (!pointsOf(this).length) return;
+    var f = this._planeFrame(this._pool(pointsOf), { extra: 26 });
     // The size asked for is in a 640-wide drawing; a phone gets it smaller.
     var R = Math.max(7, (+x.radius || 14) * Math.min(1.2, f.W / 700)), hw = Math.sqrt(3) * R;
     // The grid starts half a cell in and a point goes to the nearest cell
     // WHOLLY inside the plot, so no edge cell reaches over the ticks. That
     // moves an edge point by less than one cell, which is the resolution a
     // hexbin claims.
-    var ox = f.left + hw / 2, oy = f.top + R, rowMax = Math.max(0, Math.floor((f.foot - f.top - 2 * R) / (R * 1.5))), bins = {}, most = 1;
-    points.forEach(function (p) {
+    var ox = f.left + hw / 2, oy = f.top + R, rowMax = Math.max(0, Math.floor((f.foot - f.top - 2 * R) / (R * 1.5))), most = 1;
+    // A cell's shade is its count against the fullest one in the grid.
+    var bins = [this].concat(this._peers || []).map(function (c) { var bins = {}; pointsOf(c).forEach(function (p) {
       var row = Math.min(rowMax, Math.max(0, Math.round((f.sy(+p.y) - oy) / (R * 1.5)))), shift = row % 2 ? hw / 2 : 0;
       var col = Math.min(Math.max(0, Math.floor((f.right - f.left - hw - shift) / hw)), Math.max(0, Math.round((f.sx(+p.x) - ox - shift) / hw)));
       var key = col + '|' + row;
       bins[key] = (bins[key] || 0) + 1;
       most = Math.max(most, bins[key]);
-    });
+    }); return bins; })[0];
     var hex = 'M' + [0, 1, 2, 3, 4, 5].map(function (i) { var a = Math.PI / 3 * i + Math.PI / 6, q = R - 0.8; return (q * Math.cos(a)).toFixed(2) + ' ' + (q * Math.sin(a)).toFixed(2); }).join('L') + 'Z';
     var parts = [this._open(f.W, f.H, 'okc-hexbin', 'Hexbin'), f.axis];
     Object.keys(bins).forEach(function (key) {
@@ -13844,10 +13916,13 @@ class OkuChart extends HTMLElement {
     var x = (this._extras && this._extras['range-bar']) || {};
     var rows = (x.ranges || []).filter(function (r) { return !isNaN(+r.low) && !isNaN(+r.high); });
     if (!rows.length) return;
-    var vals = [];
-    rows.forEach(function (r) { vals.push(+r.low, +r.high); if (r.mid != null && !isNaN(+r.mid)) vals.push(+r.mid); });
-    var words = rows.map(function (r) { return fmtNum(+r.low) + '–' + fmtNum(+r.high); });
-    var readW = Math.max.apply(null, words.map(function (w) { return okuTextW(w, 'value'); })), W = this._figW(), f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), { values: vals, rowH: 34, right: readW + 14 });
+    function rowsOf(c) { return ((c._extras['range-bar'] || {}).ranges || []).filter(function (r) { return !isNaN(+r.low) && !isNaN(+r.high); }); }
+    var vals = this._span(function (c) {
+      return [].concat.apply([], rowsOf(c).map(function (r) { return [+r.low, +r.high].concat(r.mid != null && !isNaN(+r.mid) ? [+r.mid] : []); }));
+    });
+    function word(r) { return fmtNum(+r.low) + '–' + fmtNum(+r.high); }
+    var words = rows.map(word);
+    var readW = Math.max.apply(null, this._pool(rowsOf).map(function (r) { return okuTextW(word(r), 'value'); })), W = this._figW(), f = this._rowFrame(rows.map(function (r) { return r.label || ''; }), { values: vals, rowH: 34, right: readW + 14, gutter: this._names(rowsOf) });
     var parts = [this._open(W, f.H, 'okc-range-bar', 'Range bar'), f.axis];
     rows.forEach(function (r, i) {
       var lo = +r.low, hi = +r.high, y = f.mid(i), color = __okuPickColor(r.color, 0), s = markSpan(f.sx(lo), f.sx(hi), 0), mid = r.mid != null && !isNaN(+r.mid) ? fmtReading(+r.mid) : '';
@@ -14995,6 +15070,11 @@ class OkuChart extends HTMLElement {
     var W = this._drawnW;
     this._W = W;
     this._H = Math.round(Math.max(230, Math.min(400, W * (lines ? 0.46 : 0.52))));
+    var own = this;
+    allPoints = this._pool(function (c) {
+      var pts = [].concat.apply([], c._series.map(function (s) { return s.data || []; }));
+      return c === own ? pts : pts.filter(function (p) { return isFinite(p.x) && isFinite(p.y); });
+    });
     // A bubble's area is its size, against the largest one in the chart.
     var sizes = t === 'bubble' ? allPoints.map(function (p) { return Math.abs(+p.size) || 0; }) : [];
     this._sizeMax = Math.max.apply(null, sizes.concat([0]));
@@ -15018,11 +15098,11 @@ class OkuChart extends HTMLElement {
       var fx = Math.max(0.04, (this._rMax + 4) / Math.max(80, W - 90)), rx = xMax - xMin;
       xMin -= rx * fx; xMax += rx * fx;
     }
-    var isQuadrant = t === 'quadrant';
+    var isQuadrant = t === 'quadrant', named = this._axisNames();
     this._pad = {
-      top: (this._yLabel ? 27 : 8) + (isQuadrant ? 20 : 0),
+      top: (named.y ? 27 : 8) + (isQuadrant ? 20 : 0),
       right: 14,
-      bottom: 26 + (this._xLabel ? 20 : 0) + (isQuadrant ? 20 : 0),
+      bottom: 26 + (named.x ? 20 : 0) + (isQuadrant ? 20 : 0),
       left: 0,
     };
     this._plotW = W - this._pad.right;
@@ -15049,10 +15129,11 @@ class OkuChart extends HTMLElement {
 /* The frame of every chart with one row per item: names in a gutter
    sized to them, a value axis with its gridlines, and the rows between.
    `o.values` are what the axis has to hold; `o.zero` makes it start at
-   zero; `o.right` is room for a readout past the plot. */
+   zero; `o.right` is room for a readout past the plot; `o.gutter` is what
+   else the names' gutter has to hold, so panels of a grid line up. */
   _rowFrame(labels, o) {
     var W = this._figW(), rowH = o.rowH || 32;
-    var fit = okuFitLabelGutter(labels, { width: W, maxFrac: W < 430 ? 0.34 : 0.32, maxLines: rowH >= 32 ? 2 : 1, lineH: rowH > 34 ? 15 : 14 });
+    var fit = okuFitLabelGutter(labels.concat(o.gutter || []), { width: W, maxFrac: W < 430 ? 0.34 : 0.32, maxLines: rowH >= 32 ? 2 : 1, lineH: rowH > 34 ? 15 : 14 });
     var left = fit.gutter, right = W - (o.right || 14), top = o.top === undefined ? 6 : o.top;
     var lo = Math.min.apply(null, o.values), hi = Math.max.apply(null, o.values);
     if (!isFinite(lo) || !isFinite(hi)) { lo = 0; hi = 1; }

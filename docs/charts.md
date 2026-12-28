@@ -562,4 +562,15 @@ One chart shape repeated across N panels on a shared scale. The panels answer a 
 {"code": {"k": "code", "src": "{\n  \"kind\": \"chart-grid\",\n  \"title\": \"Requests per second, by region\",\n  \"cols\": 4,\n  \"child_type\": \"line\",\n  \"panels\": [\n    {\n      \"title\": \"eu-west\",\n      \"series\": [\n        \"...\"\n      ]\n    },\n    {\n      \"title\": \"us-east\",\n      \"series\": [\n        \"...\"\n      ]\n    },\n    {\n      \"title\": \"ap-south\",\n      \"series\": [\n        \"...\"\n      ]\n    },\n    {\n      \"title\": \"sa-east\",\n      \"series\": [\n        \"...\"\n      ]\n    }\n  ]\n}", "lang": "json"}, "output": {"k": "chart-grid", "title": "Requests per second, by region", "cols": 4, "child_type": "line", "panels": [{"title": "eu-west", "series": [{"label": "rps", "data": [{"x": 1, "y": 41}, {"x": 2, "y": 44}, {"x": 3, "y": 52}, {"x": 4, "y": 61}, {"x": 5, "y": 58}, {"x": 6, "y": 66}]}]}, {"title": "us-east", "series": [{"label": "rps", "data": [{"x": 1, "y": 88}, {"x": 2, "y": 84}, {"x": 3, "y": 79}, {"x": 4, "y": 71}, {"x": 5, "y": 64}, {"x": 6, "y": 55}]}]}, {"title": "ap-south", "series": [{"label": "rps", "data": [{"x": 1, "y": 12}, {"x": 2, "y": 19}, {"x": 3, "y": 31}, {"x": 4, "y": 47}, {"x": 5, "y": 66}, {"x": 6, "y": 90}]}]}, {"title": "sa-east", "series": [{"label": "rps", "data": [{"x": 1, "y": 22}, {"x": 2, "y": 23}, {"x": 3, "y": 21}, {"x": 4, "y": 24}, {"x": 5, "y": 22}, {"x": 6, "y": 23}]}]}]}}
 ```
 
+What the panels share:
+
+- **The value axis.** Panels of one chart type are drawn on the range that holds all of them. Where x is a number (a scatter, a line, a histogram, a gantt), the x axis is shared too.
+- **The shade**, for a heatmap, a calendar, a tile map and a hexbin: one colour means one number in every panel.
+- **One axis per name**, for a radar, a scatter matrix and parallel coordinates: axes with the same label or key share a range.
+- **Nothing**, where there is no value axis: shares of a whole (donut, pie, waffle, funnel, treemap, sunburst, marimekko, pareto), ranks (bump), networks (network, sankey, chord, arc diagram), and gauge and bullet, whose ends you write.
+
+A panel may set its own `type`. It then shares with the panels of that type only: a line and a bar beside each other keep their own axes. A panel that sets `min`, `max` or `domain` keeps that end, and its data does not stretch the others.
+
+For panels in different units, such as latency beside error rate, ask for `"scales": "separate"`. Each panel is then fitted to its own data, so compare shapes and not heights.
+
 Read left to right: eu-west rising, us-east falling, ap-south compounding, sa-east unchanged. On one axis those four series would cross each other eleven times.

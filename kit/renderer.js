@@ -921,6 +921,7 @@
     const img = document.createElement('img');
     img.setAttribute('src', url);
     img.setAttribute('alt', alt);
+    if (title) img.title = title;
     img.className = 'okt-inline-img';
     img.loading = 'lazy';
     return img;
@@ -3648,19 +3649,7 @@
         });
         wrap.appendChild(legend);
       }
-      let scaleMax;
-      if (block.max !== undefined) scaleMax = block.max;
-      else if (mode === 'stacked-bar') {
-        scaleMax = 0;
-        for (let ci = 0; ci < categories.length; ci++) {
-          let sum = 0;
-          for (const s of series) sum += (s.values && s.values[ci]) || 0;
-          if (sum > scaleMax) scaleMax = sum;
-        }
-      } else {
-        scaleMax = 1;
-        for (const s of series) for (const v of (s.values || [])) if (v > scaleMax) scaleMax = v;
-      }
+      let scaleMax = this._barMax(block, mode);
       if (scaleMax <= 0) scaleMax = 1;
       const rowTotals = categories.map((_, ci) => {
         let t = 0;
@@ -3722,6 +3711,17 @@
       return wrap;
     }
 
+    /* The number a full-length bar stands for: the author's `max`, or the
+       longest bar there is. */
+    _barMax(block, type) {
+      if (block.max !== undefined) return block.max;
+      if (type === 'bar') return Math.max.apply(null, (block.rows || []).map(r => r.value || 0).concat([1]));
+      const series = block.series || [];
+      if (type === 'grouped-bar') return series.reduce((m, s) => (s.values || []).reduce((n, v) => (v > n ? v : n), m), 1);
+      return (block.categories || []).reduce((m, _, ci) =>
+        Math.max(m, series.reduce((sum, s) => sum + ((s.values && s.values[ci]) || 0), 0)), 0);
+    }
+
     /* Room for the values and, for grouped columns too many to number,
        the gridlines a reader measures them against. A value longer than a
        number (a display string with words in it) keeps to the same place
@@ -3752,7 +3752,7 @@
 
     _renderBars(block) {
       const rows = block.rows || [];
-      const max = block.max !== undefined ? block.max : Math.max.apply(null, rows.map(r => r.value || 0).concat([1]));
+      const max = this._barMax(block, 'bar');
       const wrap = document.createElement('div');
       wrap.className = 'bar-chart' + (block.orientation === 'vertical' ? ' bar-chart-vertical' : '');
       wrap.setAttribute('role', 'img');
@@ -3850,15 +3850,44 @@
         grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(220px, 1fr))';
       }
       const childType = block.child_type || 'sparkline';
-      (block.panels || []).forEach((panel) => {
-        if (!panel || typeof panel !== 'object') return;
+      /* Panels of one type share their value axis, or 93 to 135 looks as
+         large as 200 to 470. An <oku-chart> reads the others' payloads from
+         the grid (`_pool` in chrome.js); the bars are drawn here, so the
+         same is done here: the longest bar in the grid is every panel's
+         `max`, except where the author gave a panel its own, which stands
+         and does not stretch the others. */
+      const shared = block.scales !== 'separate';
+      if (!shared) wrap.dataset.scales = 'separate';
+      const children = (block.panels || []).filter(p => p && typeof p === 'object').map((panel) => {
         const childBlock = Object.assign({ k: 'chart', type: childType, title: panel.label || '' }, panel);
         delete childBlock.label;
+        return childBlock;
+      });
+      const drawnAs = children.map(c => this._normaliseChartType(c).type);
+      const bars = shared ? ['bar', 'stacked-bar', 'grouped-bar'] : [];
+      const maxOf = {};
+      bars.forEach((t) => {
+        const open = children.filter((c, i) => drawnAs[i] === t && c.max === undefined);
+        if (open.length) maxOf[t] = Math.max.apply(null, open.map(c => this._barMax(c, t)));
+      });
+      const cells = children.map((childBlock, i) => {
+        const type = drawnAs[i];
+        // A number, so a panel with no data is still seen to have none.
+        if (maxOf[type] !== undefined && childBlock.max === undefined) childBlock = Object.assign({}, childBlock, { max: maxOf[type] });
         const cell = document.createElement('div');
         cell.className = 'okt-chart-grid-cell';
         const chartEl = this._renderChart(childBlock);
         if (chartEl) cell.appendChild(chartEl);
         grid.appendChild(cell);
+        return cell;
+      });
+      // The numbers beside the bars take the same room in every panel, so
+      // the tracks are one length and a bar can be compared across them.
+      bars.forEach((t) => {
+        const of = cells.filter((c, i) => drawnAs[i] === t).map(c => c.querySelector(':scope > .bar-chart')).filter(Boolean);
+        const room = (b) => parseFloat(b.style.getPropertyValue('--val-room').replace(/^\D+/, '')) || 0;
+        const widest = of.reduce((m, b) => (!m || room(b) > room(m) ? b : m), null);
+        of.forEach(b => b.style.setProperty('--val-room', widest.style.getPropertyValue('--val-room')));
       });
       wrap.appendChild(grid);
       return wrap;

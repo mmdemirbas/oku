@@ -2515,7 +2515,7 @@
         "panels"
       ],
       "additionalProperties": false,
-      "description": "Small multiples — same chart shape across N data panels.",
+      "description": "Small multiples — same chart shape across N data panels, on one scale.",
       "properties": {
         "k": {
           "const": "chart-grid"
@@ -2531,6 +2531,14 @@
         "child_type": {
           "type": "string",
           "default": "sparkline"
+        },
+        "scales": {
+          "enum": [
+            "shared",
+            "separate"
+          ],
+          "default": "shared",
+          "description": "`shared` draws every panel of one chart type on one value axis (and one x axis where x is a number), so the panels can be compared. `separate` fits each panel to its own data, for panels in different units. A panel's own `min`, `max` or `domain` is kept either way."
         },
         "panels": {
           "type": "array",
