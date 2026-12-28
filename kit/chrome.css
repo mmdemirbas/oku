@@ -697,6 +697,17 @@ body[data-ctrl-proximity="1"] .ctrl-btn[aria-expanded="true"] {
 body[data-ctrl-proximity="1"] .ctrl-btn.back-to-top:not(.visible) { opacity: 0; }
 
 .drawer-toggle { top: 16px; left: 16px; }
+/* The way back out of the page takes the corner, where a phone's own
+   apps put it, and the Contents button stands beside it. Both exist only
+   while `data-oku-back` is on the body (__okuBack in chrome.js). */
+.page-back { top: 16px; left: 16px; }
+body[data-oku-back] .drawer-toggle { left: 64px; }
+/* 320 to 374px: the row gives up its air, never a button's 44px. */
+@media (max-width: 374.98px) {
+  body[data-oku-back] .page-back { left: 8px; }
+  body[data-oku-back] .drawer-toggle { left: 52px; }
+  body[data-oku-back] .okt-chrome-cluster { right: 8px; gap: 8px; }
+}
 
 /* ---- the top-right cluster ---- *
  * One flex row, not five buttons each computing its own `right:`.
@@ -1090,6 +1101,12 @@ body[data-content-width="max"]         { --content-width: 100%;   --prose-width:
   pointer-events: none;
 }
 .okt-rail-where:empty { display: none; }
+/* A row with more buttons than a phone has room for: first the capsule's
+   own air goes, then its number, and the line stays. placeRail() measures
+   the room and says which. */
+.okt-rail[data-tight] { gap: 6px; padding: 0 6px; }
+.okt-rail[data-tight] .okt-rail-track { min-width: 0; }
+.okt-rail[data-tight="2"] .okt-rail-pct { display: none; }
 /* How far in, as a number. Tabular figures so it does not jitter as it
    counts. The format is the page language's (Turkish `%33`, English
    `33%`), from the browser's own number formatter. */
@@ -6285,8 +6302,10 @@ page-nav .page-nav-filter-input:focus {
 /* Narrower than the panel plus the corner cluster, the search and menu
    buttons stand over the panel's top row, and they stay live there: the
    filter takes its own row under them instead of sharing theirs. */
+body[data-oku-back] page-nav .page-nav-filter { left: 118px; }
 @media (max-width: 520px) {
-  page-nav .page-nav-filter {
+  page-nav .page-nav-filter,
+  body[data-oku-back] page-nav .page-nav-filter {
     position: relative; top: auto; left: auto; right: auto;
     flex: 0 0 auto;
     margin: 4px 14px 8px;

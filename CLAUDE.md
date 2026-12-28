@@ -249,6 +249,10 @@ whole below.
   Held by `browser/test_chart_grid_scale.py`. → [why](PRESENTATION-RULES.md#panels-of-a-chart-grid-share-their-scale)
 - **A wide diagram scrolls in its own box on a phone.** Held by `browser/test_phone_sequence.py`. → [why](PRESENTATION-RULES.md#a-sequence-diagram-scrolls-in-its-own-box-on-a-phone)
 - **The top-right corner is one flex row, not five offsets.** Held by `test_invariants`. → [why](PRESENTATION-RULES.md#the-top-right-corner-is-one-flex-row-not-five-of)
+- **The back button is there only when it leads somewhere.** `‹` left of
+  the Contents button, one press leaves the page past every section
+  visited; never in a frame. Every write of `history.state` goes through
+  `__okuBack.write`. Held by `browser/test_back_button.py`. → [why](PRESENTATION-RULES.md#the-back-button-is-there-only-when-it-leads-somewhere)
 - **One button holds every presentation choice.** Text size, column
   width, style, theme, language and placeholders are rows in the menu behind
   `.menu-toggle`; the corner keeps search and the warning indicator.

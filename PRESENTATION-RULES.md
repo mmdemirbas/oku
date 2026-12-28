@@ -287,6 +287,38 @@ the warning indicator, which is not a control at all but an alarm and
 must never hide itself — and everything they set once moves into the
 menu. See "One button holds every presentation choice" below.
 
+## The back button is there only when it leads somewhere. {#the-back-button-is-there-only-when-it-leads-somewhere}
+
+A page opened from an app on an iPhone's home screen has no browser
+around it, so the reader who opened one could not get out of it. The
+corner has a `‹` now, left of the Contents button (`__okuBack` in
+chrome.js), in every top-level window, desktop tabs included.
+
+- **One press leaves the page.** Each section link adds a history entry,
+  so `history.back()` would walk the reader back through every heading.
+  The Navigation API lists the entries. Where it is missing (an iPhone
+  before iOS 26.2) or empty (an opaque origin), each entry carries its
+  own count in `history.state.okuBack`. So **every write of
+  `history.state` goes through `__okuBack.write`**, which merges: a bare
+  `replaceState({…})` would drop the count.
+- **Where it leads, in order:** the tab's history; the page of this site
+  that opened the tab; the tree's front door; the other site that opened
+  the tab. The last three replace the entry, and the page they lead to
+  does not offer the page just left, or the two would send the reader
+  back and forth.
+- **Nowhere to go, no button.** Not in a frame (the board shows pages in
+  one, under its own back button), not in an editor's preview. A step the
+  browser may refuse in silence is watched, and one that moved nothing
+  takes the next way out or removes the button. A page opened from disk
+  looks for the front door's file before it offers it.
+- A modal Contents panel closes first. A pinned one is layout and a peek
+  was never opened by the reader, so neither takes the press.
+- Below 375px the row gives up its air, not a button's 44px, and
+  `placeRail` marks a capsule with too little room (`data-tight`).
+
+Held by `browser/test_back_button.py`, in Chromium with and without the
+Navigation API and in WebKit, over both delivery trees.
+
 ## The width control has three stops, and you can see which one you are in. {#the-width-control-has-three-stops-and-the-icon-h}
 
 **The width control has three stops, and you can see which one you are
