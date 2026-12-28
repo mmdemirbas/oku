@@ -91,7 +91,7 @@ def test_a_reading_says_the_date_in_the_pages_words(page):
     svg = page.locator("#days svg.okc-svg").first
     svg.scroll_into_view_if_needed()
     box = svg.bounding_box()
-    page.mouse.move(box["x"] + box["width"] * 0.98, box["y"] + box["height"] * 0.5)
+    page.mouse.move(box["x"] + box["width"] - 20, box["y"] + box["height"] * 0.5)
     assert ask(page, "days", "el.querySelector('.okc-tt-label').textContent") == "19 Ağustos 2026"
 
 

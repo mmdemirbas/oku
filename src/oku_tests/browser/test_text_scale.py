@@ -63,9 +63,8 @@ GEOMETRY = """() => {
   };
   return {
     main: box('main'),
-    // The first scatter: a line is flatter, and at 2x on this width both
-    // stand on the 230px floor a plot never goes under.
-    chart: box('#family-cartesian oku-chart svg.okc-svg') || box('oku-chart svg.okc-svg'),
+    chart: box('oku-chart svg.okc-svg'),
+    tick: box('oku-chart svg.okc-svg .okc-tick'),
     nav: box('page-nav'),
     navLink: box('.page-nav-tree a'),
     menuBtn: box('.ctrl-btn.menu-toggle'),
@@ -112,14 +111,17 @@ def test_a_chart_grows_with_the_text(page, site_url):
     _open(page, site_url)
     page.wait_for_selector("oku-chart svg")
     _wait.page_quiet(page)
-    before = page.evaluate(GEOMETRY)["chart"]
+    before = page.evaluate(GEOMETRY)
     _set(page, 2)
-    after = page.evaluate(GEOMETRY)["chart"]
-    assert after["h"] > before["h"] * 1.3, (
-        f"a chart is {after['h']:.1f}px tall at 2x against {before['h']:.1f}px at 1x. "
-        "The figure has to grow with the words or the reader who needed this "
-        "still cannot read the axis."
+    after = page.evaluate(GEOMETRY)
+    # The words are what the reader asked for. The plot's height follows its
+    # own width, which the column does not double, so it only has to grow.
+    assert after["tick"]["h"] > before["tick"]["h"] * 1.8, (
+        f"an axis label is {after['tick']['h']:.1f}px tall at 2x against "
+        f"{before['tick']['h']:.1f}px at 1x. The figure has to grow with the words or "
+        "the reader who needed this still cannot read the axis."
     )
+    assert after["chart"]["h"] > before["chart"]["h"]
 
 
 def test_the_chrome_does_not_move(page, site_url):
