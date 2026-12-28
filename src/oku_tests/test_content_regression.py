@@ -2967,8 +2967,8 @@ class TestEveryChartTypeIsDocumented:
 
 
 class TestDocumentedFenceTags:
-    """CLAUDE.md's fence-tag sentence is the first thing a session reads,
-    and it is a hand-written copy of `_FENCE_KINDS`. It listed `oku-tldr`
+    """The fence-tag sentence in kit-rules/layout.md is what a session reads
+    about the page format, and it is a hand-written copy of `_FENCE_KINDS`. It listed `oku-tldr`
     after that fence was removed, which is the shape of drift that sends
     an author to write something the kit rejects."""
 
@@ -2978,20 +2978,20 @@ class TestDocumentedFenceTags:
         from oku import cli
 
         repo_root = Path(__file__).resolve().parents[2]
-        text = (repo_root / "CLAUDE.md").read_text(encoding="utf-8")
+        text = (repo_root / "kit-rules" / "layout.md").read_text(encoding="utf-8")
         # Only the list itself, which ends at the em-dash; the prose
         # after it may legitimately name a tag as an example.
         sentence = text.split("- Fence tags:", 1)[1].split("—", 1)[0]
         listed = set(re.findall(r"`oku-([a-z-]+)`", sentence))
 
         assert listed == cli._FENCE_KINDS, (
-            f"CLAUDE.md lists {sorted(listed - cli._FENCE_KINDS)} that are not fences, "
+            f"kit-rules/layout.md lists {sorted(listed - cli._FENCE_KINDS)} that are not fences, "
             f"and omits {sorted(cli._FENCE_KINDS - listed)}"
         )
 
     def test_the_briefing_counts_the_kinds_it_tells_authors_to_ask_for(self):
-        """Three files tell an author how many kinds there are, and all
-        three hand-copy the number. They read 15 against 13 real kinds —
+        """Two pages tell an author how many kinds there are, and both
+        hand-copy the number. They read 15 against 13 real kinds —
         so the one line telling an author the command is worth running
         was also the line proving nobody had run it."""
         import re
@@ -3000,7 +3000,6 @@ class TestDocumentedFenceTags:
 
         repo_root = Path(__file__).resolve().parents[2]
         pages = {
-            "skill/SKILL.md": r"every name: (\d+) block kinds",
             "docs/cli.md": r"has (\d+) block kinds",
             "docs/cli.tr.md": r"Kitte (\d+) blok türü",
         }
@@ -3013,7 +3012,7 @@ class TestDocumentedFenceTags:
     def test_every_file_that_names_fence_tags_names_them_correctly(self):
         """A decision table listing the primitives is worth its tokens;
         a stale one is not. The briefing's table named `oku-tldr` after
-        that fence was removed — the same drift as CLAUDE.md's list, in
+        that fence was removed — the same drift as the first list, in
         a file the first test did not look at. The rule is that any list
         must be right, not that lists are forbidden."""
         import re
@@ -3066,46 +3065,77 @@ class TestDocumentedFenceTags:
 
 
 class TestSplitRuleIndex:
-    """CLAUDE.md loads on every session in this repo; PRESENTATION-RULES.md
-    is read only when its subject is being changed. That saving only holds
-    if the pointer between them is intact — a rule whose explanation cannot
-    be found is worse than one nobody split."""
+    """CLAUDE.md loads on every session in this repo and stays short. The
+    index in `.claude/rules/` loads with the files it covers, one line per
+    rule; the reasons, in `kit-rules/` and PRESENTATION-RULES.md, are read
+    only when their subject is being changed. That saving only holds if the
+    pointers are intact: a rule whose explanation cannot be found is worse
+    than one nobody split."""
+
+    ROOT = Path(__file__).resolve().parents[2]
+    INDEX = sorted((ROOT / ".claude" / "rules").glob("*.md"))
+    REASONS = [ROOT / "PRESENTATION-RULES.md", *sorted((ROOT / "kit-rules").glob("*.md"))]
+
+    @staticmethod
+    def _anchors(text: str) -> set[str]:
+        # A heading inside a fence is a sample of the syntax.
+        text = re.sub(r"(?ms)^(`{3,}).*?^\1$", "", text)
+        return set(re.findall(r"^#+ .*\{#([a-z0-9-]+)\}", text, re.M)) | set(
+            re.findall(r'<a id="([^"]+)">', text)
+        )
+
+    @classmethod
+    def _pointers(cls, page: Path) -> set[tuple[Path, str]]:
+        found = re.findall(r"\]\(([^)#\s]*\.md)#([^)\s]+)\)", page.read_text(encoding="utf-8"))
+        return {((page.parent / target).resolve(), anchor) for target, anchor in found}
+
+    def test_the_files_are_there(self):
+        """The cases below are loops; over nothing they would pass."""
+        assert len(self.INDEX) >= 4 and len(self.REASONS) >= 9
 
     def test_every_pointer_resolves(self):
-        import re
+        reasons = set(self.REASONS)
+        for page in [*self.INDEX, *self.REASONS]:
+            for target, anchor in self._pointers(page):
+                if target not in reasons:
+                    continue  # a sample link in a passage about links
+                assert anchor in self._anchors(target.read_text(encoding="utf-8")), (
+                    f"{page.name} points at {target.name}#{anchor}, which is not there"
+                )
 
-        repo_root = Path(__file__).resolve().parents[2]
-        brief = (repo_root / "CLAUDE.md").read_text(encoding="utf-8")
-        rules = (repo_root / "PRESENTATION-RULES.md").read_text(encoding="utf-8")
+    def test_every_index_line_leads_to_a_reason(self):
+        """A relative link is read from the file it stands in, so a line
+        carried over from the root still says PRESENTATION-RULES.md and
+        opens nothing."""
+        for page in self.INDEX:
+            for target, anchor in self._pointers(page):
+                assert target in self.REASONS, f"{page.name} points at {target}#{anchor}"
 
-        anchors = set(re.findall(r"\{#([a-z0-9-]+)\}", rules))
-        refs = set(re.findall(r"PRESENTATION-RULES\.md#([a-z0-9-]+)", brief))
+    def test_no_reason_is_missing_from_the_index(self):
+        """The failure that would make this split a loss: a reason nothing
+        names, so a session never learns the rule exists. A passage in
+        `kit-rules/` may send the reader on to PRESENTATION-RULES.md."""
+        named = set().union(*(self._pointers(page) for page in self.INDEX))
+        onward = set().union(*(self._pointers(page) for page in self.REASONS[1:]))
+        for page in self.REASONS:
+            if page.name == "PRESENTATION-RULES.md":
+                named |= onward
+            left = sorted(
+                a for a in self._anchors(page.read_text(encoding="utf-8")) if (page, a) not in named
+            )
+            assert left == [], f"{page.name} explains rules the index does not name: {left}"
 
-        assert refs, "the index lost its pointers"
-        assert refs <= anchors, f"dangling: {sorted(refs - anchors)}"
-
-    def test_no_rule_was_moved_without_a_pointer(self):
-        """The failure that would make this split a loss: text leaves
-        CLAUDE.md and nothing in CLAUDE.md names it, so a session never
-        learns the rule exists."""
-        import re
-
-        repo_root = Path(__file__).resolve().parents[2]
-        brief = (repo_root / "CLAUDE.md").read_text(encoding="utf-8")
-        rules = (repo_root / "PRESENTATION-RULES.md").read_text(encoding="utf-8")
-
-        moved = set(re.findall(r"\{#([a-z0-9-]+)\}", rules))
-        referenced = set(re.findall(r"PRESENTATION-RULES\.md#([a-z0-9-]+)", brief))
-
-        assert moved == referenced, f"in the companion but not in the index: {sorted(moved - referenced)}"
+    def test_the_file_every_session_loads_stays_short(self):
+        """It grew to 210,000 characters a paragraph at a time. A new rule
+        is a line in `.claude/rules/` and a reason in `kit-rules/`."""
+        assert len((self.ROOT / "CLAUDE.md").read_text(encoding="utf-8")) < 6_000
 
     def test_nothing_says_see_above_across_the_split(self):
-        """Both files had a reference to 'the line below/above it' that
-        pointed at text now in the other file."""
-        repo_root = Path(__file__).resolve().parents[2]
-        for rel in ("CLAUDE.md", "PRESENTATION-RULES.md"):
-            text = (repo_root / rel).read_text(encoding="utf-8")
-            assert "see above" not in text, f"{rel} still points at a neighbour it may no longer have"
+        """A reference to 'the line below/above it' that points at text now
+        in another file."""
+        for page in [self.ROOT / "CLAUDE.md", *self.INDEX, *self.REASONS]:
+            text = page.read_text(encoding="utf-8")
+            assert "see above" not in text, f"{page.name} still points at a neighbour it may no longer have"
 
 
 class TestCheckCodesAreDocumented:
@@ -3164,7 +3194,7 @@ class TestDocumentedCountsMatchTheCode:
     """
 
     ROOT = Path(__file__).resolve().parents[2]
-    PROSE = ["README.md", "CLAUDE.md", "skill/SKILL.md"]
+    PROSE = ["README.md", "CLAUDE.md", "skill/SKILL.md", "kit-rules/layout.md"]
 
     @classmethod
     def _pages(cls) -> list[Path]:

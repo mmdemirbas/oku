@@ -16,8 +16,7 @@ question, a small code change or a quick clarification: HTML is overkill.
 1. Write ONE file, `<slug>.md`, beside the artifact it answers (the
    docs root holds `kit.json` if there is one). Nothing else to create:
    no HTML, no CSS, no JSON page, no `oku init`.
-2. Look up every payload before writing it: `oku spec` lists every name
-   (every name: 15 block kinds, 53 chart types, 3 inline kinds);
+2. Look up every payload before writing it: `oku spec` lists every name;
    `oku spec <name>` prints a ready-to-paste fence. Several at once:
    `for n in bar line table; do oku spec $n; done`. Never guess a shape
    and never read the schema.
@@ -27,9 +26,12 @@ question, a small code change or a quick clarification: HTML is overkill.
    Never call a page done before that line. That is the whole
    verification: no screenshots, no browser scripts, no reading the
    kit's source to confirm a feature this page lists.
-4. Report that path (absolute, no `file://`) in 1-3 sentences with the
-   top takeaways. Exit 2 means no browser to verify with: say the page
-   is unverified, and that `./ctl deploy` in the oku repository fixes it.
+4. Report it in 1-3 sentences with the top takeaways: a link he can open
+   on the phone where the page has one (`~/.claude/rules/phone-first.md`),
+   and the absolute path, no `file://`, as secondary text. A page he will
+   read on the phone also passes `oku verify --webkit`. Exit 2 means no
+   browser to verify with: say the page is unverified, and that
+   `./ctl deploy` in the oku repository fixes it.
 
 ## Page format
 
@@ -140,8 +142,6 @@ follow-up questions in an FAQ.
 
 - `oku build --changes-since <rev>` marks the blocks changed since a git
   revision, for a reader reviewing an update.
-- `oku verify --webkit` (after `oku build`) also opens the page in
-  WebKit at an iPhone viewport, for a page read on a phone.
 
 ## Files beside this one
 
