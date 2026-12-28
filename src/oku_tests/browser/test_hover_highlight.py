@@ -31,7 +31,7 @@ import pytest
 
 from oku import cli
 
-from ._wait import page_quiet
+from ._wait import frames, page_quiet, transitions_done
 
 pytestmark = pytest.mark.browser
 
@@ -75,8 +75,12 @@ def page(built, browser):
     pg.close()
 
 
-# The quietening is a fade (`--dur-1`), so its opacity is read once it is over.
-FADE_MS = 220
+def _faded(page) -> None:
+    """The quietening is a fade (`--dur-1`): read once it is over, however
+    long a busy machine takes to draw it."""
+    frames(page)
+    transitions_done(page)
+
 
 # A point on a mark of chart `id` that the pointer really reaches there
 # (elementFromPoint names the mark or something inside it), after the
@@ -163,7 +167,7 @@ def test_hovering_a_mark_brings_it_forward_and_quietens_the_rest(page, reachable
     assert not before["on"], "a highlight was left on before the pointer arrived"
     page.mouse.move(pt["x"] - 12, pt["y"] - 12)
     page.mouse.move(pt["x"], pt["y"], steps=4)
-    page.wait_for_timeout(FADE_MS)
+    _faded(page)
     after = page.evaluate(STATE, [chart, MARKS, pt["i"]])
     assert after["targetOpacity"] > 0.9, after
     if after["units"]:
@@ -188,7 +192,7 @@ def test_a_chart_of_one_series_quietens_its_other_marks(page):
     assert page.evaluate("() => document.getElementById('plot').querySelectorAll('.okc-series').length") == 1
     page.mouse.move(2, 2)
     page.mouse.move(pt["x"], pt["y"], steps=4)
-    page.wait_for_timeout(FADE_MS)
+    _faded(page)
     after = page.evaluate(STATE, ["plot", MARKS, pt["i"]])
     assert after["units"] > 0 and after["faded"] < 0.6, after
     page.mouse.move(2, 2)
