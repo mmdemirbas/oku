@@ -8519,7 +8519,7 @@ function initReadingAids() {
    their browser/IDE isn't serving a stale cached copy:
        console look for: [oku] kit boot · build=...
    The console.info emits once per page load; cheap insurance. */
-var __okuKitBuild = '2026-12-28-r146';
+var __okuKitBuild = '2026-12-28-r147';
 
 var __okuDocsRoot = (function () {
   // Explicit override wins. Use this for pages that live outside the
