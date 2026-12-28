@@ -7153,8 +7153,11 @@ oku-diagram[data-okd-turned] .okd-render svg { max-height: none; }
 @media screen and (max-width: 768px) {
   oku-diagram:not(.okd-fullscreen) .okd-render:has(> svg[data-okd-wide]) { container-type: inline-size; }
   oku-diagram:not(.okd-fullscreen) .okd-render svg[data-okd-wide] {
-    min-width: min(var(--okd-read-w), max(0px, (var(--okd-floor-w) - 100%) * 9999));
-    max-height: max(70vh, (var(--okd-floor-h) - 70vh) * 9999, (var(--okd-floor-w) - 100cqw) * 9999);
+    /* The floor is on the screen, so a larger text scale reaches it sooner. */
+    --fw: calc(var(--okd-floor-w) / var(--oku-text-scale, 1));
+    --fh: calc(var(--okd-floor-h) / var(--oku-text-scale, 1));
+    min-width: min(var(--okd-read-w), max(0px, (var(--fw) - 100%) * 9999));
+    max-height: max(70vh, (var(--fh) - 70vh) * 9999, (var(--fw) - 100cqw) * 9999);
   }
   /* What says there is more: the drawing fades out at an edge it runs past
      (`_sayWhereMoreIs`). A shadow behind it was hidden by any box there. */

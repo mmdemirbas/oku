@@ -282,7 +282,9 @@ def wide_diagram(tmp_path_factory):
 @pytest.mark.parametrize("width", [1440, 900, 360])
 def test_wide_flowchart_is_never_cut_off(page, wide_diagram, width):
     """A flowchart wider than its column must scale down to fit, not get
-    clipped at the container edge. Mermaid also lays some content
+    clipped at the container edge; on a phone, where its words would then
+    be too small to read, it scrolls in its box and every part of it can
+    be scrolled to. Mermaid also lays some content
     OUTSIDE the viewBox it computes (edge labels, the last rank), so the
     viewBox is refitted to the union with the real content bbox —
     without that, the right-hand nodes are painted past the clip."""
@@ -298,13 +300,16 @@ def test_wide_flowchart_is_never_cut_off(page, wide_diagram, width):
             const svg = el.querySelector('.okd-render svg');
             if (!svg || !host) return null;
             const hb = host.getBoundingClientRect(), sb = svg.getBoundingClientRect();
+            const left = hb.left - host.scrollLeft, right = left + host.scrollWidth;
             const outside = [...svg.querySelectorAll('.node, .edgeLabel, foreignObject')]
               .map(n => n.getBoundingClientRect())
-              .filter(x => x.width > 0 && (x.right > hb.right + 0.5 || x.left < hb.left - 0.5)).length;
-            return { overflowRight: sb.right - hb.right, clipped: outside, svgWidth: sb.width };
+              .filter(x => x.width > 0 && (x.right > right + 0.5 || x.left < left - 0.5)).length;
+            return { overflowRight: sb.right - right, clipped: outside, svgWidth: sb.width,
+                     scrolls: host.scrollWidth - host.clientWidth, how: getComputedStyle(host).overflowX };
         }"""
     )
     assert r is not None, "diagram did not render"
     assert r["svgWidth"] > 8, r
     assert r["overflowRight"] <= 1, r
     assert r["clipped"] == 0, r
+    assert r["scrolls"] <= 1 or (width <= 768 and r["how"] == "auto"), r
