@@ -382,7 +382,7 @@ CROWDED_CORNER = {
 
 LEADERS = """() => [...document.querySelectorAll('.okc-label-leader')].map((l) => {
   const t = l.nextElementSibling, cs = t && getComputedStyle(t);
-  return {label: t && t.textContent, drawn: !!t && t.matches('.okc-point-label')
+  return {label: t && t.textContent, drawn: !!t && t.matches('.okc-point-label, .okc-name-no')
     && cs.visibility !== 'hidden' && cs.opacity !== '0'};
 })"""
 

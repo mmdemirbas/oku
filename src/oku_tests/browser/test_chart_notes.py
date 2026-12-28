@@ -265,7 +265,7 @@ NAMES = ["Ankara", "Izmir", "Bursa", "Adana", "Konya", "Antalya", "Gaziantep", "
 def _crowd(kind="scatter", **more) -> dict:
     # A knot of eleven in one corner and one far off, which sets the scale.
     data = [{"x": i * 5 % 11, "y": i * 3 % 7, "label": n} for i, n in enumerate(NAMES)]
-    data[-1] |= {"x": 45, "y": 30}
+    data[-1] |= {"x": 90, "y": 60}
     return {"type": kind, "title": "T", "series": [{"label": "city", "data": data}], **more}
 
 
