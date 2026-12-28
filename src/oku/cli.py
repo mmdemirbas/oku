@@ -4828,7 +4828,89 @@ def _chart_axis_issues(blk: dict) -> list[tuple[str, str]]:
                 "placed. Write every x as `2025-09`, `2025-09-03` or `2025-09-03T14:30`; names "
                 "belong in a bar chart's `label`.",
             )
+    dated = bool(words)
+    ctype = blk.get("type")
+    drawn_as = _drawn_as(blk)
+    if blk.get("y_scale") == "log" and drawn_as in _CARTESIAN:
+        low = [v for p in points for v in (p.get("y"), p.get("lo")) if _is_number(v) and v <= 0]
+        if low:
+            bad(
+                "chart-log-nonpositive",
+                f"chart with type:{ctype} has y_scale:log and {len(low)} value(s) at or under zero "
+                f"(the first is {low[0]:g}). A log axis has no place for them: the line breaks there. "
+                "Leave `y_scale` out, or leave those points out.",
+            )
+    xs = [x for x in (_chart_place(p.get("x"), dated) for p in points) if x is not None]
+    if "forecast_from" in blk and drawn_as in ("line", "area") and xs:
+        start = _chart_place(blk["forecast_from"], dated)
+        if start is None:
+            kind = "a date" if dated else "a number"
+            bad(
+                "chart-forecast-invalid",
+                f"`forecast_from` is {blk['forecast_from']!r}; this chart's x axis needs {kind} there.",
+            )
+        elif not min(xs) <= start < max(xs):
+            bad(
+                "chart-forecast-invalid",
+                f"`forecast_from` {blk['forecast_from']!r} leaves nothing to dash: it is the last "
+                "measured x, so points must stand on both sides of it.",
+            )
+    for p in points:
+        ends = [k for k in ("lo", "hi") if p.get(k) is not None]
+        if len(ends) == 1:
+            bad(
+                "chart-forecast-invalid",
+                f"the point at x {p.get('x')!r} has `{ends[0]}` alone; a range needs both `lo` and `hi`.",
+            )
+            break
+    crossed = [p for p in points if _is_number(p.get("lo")) and _is_number(p.get("hi")) and p["lo"] > p["hi"]]
+    if crossed:
+        bad(
+            "chart-inverted-range",
+            f"chart with type:{ctype} has a range written the wrong way round — x {crossed[0].get('x')!r}: "
+            f"lo {crossed[0]['lo']} is above hi {crossed[0]['hi']}.",
+        )
     return out
+
+
+def _drawn_as(blk: dict) -> str:
+    """The type a chart is drawn as, once its canonical form is resolved.
+    Mirrors `_normaliseChartType` in renderer.js."""
+    ctype, mode = str(blk.get("type") or "scatter"), blk.get("mode")
+    if ctype == "plot":
+        marks = _items(blk.get("marks"))
+        return "area" if "area" in marks else "line" if "line" in marks else "scatter"
+    if ctype == "arc":
+        return "pie" if mode == "pie" else "donut"
+    if ctype == "bar" and mode in ("stacked", "grouped"):
+        return f"{mode}-bar"
+    return ctype
+
+
+def _chart_place(value: object, dated: bool) -> float | None:
+    """`value` as a place on an x axis of dates or of numbers, or None.
+    Mirrors `okuPlaceX` in chrome.js."""
+    if dated:
+        return _chart_date(value)
+    return float(value) if _is_number(value) else None  # type: ignore[arg-type]  # _is_number narrows it
+
+
+# The fields a chart takes beside its data, and the types that draw each.
+# On any other type the field validates and nothing on the page shows it.
+_STORY_TYPES: dict[str, tuple[str, ...]] = {
+    "y_scale": ("line", "area", "scatter", "bubble", "quadrant"),
+    "forecast_from": ("line", "area"),
+}
+
+
+def _chart_unused_fields(blk: dict) -> list[str]:
+    """One message for each field this chart's type does not draw."""
+    drawn_as = _drawn_as(blk)
+    return [
+        f"`{field}` does nothing on a chart with type:{blk.get('type')}; it is drawn on {', '.join(types)}."
+        for field, types in _STORY_TYPES.items()
+        if field in blk and drawn_as not in types
+    ]
 
 
 def _chart_shape_issues(blk: dict) -> list[tuple[str, str]]:
@@ -5515,6 +5597,8 @@ def check_pages(
             for here, one in _charts_in(blk, where):
                 for code, message in _chart_axis_issues(one):
                     add(p, "error", code, here, message)
+                for message in _chart_unused_fields(one):
+                    add(p, "warning", "chart-field-unused", here, message)
 
             # 6b. Layout primitives with an empty collection render to
             # nothing at all — zero height, no message, no console

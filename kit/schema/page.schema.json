@@ -987,6 +987,20 @@
           ],
           "default": "linear"
         },
+        "y_scale": {
+          "enum": [
+            "linear",
+            "log"
+          ],
+          "description": "The scale the figure opens on, with a switch the reader can turn. For line, area, scatter, bubble and quadrant. On `log` every y must be above zero."
+        },
+        "forecast_from": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "The last measured x of a line or an area; the line after it is dashed and named a forecast. A point may carry `lo` and `hi`, shaded round the line as the range it can fall in."
+        },
         "series": {
           "type": "array",
           "items": {
@@ -1029,6 +1043,12 @@
                       "type": "string"
                     },
                     "size": {
+                      "type": "number"
+                    },
+                    "lo": {
+                      "type": "number"
+                    },
+                    "hi": {
                       "type": "number"
                     }
                   }

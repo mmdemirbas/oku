@@ -10383,6 +10383,7 @@ function okuDateText(v, i, all) {
    a time with an offset is taken to UTC, one without is UTC already.
    `grain` is the smallest unit the author wrote. */
 var OKU_GRAINS = ['month', 'day', 'time'];
+var OKU_TIGHT_W = 520;
 var OKU_DATE_RE = /^(\d{4})-(\d{2})(?:-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?)?$/;
 function okuDate(v) {
   var m = typeof v === 'string' && OKU_DATE_RE.exec(v.trim());
@@ -10891,7 +10892,22 @@ function okuChartData(el) {
   // Where x is a position. Everywhere else a date is a name: a bar has a
   // place in a row of bars, whatever its label says.
   if (!OKU_RENDERERS[out._type] || out._type === 'connected-scatter') out._xDate = okuDateSeries(out._series);
+  // What the author says about the figure rather than in its data (the
+  // renderer's `STORY_FIELDS`), with each place on the x axis as a number.
+  out._story = out._extras.story || {};
+  out._from = out._type === 'line' || out._type === 'area' ? okuPlaceX(out._story.forecast_from, out._xDate) : null;
   return out;
+}
+/* A place on an x axis as the number it is drawn at, or null: a date on an
+   axis of dates, a number on an axis of numbers. As the END of a range a
+   date coarser than the axis is the end of its month or day. */
+function okuPlaceX(v, grain, end) {
+  if (!grain) return typeof v === 'number' && isFinite(v) ? v : null;
+  var d = okuDate(v);
+  if (!d) return null;
+  if (!end || OKU_GRAINS.indexOf(d.grain) >= OKU_GRAINS.indexOf(grain)) return d.ms;
+  var t = new Date(d.ms);
+  return d.grain === 'month' ? t.setUTCMonth(t.getUTCMonth() + 1) : d.ms + 864e5;
 }
 /* Canonical type to internal type. renderer.js does the same before it
    creates the element; an oku-chart written by hand arrives here with
@@ -10977,6 +10993,8 @@ class OkuChart extends HTMLElement {
     this._extras   = data._extras;
     this._type     = data._type;
     this._xDate    = data._xDate || null;
+    this._story    = data._story;
+    this._from     = data._from;
     var self = this, grid = this.closest('.okt-chart-grid');
     this._peers = !grid || grid.dataset.scales === 'separate' ? [] :
       Array.prototype.filter.call(grid.querySelectorAll('oku-chart'), function (el) { return el !== self && okuChartType(el) === self._type; })
@@ -11004,6 +11022,8 @@ class OkuChart extends HTMLElement {
     // spline through the points; anything else falls back to linear.
     this._curve = (this.getAttribute('curve') || 'linear').toLowerCase();
 
+    // The lines the renderer wrote round the figure keep their places.
+    var sub = this.querySelector(':scope > .okc-subtitle'), source = this.querySelector(':scope > .okc-source');
     this.innerHTML = '';
     if (dataNode) this.appendChild(dataNode);
     Array.prototype.forEach.call(extrasNodes, function (n) { this.appendChild(n); }, this);
@@ -11015,7 +11035,10 @@ class OkuChart extends HTMLElement {
       head.textContent = this._title;
       this.appendChild(head);
     }
+    if (sub) this.appendChild(sub);
+    if (source) this.appendChild(source);
     if (!this._paint()) return;
+    this._attachScaleSwitch();
     this._attachToolbar();
     if (!OKU_RENDERERS[this._type]) this._attachPanZoom();
     this._watch();
@@ -11032,7 +11055,9 @@ class OkuChart extends HTMLElement {
     function logTicks(min, max) {
       var ticks = [], lo = Math.floor(Math.log10(min)), hi = Math.ceil(Math.log10(max));
       for (var p = lo; p <= hi; p++) { var d = Math.pow(10, p); if (d >= min && d <= max) ticks.push(d); }
-      if (ticks.length >= 4) return ticks;
+      // Every second decade, or third, where a short plot has more of them
+      // than lines of text.
+      if (ticks.length >= 4) { var every = Math.ceil(ticks.length * 20 / self._plotH); return ticks.filter(function (_, i) { return i % every === 0; }); }
       ticks = [];
       for (var q = lo; q <= hi; q++) [1, 2, 5].forEach(function (m) {
         var u = m * Math.pow(10, q);
@@ -11086,12 +11111,17 @@ class OkuChart extends HTMLElement {
       }
       return pad.left + ((x - v.xMin) / (v.xMax - v.xMin)) * plotW;
     }
+    function heightOf(y, log, lo, hi) {
+      // Nothing at or under zero has a place on a log axis; what asks for
+      // one all the same stands on its floor.
+      return log ? (y <= 0 ? 0 : Math.log(y / lo) / Math.log(hi / lo)) : (y - lo) / (hi - lo);
+    }
+    // Between the two scales while the reader's switch is turning.
+    var turn = this._turn;
     function sy(y) {
-      if (yLog) {
-        if (y <= 0) y = v.yMin;
-        return pad.top + plotH - (Math.log(y / v.yMin) / Math.log(v.yMax / v.yMin)) * plotH;
-      }
-      return pad.top + plotH - ((y - v.yMin) / (v.yMax - v.yMin)) * plotH;
+      var h = heightOf(y, yLog, v.yMin, v.yMax);
+      if (turn) h = h * turn.k + heightOf(y, !yLog, turn.dom[0], turn.dom[1]) * (1 - turn.k);
+      return pad.top + plotH - h * plotH;
     }
     // Cache the inverse mappings for the pan/zoom logic.
     this._sx = sx; this._sy = sy;
@@ -11160,34 +11190,51 @@ class OkuChart extends HTMLElement {
     parts.push('<g clip-path="url(#' + clipId + ')">');
     var plotMidX = x0 + plotW / 2;
     var ends = [];
+    if (this._from !== null && sx(this._from) >= x0 - 1 && sx(this._from) <= x1 + 1) {
+      var fx = sx(this._from), word = okuKitWord('Forecast'), flip = fx + 8 + okuTextW(word.text) > W;
+      parts.splice(-1, 0, '<line x1="' + fx.toFixed(1) + '" y1="' + (pad.top - 16) + '" x2="' + fx.toFixed(1) + '" y2="' + yFoot + '" class="okc-forecast-from"/>' +
+        '<text x="' + (fx + (flip ? -6 : 6)).toFixed(1) + '" y="' + (pad.top - 6) + '" text-anchor="' + (flip ? 'end' : 'start') + '" class="okc-note"' + word.attrs + '>' + escapeXml(word.text) + '</text>');
+    }
     series.forEach(function (s, i) {
       // Author-named colour wins; otherwise the categorical ramp.
       var color = __okuPickColor(s.color, i);
       var data = s.data || [];
       parts.push('<g class="okc-series" data-series-idx="' + i + '">');
       if (drawsConnector && data.length) {
-        var pts = data.map(function (p) { return { x: sx(p.x), y: sy(p.y) }; });
-        var d;
-        if (self._curve === 'smooth' && pts.length >= 2) {
-          // Catmull-Rom → cubic Bezier, the canonical tension. Endpoints
-          // reflect so the curve starts and ends without a kink, and a
-          // control point never leaves its segment's own range, so the
-          // curve does not dip under zero between two points above it.
-          d = 'M ' + pts[0].x.toFixed(1) + ' ' + pts[0].y.toFixed(1);
-          for (var k = 0; k < pts.length - 1; k++) {
-            var p0 = pts[Math.max(0, k - 1)], p1 = pts[k], p2 = pts[k + 1], p3 = pts[Math.min(pts.length - 1, k + 2)];
+        // A value with no place on a log axis breaks the line there.
+        var pts = data.map(function (p) { return { x: sx(p.x), y: sy(p.y), v: p.x, off: yLog && !turn && p.y <= 0 }; });
+        var runs = [[]];
+        pts.forEach(function (p) { if (!p.off) runs[runs.length - 1].push(p); else if (runs[runs.length - 1].length) runs.push([]); });
+        var solid = [], dashed = [], area = [];
+        var baseY = (!yLog && v.yMin <= 0 && v.yMax >= 0) ? sy(0) : sy(v.yMin);
+        runs.forEach(function (run) {
+          if (!run.length) return;
+          // One command per stretch, so a forecast can part the line without
+          // changing its shape.
+          var steps = run.map(function (p1, k) {
+            var p2 = run[k + 1];
+            if (!p2) return '';
+            if (self._curve !== 'smooth') return ' L ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
+            // Catmull-Rom → cubic Bezier, the canonical tension. Endpoints
+            // reflect so the curve starts and ends without a kink, and a
+            // control point never leaves its segment's own range, so the
+            // curve does not dip under zero between two points above it.
+            var p0 = run[Math.max(0, k - 1)], p3 = run[Math.min(run.length - 1, k + 2)];
             var lo = Math.min(p1.y, p2.y), hi = Math.max(p1.y, p2.y);
             var c1y = Math.max(lo, Math.min(hi, p1.y + (p2.y - p0.y) / 6)), c2y = Math.max(lo, Math.min(hi, p2.y - (p3.y - p1.y) / 6));
-            d += ' C ' + (p1.x + (p2.x - p0.x) / 6).toFixed(1) + ' ' + c1y.toFixed(1) + ' ' + (p2.x - (p3.x - p1.x) / 6).toFixed(1) + ' ' + c2y.toFixed(1) + ' ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
-          }
-        } else {
-          d = pts.map(function (p, idx) { return (idx === 0 ? 'M ' : 'L ') + p.x.toFixed(1) + ' ' + p.y.toFixed(1); }).join(' ');
-        }
-        if (type === 'area') {
-          var baseY = (v.yMin <= 0 && v.yMax >= 0) ? sy(0) : sy(v.yMin);
-          parts.push('<path d="' + d + ' L ' + pts[pts.length - 1].x.toFixed(1) + ' ' + baseY + ' L ' + pts[0].x.toFixed(1) + ' ' + baseY + ' Z" fill="url(#' + clipId + '-a' + i + ')" stroke="none" class="okc-area"/>');
-        }
-        parts.push('<path d="' + d + '" fill="none" stroke="' + color + '" class="okc-line"/>');
+            return ' C ' + (p1.x + (p2.x - p0.x) / 6).toFixed(1) + ' ' + c1y.toFixed(1) + ' ' + (p2.x - (p3.x - p1.x) / 6).toFixed(1) + ' ' + c2y.toFixed(1) + ' ' + p2.x.toFixed(1) + ' ' + p2.y.toFixed(1);
+          });
+          function stretch(a, z) { return 'M ' + run[a].x.toFixed(1) + ' ' + run[a].y.toFixed(1) + steps.slice(a, z).join(''); }
+          var last = run.length - 1, known = last;
+          if (self._from !== null) for (known = 0; known < last && run[known + 1].v <= self._from; known++);
+          if (known || last === 0 || self._from === null) solid.push(stretch(0, known));
+          if (known < last) dashed.push(stretch(known, last));
+          area.push(stretch(0, last) + ' L ' + run[last].x.toFixed(1) + ' ' + baseY + ' L ' + run[0].x.toFixed(1) + ' ' + baseY + ' Z');
+        });
+        if (type === 'area') parts.push('<path d="' + area.join(' ') + '" fill="url(#' + clipId + '-a' + i + ')" stroke="none" class="okc-area"/>');
+        if (self._from !== null || data.some(okuHasRange)) parts.push(self._forecastBand(data, sx, sy, yLog, color));
+        if (solid.length) parts.push('<path d="' + solid.join(' ') + '" fill="none" stroke="' + color + '" class="okc-line"/>');
+        if (dashed.length) parts.push('<path d="' + dashed.join(' ') + '" fill="none" stroke="' + color + '" class="okc-line okc-forecast"/>');
         // The last point in view is where the line is named.
         for (var e = pts.length - 1; e >= 0 && pts[e].x > x1 + 1; e--);
         ends[i] = Math.max(pad.top, Math.min(yFoot, pts[Math.max(0, e)].y));
@@ -11199,6 +11246,7 @@ class OkuChart extends HTMLElement {
         var key = i + '-' + j;
         var dotLabel = escapeXml(String(p.label != null ? p.label : ''));
         var seriesLbl = escapeXml(String(s.label != null ? s.label : ''));
+        if (yLog && !turn && p.y <= 0) return;
         var px = sx(p.x), py = sy(p.y);
         var r = drawsConnector ? 4 : 5.5;
         if (self._rMax) r = Math.max(4, Math.sqrt((Math.abs(+p.size) || 0) / self._sizeMax) * self._rMax);
@@ -11210,8 +11258,8 @@ class OkuChart extends HTMLElement {
           '" data-point-label="' + dotLabel + '" data-series-label="' + seriesLbl + '"' +
           ' tabindex="0" role="img" aria-label="' +
             (seriesLbl ? seriesLbl + ': ' : '') + (dotLabel ? dotLabel + ' ' : '') +
-            '(' + escapeXml(self._xWord(p.x)) + ', ' + fmtReading(p.y) + ')' +
-          '"/>'
+            '(' + escapeXml(self._xWord(p.x)) + ', ' + fmtReading(p.y) + ')"' + (self._isForecast(p) ? ' data-ahead="1"' : '') +
+          '/>'
         );
         if (p.label) {
           var goRight = px < plotMidX;
@@ -11253,6 +11301,14 @@ class OkuChart extends HTMLElement {
     if (oldSvg) oldSvg.remove();
     this._add(document.createRange().createContextualFragment(parts.join('')));
     this._wireInteractivity();
+    // The kit's word in an accessible name waits for the page's table.
+    if (this._from !== null) __okuI18n.load().then(function () {
+      self.querySelectorAll('.okc-dot[data-ahead]').forEach(function (d) {
+        var k = d.getAttribute('data-point-key').split('-');
+        d.setAttribute('aria-label', d.getAttribute('aria-label') + self._forecastWords(series[k[0]].data[k[1]]));
+        d.removeAttribute('data-ahead');
+      });
+    });
     if (!drawsConnector) this._wireTapReading(sx, sy);
     if (type !== 'quadrant') {
       this._wireCartesianCursor({
@@ -11485,7 +11541,7 @@ class OkuChart extends HTMLElement {
       // the cursor. Some series sample irregularly — nearest-point
       // works for all without assuming sorted-by-x data.
       var bestX = null;
-      var rows = [], near = [];
+      var rows = [], near = [], ahead = false;
       (self._series || []).forEach(function (s, sIdx) {
         var pts = s.data || [];
         if (!pts.length) return;
@@ -11501,6 +11557,8 @@ class OkuChart extends HTMLElement {
         // Series measured on different days: the value of another day says so.
         if (self._xDate && nearest.x !== bestX) cv += ' (' + self._xWord(nearest.x) + ')';
         rows.push(s.label ? { k: s.label, v: cv } : { kit: ['series {0}', sIdx + 1], v: cv });
+        if (self._isForecast(nearest)) ahead = true;
+        if (okuHasRange(nearest)) rows.push({ kit: 'range', v: fmtReading(nearest.lo) + ' – ' + fmtReading(nearest.hi) });
       });
       if (!rows.length) return;
       // On a line the reading is the nearest sample's, so the cursor stands
@@ -11512,7 +11570,7 @@ class OkuChart extends HTMLElement {
       cursor.setAttribute('visibility', 'visible');
       if (self._showCursorTip) {
         self._showCursorTip({
-          label: self._xDate ? self._xWord(bestX) : (self._xLabel ? self._xLabel + ' ≈ ' : 'x ≈ ') + fmtReading(bestX),
+          label: (self._xDate ? self._xWord(bestX) : (self._xLabel ? self._xLabel + ' ≈ ' : 'x ≈ ') + fmtReading(bestX)) + (ahead ? ' (' + readingWord('forecast') + ')' : ''),
           kv: rows
         }, ev.clientX, svg.getBoundingClientRect().top);
       }
@@ -11723,6 +11781,87 @@ class OkuChart extends HTMLElement {
     var y = parseFloat(rect.getAttribute('height')) ? parseFloat(rect.getAttribute('y')) || 0 : 0;
     var h = parseFloat(rect.getAttribute('height')) || 0;
     return (w > 1 && h > 1) ? { x1: x, x2: x + w, y1: y, y2: y + h } : null;
+  }
+
+  /* ---- What has not happened yet ----
+     `forecast_from` is the last x that was measured. The line is dashed
+     after it, a dotted rule with the word over it stands on it, and a
+     point's `lo` and `hi` are shaded round the line: how wrong the
+     forecast can be is part of the forecast. (A measured point may carry
+     them too, as its margin of error.) */
+  _isForecast(p) { return this._from !== null && p.x > this._from; }
+  _forecastWords(p) {
+    if (!this._isForecast(p)) return '';
+    return ' ' + readingWord('forecast') + (okuHasRange(p) ? ', ' + fmtReading(p.lo) + ' – ' + fmtReading(p.hi) : '');
+  }
+  _forecastBand(data, sx, sy, log, color) {
+    var from = this._from, at = [];
+    data.forEach(function (p, j) {
+      if (okuHasRange(p)) at.push({ x: sx(p.x), lo: sy(p.lo), hi: sy(p.hi) });
+      // It opens at the last measured point, whose range is itself.
+      else if (from !== null && p.x <= from && data[j + 1] && data[j + 1].x > from && !(log && p.y <= 0)) at.push({ x: sx(p.x), lo: sy(p.y), hi: sy(p.y) });
+    });
+    if (at.length < 2) return '';
+    function put(p, key) { return p.x.toFixed(1) + ' ' + p[key].toFixed(1); }
+    return '<path d="M ' + at.map(function (p) { return put(p, 'hi'); }).join(' L ') + ' L ' + at.reverse().map(function (p) { return put(p, 'lo'); }).join(' L ') + ' Z" fill="' + color + '" class="okc-forecast-band"/>';
+  }
+
+  /* ---- Linear or logarithmic ----
+     Written `y_scale`, the figure opens on the scale the author chose and
+     the reader can turn it: the same curve is "nothing, then a wall" on one
+     and "ten times every year" on the other, and neither is the whole
+     story. The line under the switch says what a step up the axis means,
+     which is the thing a log axis is misread for. */
+  _attachScaleSwitch() {
+    if (!this.hasAttribute('y-scale') || !this._doms || !this._doms.log || this.querySelector(':scope > .okc-scale-switch')) return;
+    var self = this, seg = document.createElement('div');
+    seg.className = 'okt-menu-seg okc-scale-switch';
+    seg.setAttribute('role', 'group');
+    seg.setAttribute('aria-label', okuT('Vertical axis scale'));
+    [['linear', menuWord('Linear')], ['log', menuWord('Logarithmic')]].forEach(function (pair) {
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.dataset.scale = pair[0];
+      // A served page may not have its string table yet.
+      b.setAttribute('data-oku-t', 'menu:' + (pair[0] === 'log' ? 'Logarithmic' : 'Linear'));
+      b.textContent = pair[1];
+      b.addEventListener('click', function () { self._setYScale(pair[0]); });
+      seg.appendChild(b);
+    });
+    var says = document.createElement('p');
+    says.className = 'okc-scale-says';
+    var before = this.querySelector(':scope > .okc-svg');
+    this.insertBefore(says, before);
+    this.insertBefore(seg, says);
+    this.classList.add('okc-has-switch');
+    this._sayYScale();
+  }
+  _sayYScale() {
+    var self = this, says = this.querySelector(':scope > .okc-scale-says');
+    if (!says) return;
+    this.querySelectorAll(':scope > .okc-scale-switch button').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.scale === self._yScale)); });
+    var word = okuKitWord(this._yScale === 'log' ? 'Logarithmic axis: equal steps up are equal multiples.' : 'Even axis: equal steps up are equal amounts.');
+    says.innerHTML = '<span' + word.attrs + '>' + escapeXml(word.text) + '</span>';
+  }
+  _setYScale(scale) {
+    if (scale === this._yScale || !this._doms[scale]) return;
+    if (this._unpinTip) this._unpinTip();
+    var self = this, from = this._doms[this._yScale], to = this._doms[scale];
+    this._yScale = scale;
+    // The y view starts over, the days or weeks a zoom chose stay.
+    [this._view, this._origView].forEach(function (w) { w.yMin = to[0]; w.yMax = to[1]; });
+    this._sayYScale();
+    if (__okuReducedMotion() || document.hidden) { this._turn = null; this._render(); return; }
+    var t0 = performance.now(), run = this._turning = {};
+    __okuWork.track(new Promise(function (done) {
+      (function frame(t) {
+        if (self._turning !== run) return done();
+        var k = Math.max(0, Math.min(1, (t - t0) / 420));
+        self._turn = k < 1 ? { k: k * k * (3 - 2 * k), dom: from } : null;
+        self._render();
+        if (k < 1) requestAnimationFrame(frame); else done();
+      })(t0);
+    }));
   }
 
   /* Run the viewBox text fit over whatever this chart just drew.
@@ -14195,12 +14334,13 @@ class OkuChart extends HTMLElement {
           // multi-series chart is still a single table; spreadsheet
           // tools (Google Sheets, Numbers, Excel) all import TSV
           // directly from clipboard.
-          var lines = ['series\tx\ty\tlabel'];
+          var ranged = (self._series || []).some(function (s) { return (s.data || []).some(okuHasRange); });
+          var lines = ['series\tx\ty\tlabel' + (ranged ? '\tlo\thi' : '')];
           (self._series || []).forEach(function (s) {
             var sLabel = s.label != null ? String(s.label) : '';
             (s.data || []).forEach(function (p) {
               var pLabel = p.label != null ? String(p.label).replace(/[\t\n\r]+/g, ' ') : '';
-              lines.push(sLabel + '\t' + (p.xs || p.x) + '\t' + p.y + '\t' + pLabel);
+              lines.push(sLabel + '\t' + (p.xs || p.x) + '\t' + p.y + '\t' + pLabel + (ranged ? '\t' + (okuHasRange(p) ? p.lo + '\t' + p.hi : '\t') : ''));
             });
           });
           __okuVisualTools.copyText(btn, lines.join('\n'), ICON_CLIPBOARD);
@@ -14570,10 +14710,12 @@ class OkuChart extends HTMLElement {
       var pointLbl  = dot.getAttribute('data-point-label')  || '';
       var x = dot.getAttribute('data-x');
       var y = dot.getAttribute('data-y');
+      var key = dot.getAttribute('data-point-key') || '';
       var html = '';
       if (seriesLbl) html += '<div class="okc-tt-series">' + escapeXml(seriesLbl) + '</div>';
       if (pointLbl)  html += '<div class="okc-tt-label">'  + escapeXml(pointLbl)  + '</div>';
-      html += '<div class="okc-tt-coords">(' + escapeXml(dot.getAttribute('data-x-word') || fmtReading(parseFloat(x))) + ', ' + fmtReading(parseFloat(y)) + ')</div>';
+      var k = key.split('-'), at = (((self._series || [])[k[0]] || {}).data || [])[k[1]] || {};
+      html += '<div class="okc-tt-coords"' + (self._isForecast(at) ? ' data-oku-verbatim' : '') + '>(' + escapeXml(dot.getAttribute('data-x-word') || fmtReading(parseFloat(x))) + ', ' + fmtReading(parseFloat(y)) + ')' + escapeXml(self._forecastWords(at)) + '</div>';
       // The dot's reading is holdable now, so it says so. On a chart
       // that also wires a cursor this reading is replaced by the
       // cursor's on the next mousemove and the offer carries over
@@ -15188,6 +15330,8 @@ class OkuChart extends HTMLElement {
    change; the toolbar, the title and the reader's state outlive it. */
   _paint() {
     this._drawnW = this._figW();
+    // Too narrow for words on the plot, or a switch beside the title.
+    this.classList.toggle('okc-tight', this._drawnW < OKU_TIGHT_W);
     var nonCartesian = OKU_RENDERERS[this._type];
     if (nonCartesian) {
       this[nonCartesian]();
@@ -15268,7 +15412,7 @@ class OkuChart extends HTMLElement {
   }
 
   /* The drawing goes above the toolbar, which outlives it. */
-  _add(node) { this.insertBefore(node, this.querySelector(':scope > .okt-bar')); }
+  _add(node) { this.insertBefore(node, this.querySelector(':scope > :is(.okc-notes, .okc-source, .okt-bar)')); }
   _put(parts) {
     this._add(document.createRange().createContextualFragment(parts.join('') + '</svg>'));
   }
@@ -15297,7 +15441,7 @@ class OkuChart extends HTMLElement {
     this._rMax = this._sizeMax ? Math.max(14, Math.min(38, W * 0.045)) : 0;
     var xs = alongX.map(function (p) { return p.x; });
     if (own._peers.length) xs = xs.filter(isFinite);
-    var ys = allPoints.map(function (p) { return p.y; });
+    var ys = [].concat.apply([], allPoints.map(function (p) { return lines && okuHasRange(p) ? [p.y, +p.lo, +p.hi] : [p.y]; }));
     var xMin = Math.min.apply(null, xs), xMax = Math.max.apply(null, xs);
     var yMin = Math.min.apply(null, ys), yMax = Math.max.apply(null, ys);
     var one = this._xDate ? OKU_UNIT_MS[{ month: 'month', day: 'day', time: 'hour' }[this._xDate]] : 1;
@@ -15307,7 +15451,7 @@ class OkuChart extends HTMLElement {
     // from the SMALLEST positive value (the first one put x=1 at
     // -Infinity behind a 100), and an axis with nothing positive on it
     // is drawn linear rather than as log(negative), which is NaN.
-    if (this._xScale === 'log' && !__okuLogDomainFits(xs)) this._xScale = 'linear';
+    if (this._xDate || (this._xScale === 'log' && !__okuLogDomainFits(xs))) this._xScale = 'linear';
     if (this._yScale === 'log' && !__okuLogDomainFits(ys)) this._yScale = 'linear';
     if (this._xScale === 'log') { var lx = __okuLogDomain(xs); xMin = lx[0]; xMax = lx[1]; }
     else if (!lines) {
@@ -15318,7 +15462,7 @@ class OkuChart extends HTMLElement {
     }
     var isQuadrant = t === 'quadrant', named = this._axisNames();
     this._pad = {
-      top: (named.y ? 27 : 8) + (isQuadrant ? 20 : 0),
+      top: (named.y ? 27 : 8) + (isQuadrant ? 20 : 0) + (this._from !== null ? 20 : 0),
       right: 14,
       bottom: 26 + (named.x ? 20 : 0) + (isQuadrant ? 20 : 0) + (this._xDate ? 16 : 0),
       left: 0,
@@ -15327,14 +15471,16 @@ class OkuChart extends HTMLElement {
     this._plotH = this._H - this._pad.top - this._pad.bottom;
     // The same count here and in _render, so the frame ends on a gridline.
     var ny = okuTickCount(this._plotH, 65);
-    if (this._yScale === 'log') { var ly = __okuLogDomain(ys); yMin = ly[0]; yMax = ly[1]; }
-    else {
+    this._doms = { linear: null, log: __okuLogDomainFits(ys) ? okuNiceLog(__okuLogDomain(ys)) : null };
+    {
       var fy = lines ? 0 : Math.max(0.05, (this._rMax + 4) / Math.max(80, this._H - 80)), ry = yMax - yMin;
       // An area is a length from its baseline, so the baseline is zero.
       var nice = okuNice(t === 'area' && yMin > 0 ? 0 : yMin - ry * fy, yMax + ry * fy, ny);
       yMin = nice[0]; yMax = nice[1];
       if (!lines && ys.every(function (v) { return v >= 0; }) && yMin < 0 && !this._rMax) yMin = 0;
+      this._doms.linear = [yMin, yMax];
     }
+    yMin = this._doms[this._yScale][0]; yMax = this._doms[this._yScale][1];
     // A fresh layout takes the legend's row afresh (see _render).
     this._legend = null;
     var before = this._view && JSON.stringify(this._view) !== JSON.stringify(this._origView) ? this._view : null;
@@ -16452,6 +16598,20 @@ var MIN_MARK_PX = 0.5;
 function __okuLogDomainFits(vs) {
   return vs.some(function (v) { return v > 0; });
 }
+/* A log domain that ends on gridlines: whole decades once it spans more
+   than one and a half, the nearest 1, 2 or 5 otherwise. */
+function okuNiceLog(dom) {
+  var wide = dom[1] / dom[0] >= 30;
+  function edge(v, up) {
+    var mag = Math.pow(10, Math.floor(Math.log10(v) + 1e-9)), at = [1, 2, 5, 10].filter(function (m) { return !wide || m === 1 || m === 10; });
+    if (up) return mag * (at.filter(function (m) { return m * mag >= v * (1 - 1e-9); })[0] || 10);
+    return mag * at.filter(function (m) { return m * mag <= v * (1 + 1e-9); }).pop();
+  }
+  var lo = edge(dom[0], false), hi = edge(dom[1], true);
+  return hi > lo ? [lo, hi] : [lo, lo * 10];
+}
+/* A point of a forecast with both ends of its range. */
+function okuHasRange(p) { return p && isFinite(p.lo) && isFinite(p.hi) && p.lo !== null && p.hi !== null && p.lo !== undefined && p.hi !== undefined; }
 function __okuLogDomain(vs) {
   var pos = vs.filter(function (v) { return v > 0; });
   var lo = Math.min.apply(null, pos), hi = Math.max.apply(null, pos);
