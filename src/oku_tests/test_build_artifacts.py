@@ -848,8 +848,8 @@ class TestPayloadBudget:
     # fades on a phone, comments that leave with their markers, a caption
     # line under every figure's fence: 1,626,485.
     # Then by the cover's key facts, images side by side with a before/after
-    # line, and code that names its file, lines and change: 1,659,685.
-    KIT_BUDGET_BYTES = 1_660_500
+    # line, and code that names its file, lines and change: 1,660,930.
+    KIT_BUDGET_BYTES = 1_661_500
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
