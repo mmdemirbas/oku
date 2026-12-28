@@ -356,9 +356,11 @@ def test_a_framed_page_has_no_button(ctx, place):
     page.goto(host)
     frames = [f for f in page.frames if f is not page.main_frame]
     assert len(frames) == 2
+    # The sandboxed one may not fetch a site's page, so only the other is
+    # asked for its text.
+    frames[1].wait_for_selector("main h1", state="attached")
     for frame in frames:
         frame.wait_for_selector(".drawer-toggle")
-        frame.wait_for_selector("main h1", state="attached")
         assert frame.locator(".page-back").count() == 0
 
 
@@ -420,7 +422,9 @@ def test_the_top_row_has_room_for_it(ctx, place, width):
     for part in row["parts"]:
         assert part[0] >= rail[0] and part[2] <= rail[2] + 0.5, row
 
-    page.click(".drawer-toggle")
+    # Pinned already where the window has room for it.
+    if not page.evaluate("() => document.body.classList.contains('drawer-open')"):
+        page.click(".drawer-toggle")
     until(page, "() => document.querySelector('page-nav').getBoundingClientRect().left === 0")
     field = page.locator(".page-nav-filter").bounding_box()
     under = [toggle[2] <= field["x"], toggle[3] <= field["y"]]
