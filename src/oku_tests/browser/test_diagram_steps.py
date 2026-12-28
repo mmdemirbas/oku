@@ -318,9 +318,7 @@ def test_the_step_survives_a_new_drawing(browser, dist) -> None:
         page.locator("#yol .okd-steps-next").click()
         page.locator("#yol .okd-steps-next").click()
         before = page.locator("#yol .okd-render svg").get_attribute("id")
-        page.evaluate(
-"() => applyTheme('dark', false)"
-        )
+        page.evaluate("() => applyTheme('dark', false)")
         until(
             page,
             "() => { const s = document.querySelector('#yol .okd-render svg'); return s && s.id !== %s && s.hasAttribute('data-okd-stepping'); }"
