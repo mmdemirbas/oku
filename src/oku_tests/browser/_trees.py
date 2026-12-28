@@ -8,10 +8,14 @@ defect test_delivery_parity exists for, so the newer tests ask both.
 
 from __future__ import annotations
 
+import argparse
 import contextlib
 import http.server
+import os
 import threading
 from pathlib import Path
+
+from oku import cli
 
 
 @contextlib.contextmanager
@@ -39,3 +43,16 @@ def tree_url(dist: Path, mode: str):
     finally:
         httpd.shutdown()
         httpd.server_close()
+
+
+def built(root: Path, body: str, front: str = "") -> Path:
+    """`dist` of a tree of one page, `p`, with `body` under its front matter."""
+    (root / "p.md").write_text(f"---\ntitle: T\nlazy_figures: false\n{front}---\n\n{body}", encoding="utf-8")
+    cwd = os.getcwd()
+    os.chdir(root)
+    try:
+        assert cli.cmd_init(argparse.Namespace()) in (0, None)
+        assert cli.cmd_build(argparse.Namespace(clean=False, allow_errors=False)) == 0
+    finally:
+        os.chdir(cwd)
+    return root / "dist"

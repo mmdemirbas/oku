@@ -6219,6 +6219,21 @@ function initReadingAids() {
       var pctEl = document.querySelector('.okt-rail-pct');
       var ticking = false;
       var fmt = null, fmtLang = null, said = null;
+      /* Whether back-to-top stands on something the reader can press: a
+         figure's toolbar is a row at the right of its card on a phone, and
+         the button covered its last icon wherever the scroll stopped with
+         the two in one corner. It gives way there and is back a line later. */
+      function overControl() {
+        var r = btt.getBoundingClientRect(), x = [r.left + 1, r.left + r.width / 2, r.right - 1], y = [r.top + 1, r.top + r.height / 2, r.bottom - 1];
+        if (!r.width || btt.matches(':focus-visible')) return false;
+        return x.some(function (px) {
+          return y.some(function (py) {
+            return document.elementsFromPoint(px, py).some(function (e) {
+              return !btt.contains(e) && !!e.closest('button, summary, input, select, [role="button"]');
+            });
+          });
+        });
+      }
       function update() {
         var h = document.documentElement;
         var max = h.scrollHeight - h.clientHeight;
@@ -6236,7 +6251,7 @@ function initReadingAids() {
           var text = fmt.format(Math.min(100, Math.max(0, Math.round(pct))) / 100);
           if (text !== said) { pctEl.textContent = text; said = text; }
         }
-        if (btt) btt.classList.toggle('visible', h.scrollTop > 600);
+        if (btt) btt.classList.toggle('visible', h.scrollTop > 600 && !overControl());
         // Same number drives the rail's current mark, so the highlight
         // and the fill edge can never disagree.
         if (__okuRailOnScroll) __okuRailOnScroll(pct);
