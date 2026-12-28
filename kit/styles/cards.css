@@ -115,7 +115,7 @@
   font-size: var(--fs-ui); letter-spacing: 0;
   color: color-mix(in srgb, var(--callout-c) 62%, var(--text));
 }
-[data-oku-style="cards"] .insight { border-radius: 16px; box-shadow: none; background: color-mix(in srgb, var(--accent) 7%, var(--surface)); }
+[data-oku-style="cards"] .insight { border-radius: 16px; box-shadow: none; background: var(--surface-2); }
 
 /* The current page wears the accent, as an app's navigation does. */
 [data-oku-style="cards"] page-nav .page-nav-item.active > a {

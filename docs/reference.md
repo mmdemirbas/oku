@@ -219,7 +219,7 @@ Block-level themed note. `type` picks the colour band: `warn` / `warning` / `cau
 
 ### insight {#insight}
 
-A pull-quote for a key takeaway. Larger and more visually distinct than a paragraph — used to mark the one sentence per section worth slowing down for.
+A pull-quote for a key takeaway. A bold sentence on a grey card, the same in every section, so it is never taken for a warning — used to mark the one sentence per section worth slowing down for.
 
 ```oku-example
 {"code":{"k":"code","src":"{ \"kind\": \"insight\", \"content\": \"The catalog is the locking primitive. Snapshots are the multi-version mechanism.\" }","lang":"json"},"output":{"k":"insight","b":"The catalog is the locking primitive. Snapshots are the multi-version mechanism."}}

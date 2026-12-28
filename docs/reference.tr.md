@@ -219,7 +219,7 @@ Blok düzeyinde temalı not. `type` renk bandını seçer: `warn` / `warning` / 
 
 ### insight {#insight}
 
-Ana çıkarım için bir alıntı kutusu. Paragraftan daha büyük ve daha ayırt edici — bölüm başına yavaşlamaya değen tek cümleyi işaretlemek için kullanılır.
+Ana çıkarım için bir alıntı kutusu. Gri bir kart üstünde kalın bir cümledir ve her bölümde aynı görünür, bu yüzden uyarı sanılmaz — bölüm başına yavaşlamaya değen tek cümleyi işaretlemek için kullanılır.
 
 ```oku-example
 {"code":{"k":"code","src":"{ \"kind\": \"insight\", \"content\": \"Kilitleme yapı taşı katalogdur. Anlık görüntüler ise çok sürümlü çalışmanın düzeneğidir.\" }","lang":"json"},"output":{"k":"insight","b":"Kilitleme yapı taşı katalogdur. Anlık görüntüler ise çok sürümlü çalışmanın düzeneğidir."}}

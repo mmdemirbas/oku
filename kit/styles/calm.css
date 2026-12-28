@@ -166,7 +166,7 @@
   border-radius: 0; background: none; box-shadow: none;
 }
 [data-oku-style="calm"] .tldr { margin-bottom: 0; padding: 2px 0 2px 28px; border-left: 3px solid var(--accent); }
-[data-oku-style="calm"] .insight { padding: 2px 0 2px 24px; border-left: 3px solid var(--accent); }
+[data-oku-style="calm"] .insight { padding: 2px 0 2px 24px; border-left: 3px solid var(--line-strong); }
 [data-oku-style="calm"] .callout { min-height: 0; padding: 2px 0 2px 46px; border-left: 2px solid var(--callout-c); }
 [data-oku-style="calm"] .callout:is(.note, .info) { --callout-c: var(--text-soft); border-left-color: var(--line-strong); }
 [data-oku-style="calm"] .callout::after { content: none; }
