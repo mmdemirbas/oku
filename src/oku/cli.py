@@ -3835,8 +3835,10 @@ def _md_image_caption_ids(text: str) -> list[tuple[int, str]]:
     (`imageFigure` in renderer.js), so it is an anchor of the page."""
     lines = _md_fence_mask(text).split("\n")
     out: list[tuple[int, str]] = []
+    # A group of images takes its caption under its last line.
+    group_ends = {start + len(items) - 1 for start, items in _md_image_runs(lines)}
     for i, line in enumerate(lines):
-        if not _MD_IMAGE_LINE_RE.match(line) or (i and lines[i - 1].strip()):
+        if not _MD_IMAGE_LINE_RE.match(line) or (i and lines[i - 1].strip() and i not in group_ends):
             continue
         k = i + 1
         while k < len(lines) and not lines[k].strip():
@@ -3844,6 +3846,166 @@ def _md_image_caption_ids(text: str) -> list[tuple[int, str]]:
         cap = _MD_FENCE_CAPTION_RE.match(lines[k]) if k < len(lines) else None
         if cap and cap.group(2) and (k + 1 >= len(lines) or not lines[k + 1].strip()):
             out.append((k + 1, cap.group(2)))
+    return out
+
+
+def _md_image_runs(lines: list[str]) -> list[tuple[int, list[tuple[str, str]]]]:
+    """`(index of the first line, [(alt, src), …])` for every group of images
+    on consecutive lines. Mirrors `imageRun` in renderer.js: an image inside
+    a link, a hard break at a line's end, or words around the group leave
+    it a paragraph."""
+
+    def image(line: str) -> bool:
+        return line.lstrip().startswith("!") and bool(_MD_IMAGE_LINE_RE.match(line))
+
+    out: list[tuple[int, list[tuple[str, str]]]] = []
+    i = 0
+    while i < len(lines):
+        if not image(lines[i]):
+            i += 1
+            continue
+        j = i
+        while j < len(lines) and image(lines[j]):
+            j += 1
+        opens = i == 0 or not lines[i - 1].strip() or bool(_MD_BLOCK_START_RE.match(lines[i - 1]))
+        after = lines[j] if j < len(lines) else ""
+        ends = not after.strip() or bool(_MD_BLOCK_START_RE.match(after) or _MD_FENCE_CAPTION_RE.match(after))
+        if j - i >= 2 and opens and ends and not any(re.search(r"\s{2,}$", ln) for ln in lines[i : j - 1]):
+            out.append((i, [_md_image_parts(ln) for ln in lines[i:j]]))
+        i = j
+    return out
+
+
+# A line that opens or ends a block of its own, so an image beside it is
+# not in its paragraph.
+_MD_BLOCK_START_RE = re.compile(r"#{1,6}\s|>|```|~~~|<|:\s|\s*(?:[-*]|\d+[.)])\s")
+
+
+def _md_image_parts(line: str) -> tuple[str, str]:
+    """The alt text and the address of a line that is one image."""
+    text = line.strip()
+    src = _MD_IMAGE_RE.match(text)
+    return text[2 : text.rfind("](")], src.group(1) if src else ""
+
+
+_IMAGE_PAIR_WORDS = (
+    ("before", "after"),
+    ("önce", "sonra"),
+    ("öncesi", "sonrası"),
+    ("old", "new"),
+    ("eski", "yeni"),
+)
+
+
+def _image_label(alt: str) -> tuple[str, bool] | None:
+    """The label an image's alt text opens with, and whether it is marked by
+    a double bar. Mirrors `imageLabel` in renderer.js."""
+    m = re.match(r"\s*([^|]*[^|\s])\s*(\|\|?)(?!\|)", alt)
+    if not m:
+        return None
+    word = unicodedata.normalize("NFC", m.group(1)).lower().replace("\u0307", "")
+    own = m.group(2) == "||"
+    return (word, own) if own or any(word in pair for pair in _IMAGE_PAIR_WORDS) else None
+
+
+def _is_image_pair(a: tuple[str, bool] | None, b: tuple[str, bool] | None) -> bool:
+    if a is None or b is None:
+        return False
+    return (a[1] and b[1]) or (a[0] != b[0] and any(a[0] in p and b[0] in p for p in _IMAGE_PAIR_WORDS))
+
+
+def _image_size(path: Path) -> tuple[float, float] | None:
+    """The drawn width and height of a PNG, GIF, JPEG or SVG, read from its
+    head; None for anything else. A JPEG's rotation tag is not read."""
+    try:
+        with path.open("rb") as fh:
+            head = fh.read(256 * 1024)
+    except OSError:
+        return None
+    if head.startswith(b"\x89PNG") and len(head) >= 24:
+        return float(int.from_bytes(head[16:20], "big")), float(int.from_bytes(head[20:24], "big"))
+    if head.startswith(b"GIF8") and len(head) >= 10:
+        return float(int.from_bytes(head[6:8], "little")), float(int.from_bytes(head[8:10], "little"))
+    if head.startswith(b"\xff\xd8"):
+        at = 2
+        while at + 9 < len(head) and head[at] == 0xFF:
+            if head[at + 1] in range(0xC0, 0xD0) and head[at + 1] not in (0xC4, 0xC8, 0xCC):
+                high, wide = head[at + 5 : at + 7], head[at + 7 : at + 9]
+                return float(int.from_bytes(wide, "big")), float(int.from_bytes(high, "big"))
+            at += 2 + int.from_bytes(head[at + 2 : at + 4], "big")
+        return None
+    svg = re.search(r"<svg\b[^>]*>", head.decode("utf-8", "replace"))
+    if svg:
+        sides = [
+            re.search(rf"\s{name}\s*=\s*[\"']([\d.]+)(?:px)?[\"']", svg.group(0))
+            for name in ("width", "height")
+        ]
+        if all(sides):
+            return float(sides[0].group(1)), float(sides[1].group(1))  # type: ignore[union-attr] - both matched
+        box = re.search(r"\bviewBox\s*=\s*[\"']\s*\S+[\s,]+\S+[\s,]+([\d.]+)[\s,]+([\d.]+)", svg.group(0))
+        if box:
+            return float(box.group(1)), float(box.group(2))
+    return None
+
+
+def _image_pair_issues(text: str, folder: Path) -> list[tuple[str, str, str, str]]:
+    """Labelled images that will not open as the before/after pair they are
+    written as, and a pair whose shapes differ."""
+    lines = _md_fence_mask(text).split("\n")
+    runs = _md_image_runs(lines)
+    out: list[tuple[str, str, str, str]] = []
+    grouped = {start + n for start, items in runs for n in range(len(items))}
+    for start, items in runs:
+        labels = [_image_label(alt) for alt, _src in items]
+        where = f"line {start + 1}"
+        if len(items) == 2 and _is_image_pair(labels[0], labels[1]):
+            sizes = [_image_size(folder / unquote(_asset_file_part(src))) for _alt, src in items]
+            if sizes[0] and sizes[1] and all(min(s) > 0 for s in sizes if s):
+                shapes = [w / h for w, h in (sizes[0], sizes[1])]
+                if abs(shapes[0] / shapes[1] - 1) > 0.02:
+                    out.append(
+                        (
+                            "warning",
+                            "image-pair-shape",
+                            where,
+                            f"The two pictures of this pair have different shapes ({sizes[0][0]:g}x{sizes[0][1]:g} "
+                            f"and {sizes[1][0]:g}x{sizes[1][1]:g}), so nothing in them lines up under the line the "
+                            "reader drags. Crop both to one shape.",
+                        )
+                    )
+        elif any(label is not None for label in labels):
+            why = (
+                f"{len(items)} images stand together, and a pair is two"
+                if len(items) != 2
+                else "only one of them has a label the kit reads, or the two labels are not a pair"
+            )
+            out.append(
+                (
+                    "warning",
+                    "image-pair",
+                    where,
+                    f"These labelled images are drawn side by side, not as before/after: {why}. The words are "
+                    "`Before |` / `After |` and `Önce |` / `Sonra |`; mark any other label with two bars on both "
+                    "images, `2019 || The square`.",
+                )
+            )
+    alone = [
+        (i, label)
+        for i, line in enumerate(lines)
+        if i not in grouped and line.lstrip().startswith("!") and _MD_IMAGE_LINE_RE.match(line)
+        for label in [_image_label(_md_image_parts(line)[0])]
+    ]
+    for (i, a), (j, b) in itertools.pairwise(alone):
+        if _is_image_pair(a, b) and not any(ln.strip() for ln in lines[i + 1 : j]):
+            out.append(
+                (
+                    "warning",
+                    "image-pair",
+                    f"line {i + 1}",
+                    "A blank line parts this before/after pair, so the two pictures are drawn one under the "
+                    "other. Write them on consecutive lines.",
+                )
+            )
     return out
 
 
@@ -5531,6 +5693,7 @@ def check_pages(
                     abs_line=_abs,
                 )
                 str_issues = str_issues + _lint_md_reference_forms(blk, fn_defs, link_defs)
+                str_issues += _image_pair_issues(blk, p.parent)
                 for severity, code, loc, message in str_issues:
                     m_line = re.search(r"\bline (\d+)", loc or "")
                     if code == "island-unclosed":
@@ -8298,6 +8461,13 @@ def page_code_langs(page: dict) -> list[str]:
 _CARRIED_KEYS = frozenset({"_files", "_files_more", "_file_assets", "_file_data"})
 
 
+def _is_code_text(block: dict, key: str) -> bool:
+    """Whether this field is a code block's own text. The markdown for an
+    image shown there is a sample: read as a reference, the sample was
+    printed with the picture's bytes in it."""
+    return key == "src" and block.get("k") in ("code", "annotated-code")
+
+
 def _asset_hrefs(page_data) -> list[str]:
     """Every local file this page asks the browser to fetch, in the
     spelling the author used — which is the string a rewrite has to
@@ -8333,7 +8503,7 @@ def _asset_hrefs(page_data) -> list[str]:
             if node.get("k") == "image" and isinstance(node.get("src"), str):
                 add(node["src"])
             for key, value in node.items():
-                if key not in _CARRIED_KEYS:
+                if key not in _CARRIED_KEYS and not _is_code_text(node, key):
                     walk(value)
 
     walk(page_data)
@@ -8472,7 +8642,10 @@ def _rewrite_assets(node, uris: dict[str, str]):
     if isinstance(node, list):
         return [_rewrite_assets(item, uris) for item in node]
     if isinstance(node, dict):
-        out = {k: v if k in _CARRIED_KEYS else _rewrite_assets(v, uris) for k, v in node.items()}
+        out = {
+            k: v if k in _CARRIED_KEYS or _is_code_text(node, k) else _rewrite_assets(v, uris)
+            for k, v in node.items()
+        }
         if node.get("k") == "image" and isinstance(node.get("src"), str):
             out["src"] = uris.get(node["src"], node["src"])
         return out

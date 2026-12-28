@@ -6725,6 +6725,9 @@ function initReadingAids() {
     });
   })();
 
+  __okuWireBeforeAfter();
+  __okuSizeImages();
+
   /* Expand affordance on content images. A small chip at the image's
      top-right, brought out by hover and always there on a touch screen,
      opens the image in the shared lightbox overlay; so does the image
@@ -6735,7 +6738,7 @@ function initReadingAids() {
     var main = document.querySelector('#main-content') || document.body;
     main.querySelectorAll('img').forEach(function (img) {
       if (img.dataset.hdtExpandBound === '1') return;
-      if (img.closest('oku-chart, oku-diagram, oku-snippet, .oku-tooltip, .okt-lightbox, page-chrome, page-nav, page-toc')) return;
+      if (img.closest('oku-chart, oku-diagram, oku-snippet, .oku-tooltip, .okt-lightbox, .okt-ba-frame, page-chrome, page-nav, page-toc')) return;
       if (img.width && img.width < 80) return;   // skip tiny inline glyphs
       img.dataset.hdtExpandBound = '1';
       // Wrap the image in a host so the chip can absolute-position over it.
@@ -8578,6 +8581,143 @@ try {
     ' · authToken=' + (window.__okuWithAuth && window.__okuWithAuth('x') !== 'x' ? 'yes' : 'no')
   );
 } catch (e) { /* ignore */ }
+
+/* ============ Before / after ============ *
+ * Two pictures of one place in one frame, and a line between them the
+ * reader moves: the renderer drew `.okt-ba` from two images labelled
+ * `Before |` and `After |`. The line is a slider: pointer, arrow keys and
+ * a value a screen reader hears. A finger's vertical drag stays the page's
+ * scroll (`touch-action: pan-y`), so only a sideways one or a tap moves
+ * the line. On paper there is nothing to drag and the two stand side by
+ * side (chrome.css). */
+function __okuWireBeforeAfter() {
+  document.querySelectorAll('.okt-ba-frame:not([data-wired])').forEach(function (frame) {
+    if (frame.querySelectorAll(':scope > img').length !== 2) return;
+    var at = __okuBeforeAfterFrame(frame, 50);
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'okt-img-expand';
+    btn.innerHTML = ICON_EXPAND;
+    btn.title = okuT('Expand image');
+    btn.setAttribute('aria-label', okuT('Expand image'));
+    frame.appendChild(btn);
+    btn.addEventListener('click', function () {
+      var big = document.createElement('div');
+      big.className = 'okt-ba-frame okt-ba-big';
+      var imgs = frame.querySelectorAll(':scope > img');
+      Array.prototype.forEach.call(imgs, function (img) {
+        var copy = img.cloneNode();
+        copy.loading = 'eager';
+        big.appendChild(copy);
+      });
+      if (imgs[0].naturalWidth) big.style.setProperty('--ratio', imgs[0].naturalWidth / imgs[0].naturalHeight);
+      __okuBeforeAfterFrame(big, at());
+      __okuLightbox.open(big, { title: imgs[0].alt + ' / ' + imgs[1].alt, panZoom: false });
+    });
+  });
+}
+
+/* Gives a frame of two images its labels and its line; returns a function
+   that says where the line is, in percent. */
+function __okuBeforeAfterFrame(frame, start) {
+  frame.setAttribute('data-wired', '1');
+  var imgs = Array.prototype.slice.call(frame.querySelectorAll(':scope > img'));
+  var pct = start;
+  var tags = imgs.map(function (img) {
+    img.draggable = false;
+    var tag = document.createElement('span');
+    tag.className = 'okt-ba-tag';
+    tag.setAttribute('data-oku-verbatim', '');
+    tag.setAttribute('aria-hidden', 'true');
+    tag.textContent = img.getAttribute('data-label') || '';
+    return frame.appendChild(tag);
+  });
+  var grip = document.createElement('div');
+  grip.className = 'okt-ba-grip';
+  grip.setAttribute('role', 'slider');
+  grip.setAttribute('tabindex', '0');
+  grip.setAttribute('aria-label', okuT('Line between the two pictures'));
+  grip.setAttribute('aria-valuemin', '0');
+  grip.setAttribute('aria-valuemax', '100');
+  grip.innerHTML = '<span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></span>';
+  frame.appendChild(grip);
+
+  function put(v) {
+    pct = Math.max(0, Math.min(100, v));
+    var shown = Math.round(pct);
+    frame.style.setProperty('--at', pct + '%');
+    grip.setAttribute('aria-valuenow', String(shown));
+    grip.setAttribute('aria-valuetext', okuT('{0}% {1}', String(shown), tags[0].textContent));
+    // A label whose picture is almost covered would name the other one.
+    tags[0].classList.toggle('okt-ba-away', pct < 22);
+    tags[1].classList.toggle('okt-ba-away', pct > 78);
+  }
+  function follow(e) {
+    var r = frame.getBoundingClientRect();
+    if (r.width) put((e.clientX - r.left) / r.width * 100);
+  }
+  var from = null, moving = false;
+  frame.addEventListener('pointerdown', function (e) {
+    if (e.button || !e.isPrimary || e.target.closest('button')) return;
+    from = e.clientX;
+    moving = e.pointerType === 'mouse';
+    frame.setPointerCapture(e.pointerId);
+    if (!moving) return;
+    e.preventDefault();
+    grip.focus({ preventScroll: true });
+    follow(e);
+  });
+  frame.addEventListener('pointermove', function (e) {
+    if (from === null || !e.isPrimary) return;
+    if (!moving && Math.abs(e.clientX - from) > 4) moving = true;
+    if (moving) follow(e);
+  });
+  frame.addEventListener('pointerup', function (e) {
+    if (from !== null && e.isPrimary) follow(e);
+    from = null;
+  });
+  // The browser took the gesture for a scroll: the line stays where it is.
+  frame.addEventListener('pointercancel', function () { from = null; });
+  grip.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
+    var step = e.shiftKey ? 10 : 2;
+    var to = {
+      ArrowLeft: pct - step, ArrowDown: pct - step, ArrowRight: pct + step, ArrowUp: pct + step,
+      PageDown: pct - 10, PageUp: pct + 10, Home: 0, End: 100,
+    }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    put(to);
+  });
+  // On a served page the string table may land after this was built.
+  grip.addEventListener('focus', function () { put(pct); });
+  put(pct);
+  return function () { return pct; };
+}
+
+/* Images side by side fill their columns, and two kinds should not: a
+   picture smaller than its column, which would be blown up, and a row of
+   badges, which is a line of small print and not a set of figures. Only a
+   loaded image says how big it is. */
+function __okuSizeImages() {
+  document.querySelectorAll('.okt-images-row:not([data-sized])').forEach(function (row) {
+    row.setAttribute('data-sized', '1');
+    var imgs = Array.prototype.slice.call(row.querySelectorAll('.okt-image img'));
+    function look() {
+      if (!imgs.every(function (img) { return img.complete && img.naturalHeight; })) return;
+      row.classList.toggle('okt-images-small', imgs.every(function (img) { return img.naturalHeight <= 48; }));
+    }
+    imgs.forEach(function (img) {
+      function loaded() {
+        var vector = /\.svg(?:[?#]|$)|^data:image\/svg/i.test(img.currentSrc || img.src);
+        if (img.naturalWidth && !vector) img.style.maxWidth = 'min(100%, ' + Math.round(img.naturalWidth * 1.5) + 'px)';
+        look();
+      }
+      if (img.complete && img.naturalWidth) loaded();
+      else img.addEventListener('load', loaded, { once: true });
+    });
+  });
+}
 
 /* Prism `complete` hook target — fires after each block's FINAL
    highlight. The autoloader can trigger MORE than one complete pass

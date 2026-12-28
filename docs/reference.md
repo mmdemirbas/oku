@@ -176,6 +176,22 @@ Each annotation can also declare `lines` (a 1-based line spec — `"3"`, `"1-3"`
 {"code":{"k":"code","src":"{\n  \"kind\": \"annotated-code\",\n  \"language\": \"javascript\",\n  \"source\": \"const x = 1; // (1)\\nfunction greet(name) {\\n  return `Hello, ${name}!`;\\n}\",\n  \"annotations\": [\n    { \"id\": 1, \"content\": \"<code>const</code> creates a block-scoped binding.\" },\n    { \"id\": 2, \"content\": \"Function body — highlights lines 2-4.\", \"lines\": \"2-4\" },\n    { \"id\": 3, \"content\": \"Template-literal interpolation.\", \"match\": \"${name}\" }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","src":"const x = 1; // (1)\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}","lang":"javascript","annotations":[{"id":1,"content":"<code>const</code> creates a block-scoped binding."},{"id":2,"content":"Function body — hovering this chip highlights lines 2-4 in the gutter.","lines":"2-4"},{"id":3,"content":"Template-literal interpolation — hovering this chip highlights the <code>${name}</code> substring.","match":"${name}"}]}}
 ```
 
+### Images side by side, before and after {#images}
+
+Images on consecutive lines stand side by side, each with its words under it: the image's title if it has one, `![alt](a.png "Words")`, and its alt text if not. Three share a row, four go two by two, and on a phone they are never more than two in a row. An italic line under the group is the caption of the whole group, and `{#id}` after it makes it a numbered figure. A blank line between two images keeps them one under the other, as before.
+
+```oku-example
+{"code":{"k":"code","src":"![The square, used as a car park](img/square-before.svg)\n![The square with trees and a pool](img/square-after.svg)","lang":"markdown"},"output":"![The square, used as a car park](img/square-before.svg)\n![The square with trees and a pool](img/square-after.svg)"}
+```
+
+Two pictures of the same place answer "what changed?" faster on top of each other. Open the two alt texts with `Before |` and `After |`, and the reader drags the line between them, or moves it with the arrow keys. `Önce |` / `Sonra |` and `Old |` / `New |` work too. Any other label takes two bars on both images, `2019 || The square`, so a single `|` in an ordinary alt text opens nothing. Paper has nothing to drag: a printed page shows the two side by side.
+
+```oku-example
+{"code":{"k":"code","src":"![Before | The square was a car park](img/square-before.svg)\n![After | Trees and a pool](img/square-after.svg)","lang":"markdown"},"output":"![Before | The square was a car park](img/square-before.svg)\n![After | Trees and a pool](img/square-after.svg)"}
+```
+
+GitHub draws the same two lines as two images. `oku check` reports labelled images that will not open as a pair, because a blank line parts them or a label is missing (`image-pair`), and a pair whose shapes differ, where nothing lines up under the line (`image-pair-shape`).
+
 ### math {#math}
 
 A formula, drawn by KaTeX. A ```` ```math ```` fence is a display formula, set on its own line and centred. Inside a sentence, `$…$` is an inline formula and `$$…$$` a display one. GitHub draws both forms too, so the source stays portable.

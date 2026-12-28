@@ -2079,6 +2079,22 @@ back from, so the lines under an EMPTY `facts:` are kept apart. A sixth fact
 is drawn and reported, never dropped. Held by `test_cover_facts.py` and
 `browser/test_cover_facts.py`.
 
+**Images on consecutive lines are a group; two labelled ones are a pair.**
+No new syntax, so the source reads on GitHub: a run of image lines with
+nothing else in the paragraph stands side by side, words under each. What
+keeps an existing page as it was is what is NOT a group: a blank line
+between, an image inside a link (a README's badges), a hard break, a word in
+the paragraph; and a row whose loaded images are all under 48px tall goes
+back to a line of small print (`__okuSizeImages`). `Before |` / `After |`
+(and Önce/Sonra, Old/New, Eski/Yeni) open the before/after line. A single
+`|` counts for those words only, because alt text holds bars of its own; any
+other label is marked with two. The line is a slider on `touch-action:
+pan-y`, so a vertical swipe over it is the page's scroll. Its CSS is under
+`@media screen`: on paper the frame is a two-column grid. `imageRun` /
+`imageLabel` in renderer.js and `_md_image_runs` / `_image_label` in cli.py
+mirror each other. Held by `browser/test_images_side_by_side.py` and
+`test_image_pairs_check.py`.
+
 **Every figure is one system, and it is drawn at the size it is shown.**
 One drawing unit is one CSS pixel: `_figW` reads the card's content width
 and a ResizeObserver lays the figure out again when it changes. A fixed

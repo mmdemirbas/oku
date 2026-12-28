@@ -4359,6 +4359,98 @@ figure.okt-figure figcaption {
   color: var(--text-soft);
 }
 
+/* Images on consecutive lines: side by side, each with its words under it.
+   The words start on one line whatever the pictures' shapes, so the row is
+   two tracks its members share. Two stay side by side on a phone, where
+   comparing them is the point; three or more go two by two. */
+.okt-images-row {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 2), minmax(0, 1fr));
+  gap: 0 16px;
+}
+.okt-images-row[data-cols="3"] { --cols: 3; }
+figure.okt-image {
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  min-width: 0;
+  margin: 0 0 16px;
+}
+.okt-images-row > figure.okt-image:nth-last-child(1), .okt-images-row[data-cols="2"] > figure.okt-image:nth-last-child(2):nth-child(odd) { margin-bottom: 0; }
+.okt-image > .okt-img-host, .okt-image > img { align-self: end; display: block; }
+.okt-image img { display: block; width: 100%; }
+.okt-image > figcaption { grid-row: 2; }
+.okt-image > figcaption, .okt-ba-caps { overflow-wrap: anywhere; line-height: 1.45; }
+.okt-image > figcaption b, .okt-ba-caps b { color: var(--text); font-weight: 650; }
+/* Badges written on lines of their own: the row of small print it was. */
+.okt-images-row.okt-images-small { display: flex; flex-wrap: wrap; gap: 6px; }
+.okt-images-small > figure.okt-image { display: block; margin: 0; }
+.okt-images-small img { width: auto; border: 0; border-radius: 0; }
+.okt-images-small figcaption, .okt-images-small .okt-img-expand { display: none; }
+@media (max-width: 768px) {
+  .okt-images-row { gap: 0 10px; }
+  .okt-images-row[data-cols="3"] { --cols: 2; }
+}
+
+/* A before/after pair (__okuWireBeforeAfter). The first image sets the
+   frame's shape; the second lies on it, uncovered from the line on. Where
+   the shapes differ the second is shown whole on its own ground rather
+   than cropped, and `oku check` says so. */
+.okt-ba-frame { position: relative; overflow: hidden; border-radius: var(--r-md); }
+figure.okt-figure .okt-ba-frame > img, .okt-ba-frame > img {
+  display: block; width: 100%; height: auto; max-width: none;
+  border: 0; border-radius: 0;
+}
+.okt-ba-caps { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 8px; font-size: var(--fs-sm); color: var(--text-soft); }
+.okt-ba-caps > span { min-width: 0; }
+@media screen {
+  .okt-ba-frame { cursor: ew-resize; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  figure.okt-figure .okt-ba-frame > img + img, .okt-ba-frame > img + img {
+    position: absolute; inset: 0; height: 100%;
+    object-fit: contain; background: var(--surface-2);
+    clip-path: inset(0 0 0 var(--at, 50%));
+  }
+  .okt-ba-frame > img { pointer-events: none; }
+  /* The labels stand on the picture, so words under it that only repeat
+     them are for paper. */
+  .okt-ba-bare { display: none; }
+  .okt-ba-caps > span + span { text-align: end; }
+}
+.okt-ba-grip {
+  position: absolute; inset-block: 0; left: var(--at, 50%);
+  width: 44px; margin-left: -22px;
+  outline: none;
+}
+.okt-ba-grip::before {
+  content: ""; position: absolute; inset: 0 auto 0 50%;
+  width: 3px; margin-left: -1.5px;
+  background: var(--surface); box-shadow: 0 0 0 1px var(--shadow-strong);
+}
+.okt-ba-grip > span {
+  position: absolute; top: 50%; left: 0;
+  display: grid; place-items: center;
+  width: 44px; height: 44px; margin-top: -22px;
+  border-radius: var(--r-full);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-2);
+}
+.okt-ba-grip svg { width: 22px; height: 22px; }
+.okt-ba-grip:focus-visible > span { outline: 3px solid var(--accent); outline-offset: 2px; }
+.okt-ba-tag {
+  position: absolute; bottom: 12px; left: 12px;
+  max-width: calc(50% - 40px); padding: 5px 11px;
+  border-radius: var(--r-full);
+  background: var(--surface); color: var(--text); box-shadow: var(--shadow-1);
+  font: 650 var(--fs-sm)/1.3 var(--font-ui);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  pointer-events: none;
+  transition: opacity var(--dur-2) var(--ease);
+}
+.okt-ba-tag + .okt-ba-tag { left: auto; right: 12px; }
+.okt-ba-tag.okt-ba-away { opacity: 0; }
+.okt-ba-frame:hover > .okt-img-expand, .okt-ba-frame:focus-within > .okt-img-expand { opacity: 1; }
+/* Enlarged: as big as the screen lets the whole picture be. */
+.okt-ba-big { width: min(100%, calc((100dvh - 112px) * var(--ratio, 1.6))); border-radius: var(--r-sm); }
+
 /* ============ Hand-drawn diagrams: the theme vocabulary ============ *
  * An author who draws their own SVG — in an `oku-svg` block or an HTML
  * island — needs somewhere to get colour from. Without a vocabulary the
@@ -5667,6 +5759,7 @@ footer {
      language pills, 25 fold markers, 10 column-resize bars and a full
      table toolbar — filter box, stats counter, both copy buttons —
      printed onto paper, where none of them can be operated. */
+  .okt-ba-grip, .okt-ba-tag, .okt-img-expand,
   .okt-code-lang, .okt-code-bar, .okt-bar, .okt-fold-marker, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
@@ -5675,6 +5768,8 @@ footer {
      it gone the code moved into its 14px column and printed one letter to
      the line, so the code names its own. */
   pre.okt-line-numbered .okt-code-content { grid-column: 3; }
+  /* Nothing to drag on paper: the two stand side by side. */
+  .okt-ba-frame { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: end; border-radius: 0; }
   /* A block the reader folded prints whole: paper cannot unfold it. */
   pre .okt-code-line.okt-line-hidden { display: grid; }
   /* The flip to print media starts every colour transition from its screen
