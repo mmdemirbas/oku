@@ -3951,7 +3951,7 @@ oku-annotated-code > .okt-pre-host:last-child { border-bottom: 0; }
 .okt-code-note[data-tone="danger"] { --tone: var(--danger); }
 .okt-code-note[data-tone="success"] { --tone: var(--success); }
 /* `pre code` is a block of its own; code inside a note is a word in it. */
-.okt-code-note code {
+pre .okt-code-note code {
   display: inline; white-space: normal;
   padding: 1px 4px; border-radius: var(--r-xs);
   background: var(--surface-2);
