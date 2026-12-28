@@ -5609,6 +5609,10 @@ footer {
   /* Set as one letter of a line, a chart with notes is never cut, and what
      stands over its bars goes to the next sheet with them. */
   .bar-chart.okc-has-notes { display: inline-grid; box-sizing: border-box; width: 100%; vertical-align: top; }
+  /* The sheet is not the width of the window, and a chart whose rows
+     changed their layout there would leave its notes on the old one. */
+  .bar-chart[data-rows="beside"] { container-type: normal !important; }
+  .bar-chart[data-rows="stacked"] { max-width: 340px; }
   /* A grid makes a block of each child, so its panel holds one here. */
   .okt-chart-grid-cell:has(> .okc-has-notes) { display: block; }
   .okt-chart-grid > :is(.okt-chart-grid-title, .okc-subtitle) { break-after: avoid; }
