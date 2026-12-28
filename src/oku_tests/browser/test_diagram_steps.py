@@ -9,9 +9,13 @@ every arrow that is drawn. The second half is the control itself.
 from __future__ import annotations
 
 import argparse
+import http.server
 import json
 import os
 import re
+import subprocess
+import sys
+import threading
 from collections import Counter
 from pathlib import Path
 
@@ -21,8 +25,10 @@ from oku import cli
 from oku import diagram_steps as steps
 
 from .._step_samples import SAMPLES, SEQUENCE
+from ._menu import open_menu
 from ._trees import tree_url
 from ._wait import page_quiet, until
+from .test_pdf import _on, _sheets, _squash, pdf_pages_runs
 
 pytestmark = pytest.mark.browser
 
@@ -510,3 +516,141 @@ def test_reduced_motion_steps_without_a_transition(browser, dist) -> None:
         )
     finally:
         close()
+
+
+# Every frame of a redraw: was there a drawing of a step that showed none?
+WATCH = """() => { const d = document.querySelector('#yol oku-diagram'); window.__bare = 0; window.__frames = 0;
+  const look = () => { const svg = d.querySelector('.okd-render svg'); window.__frames++;
+    if (svg) { const off = svg.querySelector('[data-okd-step="off"]');
+      if (!svg.hasAttribute('data-okd-stepping') || !off || +getComputedStyle(off).opacity > 0.5) window.__bare++; }
+    requestAnimationFrame(look); };
+  requestAnimationFrame(look); }"""
+
+
+@pytest.mark.parametrize("mode", ["standalone", "site"])
+def test_a_style_chosen_from_the_menu_keeps_the_step(browser, dist, mode) -> None:
+    page, close = _open(browser, dist, mode)
+    try:
+        for _ in range(2):
+            page.locator("#yol .okd-steps-next").click()
+        until(
+            page,
+            """() => +getComputedStyle(document.querySelector('#yol .okd-render [data-okd-step="off"]')).opacity < 0.23""",
+            what="the step settled",
+        )
+        page.evaluate(WATCH)
+        seen = set()
+        for style in ("calm", "cards", "spectrum"):
+            before = page.locator("#yol .okd-render svg").get_attribute("id")
+            open_menu(page)
+            page.locator(f'[data-style-choice="{style}"]').click()
+            page.keyboard.press("Escape")
+            until(
+                page,
+                "() => document.querySelector('#yol .okd-render svg').id !== %s && __okuBusy() === 0"
+                % json.dumps(before),
+                what=f"drawn again in {style}",
+            )
+            got = page.evaluate(STATE)
+            assert (got["at"], got["lines"], got["next"]) == (2, 2, "İleri"), style
+            assert got["lit"] == ["Durak 1", "Durak 2", "Durak 3"] and got["say"].startswith("2 / 3"), style
+            look = page.evaluate(
+                """() => { const svg = document.querySelector('#yol .okd-render svg'), line = svg.querySelector('[data-okd-step="line"]');
+                  const probe = document.createElement('i'); probe.style.color = 'var(--accent)'; document.body.append(probe);
+                  const head = svg.querySelector('[id="' + line.getAttribute('marker-end').slice(5, -1) + '"] > *');
+                  return { colours: [probe, line, head, svg.querySelector('.node[data-okd-step="lit"] > rect')].map((e, i) => getComputedStyle(e)[['color', 'stroke', 'fill', 'stroke'][i]]),
+                    blind: __okuDrewBlind(svg), style: document.documentElement.dataset.okuStyle,
+                    bar: document.querySelector('#yol .okd-steps').getBoundingClientRect().height }; }"""
+            )
+            assert len(set(look["colours"])) == 1, (style, look)
+            assert look["style"] == style and not look["blind"] and look["bar"] >= 44
+            seen.add(look["colours"][0])
+        assert len(seen) > 1, "the styles share one accent: this test compares nothing"
+        frames, bare = page.evaluate("() => [window.__frames, window.__bare]")
+        assert frames > 10 and bare == 0, f"{bare} of {frames} frames showed the drawing without its step"
+        page.locator("#yol .okd-steps-next").click()
+        assert page.evaluate(STATE)["lit"] == ["Durak 5"]
+    finally:
+        close()
+
+
+def test_it_is_served_and_an_edit_reaches_it(browser, tmp_path, monkeypatch) -> None:
+    """The dev server's own handler and watcher, as `oku serve` starts them."""
+    front = "---\ntitle: T\nlang: tr\nlazy_figures: false\n---\n\n## Yol {#yol}\n\nSözler.\n\n"
+    md = tmp_path / "p.md"
+    md.write_text(front + _fence(FLOW), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    assert cli.cmd_init(argparse.Namespace()) in (0, None)
+    httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), cli._make_serve_handler(tmp_path))
+    httpd.daemon_threads = True
+    stop = threading.Event()
+    threads = [
+        threading.Thread(target=httpd.serve_forever, daemon=True),
+        threading.Thread(target=cli._watcher_loop, args=(tmp_path, stop), daemon=True),
+    ]
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    errors: list[str] = []
+    page.on("pageerror", lambda e: errors.append(str(e)))
+    try:
+        for t in threads:
+            t.start()
+        page.goto(f"http://127.0.0.1:{httpd.server_address[1]}/p.html")
+        page_quiet(page)
+        page.locator("#yol .okd-steps-next").click()
+        got = page.evaluate(STATE)
+        assert got["say"] == f"1 / 3 {SENTENCES[0]}" and got["lines"] == 1 and got["next"] == "İleri"
+        edited = json.loads(json.dumps(FLOW, ensure_ascii=False))
+        edited["steps"] = [{"path": ["N4", "N5"], "text": "Yeni cümle."}]
+        page.evaluate("() => { window.__old = true; }")
+        md.write_text(front + _fence(edited), encoding="utf-8")
+        until(page, "() => !window.__old && window.__okuRendered === true", what="the page reloaded")
+        page_quiet(page)
+        page.locator("#yol .okd-steps-next").click()
+        got = page.evaluate(STATE)
+        assert (
+            got["say"] == "1 / 1 Yeni cümle."
+            and got["lit"] == ["Durak 4", "Durak 5"]
+            and got["next"] == "Tamamı"
+        )
+        assert errors == []
+    finally:
+        page.close()
+        stop.set()
+        httpd.shutdown()
+        httpd.server_close()
+
+
+def test_the_pdf_command_prints_the_drawing_and_its_list(tmp_path) -> None:
+    md = tmp_path / "p.md"
+    md.write_text("---\ntitle: T\n---\n\n## Yol\n\n" + _fence(FLOW), encoding="utf-8")
+    run = subprocess.run(
+        [sys.executable, "-c", "from oku.cli import main; raise SystemExit(main())", "pdf", "p.md", "-o", "o.pdf"],
+        cwd=tmp_path, capture_output=True, text=True, timeout=120,
+    )  # fmt: skip
+    assert run.returncode == 0, run.stdout + run.stderr
+    data = (tmp_path / "o.pdf").read_bytes()
+    [sheet] = ["".join(t for t, _ in runs) for runs in pdf_pages_runs(data)]
+    words = _squash(sheet)
+    for i in range(6):
+        assert f"Durak{i}" in words
+    items = ["1.Müşterisepetionaylar.", "2.Sitetutarıbildirir,sonrabekler.", "3.Paketyolaçıkar."]
+    at = [words.find(item) for item in items]
+    assert -1 not in at and at == sorted(at), words
+    assert at[0] > words.find("Durak5"), "the list stands over the drawing"
+    # Nothing on the sheet is faded, and no button is on it.
+    assert not re.search(rb"/ca\s+0?\.2", data)
+    assert "Start" not in words and "Followit" not in words
+
+
+def test_the_list_stays_on_the_sheet_of_its_drawing(tmp_path, browser) -> None:
+    runs = _sheets(tmp_path, browser, _fence(FLOW), range(420, 940, 40))
+    on = [[_on(sheets, w) for w in ("Durak0", "Durak5", "Müşterisepeti", "Paketyola")] for sheets in runs]
+    assert {row[0] for row in on} == {0, 1}, f"the sweep never reached the foot of the sheet: {on}"
+    assert all(len(set(row)) == 1 for row in on), on
+
+
+def test_a_list_longer_than_a_sheet_runs_on_from_its_drawing(tmp_path, browser) -> None:
+    long = {"src": FLOW["src"], "steps": [{"path": ["N0"], "text": f"Fox{i:03d} words."} for i in range(80)]}
+    for sheets in _sheets(tmp_path, browser, _fence(long), range(0, 900, 300)):
+        assert _on(sheets, "Durak5") == _on(sheets, "Fox000") == _on(sheets, "Fox001")
+        assert _on(sheets, "Fox078") == _on(sheets, "Fox079") > _on(sheets, "Fox000")
