@@ -66,6 +66,9 @@ SOURCES = {
         "  section Kurulum\n    Yayın :crit, d, after c, 3d\n"
     ),
     "packet": 'packet-beta\n  0-15: "Kaynak bağlantı noktası"\n  16-31: "Hedef bağlantı noktası"\n',
+    # Mermaid's own defaults for a tree are black names and black lines, on
+    # a dark page black on black.
+    "tree": ('treeView-beta\n    "proje"\n        "kaynak"\n            "ana.py"\n        "belgeler"\n'),
     # C4 writes every element's words in white, inline and !important:
     # the kit can only choose the fills. Relationship and boundary words
     # are literal #444444 / black attributes.
@@ -92,6 +95,7 @@ MARKS = {
     "gitgraph": ("circle[class*='commit']:not(.commit-merge):not(.commit-reverse)", "fill"),
     "xychart": (".plot rect, .plot path", "fill"),
     "radar": ("[class*='radarCurve-']", "stroke"),
+    "tree": (".treeView-node-line", "stroke"),
 }
 
 MOUNT = """([id, src]) => {

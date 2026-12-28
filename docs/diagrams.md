@@ -33,7 +33,7 @@ A sequence diagram cannot turn: its columns are its people. On a screen up to 76
 
 ### Supported Mermaid types {#mermaid-supported}
 
-The diagram primitive forwards source to Mermaid 12 with theme:'base'; no diagram type is gated. Tested in this kit: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Each one inherits the page's accent / surface / text tokens via the kit's themeVariables map, so light/dark mode tracks automatically.
+The diagram primitive forwards source to Mermaid 12 with theme:'base'; no diagram type is gated. Tested in this kit: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta, treeView-beta. Each one inherits the page's accent / surface / text tokens via the kit's themeVariables map, so light/dark mode tracks automatically.
 
 ### sequence {#mermaid-sequence}
 

@@ -17017,6 +17017,11 @@ var __mermaidLoader = (function () {
       startByteColor: t.text, endByteColor: t.text, labelColor: t.text, titleColor: t.text,
       blockStrokeColor: t.textSoft, blockFillColor: t.surface2,
     };
+    // File tree: Mermaid's defaults are black names and black lines.
+    v.treeView = {
+      labelFontSize: '13px', labelColor: t.text, lineColor: t.line, iconColor: t.textSoft,
+      descriptionColor: t.textSoft, highlightBg: t.accentSoft, highlightStroke: t.accent,
+    };
     // XY chart: bars and lines are marks.
     v.xyChart = {
       backgroundColor: 'transparent',

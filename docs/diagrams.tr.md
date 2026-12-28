@@ -33,7 +33,7 @@ Sıra diyagramı döndürülemez, çünkü sütunları kişilerdir. Genişliği 
 
 ### Desteklenen Mermaid türleri {#mermaid-supported}
 
-diagram bileşeni kaynağı Mermaid 12'ye theme:'base' ile iletir; hiçbir şema türü kapalı değildir. Bu kitte denenmiş olanlar: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta. Her biri sayfanın vurgu / yüzey / metin değişkenlerini kitin themeVariables eşlemesi üzerinden devralır, dolayısıyla açık/koyu tema kendiliğinden izlenir.
+diagram bileşeni kaynağı Mermaid 12'ye theme:'base' ile iletir; hiçbir şema türü kapalı değildir. Bu kitte denenmiş olanlar: flowchart, sequence, class, state, ER, journey, gantt, pie, requirement, gitGraph, c4, mindmap, timeline, quadrantChart, sankey-beta, xychart-beta, block-beta, packet-beta, architecture-beta, treeView-beta. Her biri sayfanın vurgu / yüzey / metin değişkenlerini kitin themeVariables eşlemesi üzerinden devralır, dolayısıyla açık/koyu tema kendiliğinden izlenir.
 
 ### sequence {#mermaid-sequence}
 
