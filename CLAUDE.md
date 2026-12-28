@@ -267,6 +267,11 @@ whole below.
   would fall under `oku verify`'s 7px floor on a screen up to 768px wide
   is drawn top-down at the hand-off to Mermaid, and so are the sideways
   subgraphs of a TB one; the source keeps the author's direction. Held by `browser/test_phone_flowcharts.py`. → [why](PRESENTATION-RULES.md#a-wide-flowchart-turns-on-a-phone)
+- **A table column is drawn as what it holds, and a doubt draws
+  nothing.** Numbers right, dots on known levels, states and yes/no,
+  `show` for bars and lines; only empty, `aria-hidden` elements are added,
+  so every reader of a cell's text gets the author's. Held by
+  `browser/test_table_columns.py`. → [why](PRESENTATION-RULES.md#a-table-column-is-drawn-as-what-it-holds)
 - **A label is fitted to the space it has, and measured after the font
   lands.** A chart's gutter is sized from its own labels, never from a
   constant; anything still too wide is shortened after paint with the

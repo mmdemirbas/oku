@@ -640,6 +640,10 @@
             "board"
           ]
         },
+        "types": {
+          "type": "boolean",
+          "description": "false draws the table as written: no column is read as numbers, levels, states or yes/no. A column with `show` is still drawn."
+        },
         "src": {
           "type": "string",
           "description": "A .csv, .tsv or .json file beside the page holding the rows. The first row is the headers unless `headers` is given; the build inlines the file, so the delivered page needs no fetch."
@@ -724,6 +728,21 @@
             "wrap": {
               "type": "boolean"
             },
+            "show": {
+              "enum": [
+                "bar",
+                "line"
+              ],
+              "description": "Draw this column's values. `bar`: a bar beside each number, all on one scale from zero. `line`: a small line, each on its own scale; every cell is a list of numbers, `[352, 361, 412]`."
+            },
+            "align": {
+              "enum": [
+                "left",
+                "center",
+                "right"
+              ],
+              "description": "Which side the column stands on. Without it, a column of numbers stands on the right and any other on the left."
+            },
             "status": {
               "type": "object",
               "minProperties": 1,
@@ -773,6 +792,16 @@
             {
               "required": [
                 "status"
+              ]
+            },
+            {
+              "required": [
+                "show"
+              ]
+            },
+            {
+              "required": [
+                "align"
               ]
             }
           ]
@@ -827,6 +856,14 @@
               "minItems": 1
             }
           }
+        },
+        {
+          "type": "array",
+          "description": "The values of a cell under a `show: \"line\"` header.",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1
         }
       ]
     },

@@ -18,6 +18,40 @@ Birinci sınıf JSON tablosu. İki biçimi vardır: düz `rows` ya da gruplanmı
 {"code":{"k":"code","src":"{\n  \"kind\": \"table\",\n  \"headers\": [\n    \"Aşama\",\n    { \"label\": \"Durum\",\n      \"status\": { \"done\": \"good\", \"in-progress\": \"warn\", \"queued\": \"neutral\" } },\n    \"Süre\"\n  ],\n  \"rows\": [\n    [\"Planlama\",   \"done\",         \"1 gün\"],\n    [\"Geliştirme\", \"done\",         \"3 gün\"],\n    [\"Test\",       \"in-progress\",  \"2 gün\"],\n    [\"Yayın\",      \"queued\",       \"—\"]\n  ]\n}","lang":"json"},"output":{"k":"table","headers":["Aşama",{"label":"Durum","status":{"done":"good","in-progress":"warn","queued":"neutral"}},"Süre"],"rows":[["Planlama","done","1 gün"],["Geliştirme","done","3 gün"],["Test","in-progress","2 gün"],["Yayın","queued","—"]]}}
 ```
 
+### Sütunda çubuk ve küçük çizgi {#tables-show}
+
+Başlığa `show` yazınca sütun çizilir. `"bar"` her sayının yanına bir çubuk koyar; `"line"` bir sayı listesini küçük bir çizgiye çevirir. Sayılar metin olarak kalır; sıralama, süzme, iki kopyalama düğmesi ve öteki üç görünüm eskisi gibi çalışır.
+
+```oku-example
+{"code":{"k":"code","src":"```oku-table\n{\n  \"headers\": [\n    \"Ürün\",\n    {\"label\": \"Günlük satış\", \"show\": \"bar\"},\n    \"Değişim\",\n    {\"label\": \"Son 12 hafta\", \"show\": \"line\"}\n  ],\n  \"rows\": [\n    [\"Simit\", 412, \"+18\", [352, 361, 349, 370, 358, 366, 381, 377, 390, 396, 405, 412]],\n    [\"Ekmek\", 388, \"-4\", [401, 399, 404, 396, 398, 393, 395, 391, 394, 389, 390, 388]],\n    [\"Poğaça\", 236, \"+31\", [180, 176, 184, 179, 188, 183, 192, 201, 207, 219, 228, 236]],\n    [\"Açma\", 174, \"-22\", [171, 175, 182, 196, 231, 268, 254, 226, 203, 190, 181, 174]],\n    [\"Börek\", 121, \"+9\", [96, 118, 99, 124, 101, 119, 104, 126, 103, 122, 108, 121]]\n  ]\n}\n```","lang":"markdown"},"output":{"k":"table","headers":["Ürün",{"label":"Günlük satış","show":"bar"},"Değişim",{"label":"Son 12 hafta","show":"line"}],"rows":[["Simit",412,"+18",[352,361,349,370,358,366,381,377,390,396,405,412]],["Ekmek",388,"-4",[401,399,404,396,398,393,395,391,394,389,390,388]],["Poğaça",236,"+31",[180,176,184,179,188,183,192,201,207,219,228,236]],["Açma",174,"-22",[171,175,182,196,231,268,254,226,203,190,181,174]],["Börek",121,"+9",[96,118,99,124,101,119,104,126,103,122,108,121]]]}}
+```
+
+- **Çubukların ölçeği ortaktır**: sıfırdan sütunun en büyük değerine kadar. Süzmek satır gizler, hiçbir çubuğun boyunu değiştirmez. Eksi değerler sıfır çizgisinin soluna uzar. Boş ya da sayı olmayan hücre çubuk almaz.
+- **Her çizginin ölçeği kendinindir.** Satırın büyüklüğünü değil, gidişini gösterir. Üzerine gelince, dokununca ya da Tab ile ulaşınca ilk, son, en küçük ve en büyük değer ile değişim okunur; ekran okuyucu da aynısını söyler.
+- **Çizgi sütunu değişime göre sıralanır**: ilk değerden sona, ilk değere oranla. Boş hücreler iki yönde de sonda kalır; bütün sayı sütunlarında böyledir.
+- `src` ile gelen dosyada çizgi hücresi, aralarında boşluk olan sayılardır.
+
+Bir sütunun çizemediğini `oku check`, `table-show` koduyla bildirir: çubuk sütunundaki bir sözcük, bir sütunda iki ayrı birim, çizgi sütununda listesi olmayan bir hücre.
+
+### Ne taşıdığını bilen sütunlar {#tables-types}
+
+Yazılacak bir şey yok: kit, düz markdown tablosunun da `oku-table`'ın da her sütununu okur ve bulduğunu çizer.
+
+| İş | Öncelik | Tutar | Değişim | Fatura | Durum |
+|---|---|---|---|---|---|
+| Çatı onarımı | Kritik | 48.500 | +1.200 | Evet | Takıldı |
+| Su tesisatı | Yüksek | 21.300 | -850 | Evet | Bitti |
+| Elektrik panosu | Yüksek | 2.100 | +90 | Hayır | Sürüyor |
+| Boya | Orta | 9.400 | 0 | Hayır | Riskli |
+| Perde | Düşük | 850 | -40 | Hayır | Başlamadı |
+
+- **Sayılar** başlıklarıyla birlikte sağda, basamakları alt alta durur. Türkçe ve İngilizce ayırıcılar, işaretler, `%`, para birimleri ve yaygın ölçü birimleri okunur; kısa çizgi boş hücredir. Her hücre sayı olmalı, hepsi aynı birimde olmalıdır. Bütün değerler işaretliyse bir ok yukarıyı ya da aşağıyı gösterir.
+- **Düzeyler ve durumlar**, başlık bunu söylüyorsa (önem, öncelik, risk, durum; *severity, risk, priority, status*) ve kit bütün değerleri tanıyorsa nokta alır. Sözcük hep yerinde kalır.
+- **Evet ile Hayır** dolu ve boş nokta alır, renk almaz: "evet" her zaman iyi haber değildir.
+- **Rakamla yazılmış adlar solda kalır**: yıllar, sürümler, tarihler, telefon numaraları, sıfırla başlayan kodlar, 1, 2, 3 diye sayan sütunlar, başlığı *no*, *kod*, *port* ya da *sürüm* gibi bir sözcükle biten sütunlar, kod ya da bağlantı olarak yazılmış her şey.
+
+Kendi yazdığınız hizalama geçerlidir: markdown tablosunda `:---`, `:---:` ya da `---:`, `oku-table` başlığında `"align"`. Bir tabloyu olduğu gibi çizdirmek için markdown tablosunun üstündeki satıra `<!-- oku-table: plain -->`, `oku-table` yüküne `"types": false` yazın.
+
 ### Satırlar bir dosyadan {#tables-src}
 
 Uzun bir tablo tek satırlık JSON değil, bir dosyadır. `src` sayfanın yanındaki bir `.csv`, `.tsv` ya da `.json` dosyasını adlandırır: ilk satır başlıklar, geri kalan her satır bir satırdır; her hücre metniyle alınır ve yükte yazılmış bir hücre gibi markdown olarak okunur. Başlığı `;` ile ayrılmış bir `.csv`, yani ondalık ayırıcının virgül olduğu yerde hesap tablosunun kaydettiği dosya, öyle okunur. `.json` dosyası bir satır listesi ya da nesne listesidir; nesnelerde her anahtar bir sütun, `null` boş bir hücre olur. Bir sütuna çip süzgeci, durum eşlemesi ya da `wrap` gerekiyorsa `headers` yükte de verilir; dosyanın ilk satırı o zaman atlanır. Derleme satırları sayfaya koyar, böylece teslim edilen iki ağaç da hiçbir şey indirmeden açılır. `oku check` eksik dosyayı, proje dışındakini, ayrıştırılamayanı ya da 2 MB'ı aşanı, düzensiz satırları ve `src` yanında satır içinde yazılmış satırları bildirir. `oku spec data` iki biçimi de yazdırır.

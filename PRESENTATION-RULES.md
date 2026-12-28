@@ -1002,3 +1002,44 @@ A new type with a value axis takes its extent from `_span`;
 the widest panel needs, or one length would mean two values side by side.
 An end the author fixed on a panel stands, and that panel does not stretch
 the others.
+
+## A table column is drawn as what it holds, and a doubt draws nothing. {#a-table-column-is-drawn-as-what-it-holds}
+
+**One reading of the column, four uses.** `__okuTypeColumns` in chrome.js
+runs once, on the finished rows and before anything is in the document.
+It decides which side a column stands on, whether it takes dots, how long
+its bars are; the sort uses the same number grammar. cli.py mirrors that
+grammar for `oku check`, and `browser/test_table_columns.py` holds the two
+against each other, unit by unit.
+
+**A wrong guess costs more than a missed one**, so the whole column has to
+agree: every cell a number in one unit, or every cell a word the kit
+knows. Measured with the detector alone over about 860 markdown tables
+(3,000 columns): 194 columns read as numbers, and every one of them was a
+quantity when opened. The near misses are the design: a column of
+sentences under `Status`, `4 or more` among counts, TB beside GB.
+
+**Names made of digits stay with the text.** Years, versions, phone
+numbers, ids, codes, a column that counts 1, 2, 3, and everything in a
+code span or a link. Nobody compares their size, and most are one length,
+so moving them would line up nothing.
+
+**Colour needs the header's word as well as the value's.** `High` under
+`Tower` is not a risk. Yes and no take a filled and a hollow dot in the
+text's colour, because yes is not always good news, and the arrow beside a
+signed number has none for the same reason.
+
+**A bar's scale is the whole column's and is fixed at the build.** A scale
+that followed the filter would redraw every bar under a reader who is
+comparing them. A line is the opposite case: each has its own scale,
+because it shows how a row went, and a shared one would draw the small rows
+flat. What two lines can be compared by is their change, so the column
+sorts by that, first value to last as a share of the first, and the reading
+prints it.
+
+**An explicit `:---` is about alignment only.** In the same measurement one
+column in five carried it, nearly always as a habit, including four in five
+of the yes/no columns; reading it as "leave this column alone" would have
+switched the dots off where they help most. Switching a table off is said
+in words: `<!-- oku-table: plain -->` above a pipe table, `"types": false`
+in a payload.

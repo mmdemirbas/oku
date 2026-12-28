@@ -18,6 +18,40 @@ First-class JSON table. Two shapes: flat `rows` or grouped `groups`. Renders int
 {"code":{"k":"code","src":"{\n  \"kind\": \"table\",\n  \"headers\": [\n    \"Stage\",\n    { \"label\": \"Status\",\n      \"status\": { \"done\": \"good\", \"in-progress\": \"warn\", \"queued\": \"neutral\" } },\n    \"Duration\"\n  ],\n  \"rows\": [\n    [\"Plan\",  \"done\",         \"1d\"],\n    [\"Build\", \"done\",         \"3d\"],\n    [\"Test\",  \"in-progress\",  \"2d\"],\n    [\"Ship\",  \"queued\",       \"—\"]\n  ]\n}","lang":"json"},"output":{"k":"table","headers":["Stage",{"label":"Status","status":{"done":"good","in-progress":"warn","queued":"neutral"}},"Duration"],"rows":[["Plan","done","1d"],["Build","done","3d"],["Test","in-progress","2d"],["Ship","queued","—"]]}}
 ```
 
+### Bars and small lines in a column {#tables-show}
+
+A header with `show` draws its column. `"bar"` puts a bar beside each number; `"line"` turns a list of numbers into a small line. The numbers stay text, so sorting, filtering, both copies and the other three views work as before.
+
+```oku-example
+{"code":{"k":"code","src":"```oku-table\n{\n  \"headers\": [\n    \"Product\",\n    {\"label\": \"Sold a day\", \"show\": \"bar\"},\n    \"Change\",\n    {\"label\": \"Last 12 weeks\", \"show\": \"line\"}\n  ],\n  \"rows\": [\n    [\"Simit\", 412, \"+18\", [352, 361, 349, 370, 358, 366, 381, 377, 390, 396, 405, 412]],\n    [\"Loaf\", 388, \"-4\", [401, 399, 404, 396, 398, 393, 395, 391, 394, 389, 390, 388]],\n    [\"Bun\", 236, \"+31\", [180, 176, 184, 179, 188, 183, 192, 201, 207, 219, 228, 236]],\n    [\"Ring cake\", 174, \"-22\", [171, 175, 182, 196, 231, 268, 254, 226, 203, 190, 181, 174]],\n    [\"Pastry\", 121, \"+9\", [96, 118, 99, 124, 101, 119, 104, 126, 103, 122, 108, 121]]\n  ]\n}\n```","lang":"markdown"},"output":{"k":"table","headers":["Product",{"label":"Sold a day","show":"bar"},"Change",{"label":"Last 12 weeks","show":"line"}],"rows":[["Simit",412,"+18",[352,361,349,370,358,366,381,377,390,396,405,412]],["Loaf",388,"-4",[401,399,404,396,398,393,395,391,394,389,390,388]],["Bun",236,"+31",[180,176,184,179,188,183,192,201,207,219,228,236]],["Ring cake",174,"-22",[171,175,182,196,231,268,254,226,203,190,181,174]],["Pastry",121,"+9",[96,118,99,124,101,119,104,126,103,122,108,121]]]}}
+```
+
+- **Bars share one scale**, from zero to the largest value of the whole column. A filter hides rows and changes no bar. Negative values grow to the left of a zero line. A cell that is empty or not a number gets no bar.
+- **Each line has its own scale.** It shows how the row went, not how big it is. Point at it, tap it or reach it with Tab for the first, last, smallest and largest value and the change; a screen reader hears the same.
+- **A line column sorts by its change**, first value to last, as a share of the first. Empty cells go last in both directions, here and in every column of numbers.
+- With `src`, a line cell in the file is its numbers with spaces between them.
+
+`oku check` reports what a column cannot draw as `table-show`: a word in a bar column, two units in one, a cell with no list in a line column.
+
+### Columns that know what they hold {#tables-types}
+
+Nothing to write: the kit reads each column of a pipe table or an `oku-table` and draws what it finds.
+
+| Job | Priority | Cost | Change | Invoiced | Status |
+|---|---|---|---|---|---|
+| Roof repair | Critical | 48,500 | +1,200 | Yes | Blocked |
+| Water pipes | High | 21,300 | -850 | Yes | Done |
+| Fuse box | High | 2,100 | +90 | No | In progress |
+| Paint | Medium | 9,400 | 0 | No | At risk |
+| Curtains | Low | 850 | -40 | No | Not started |
+
+- **Numbers** stand on the right with their label, digits under digits. Turkish and English separators, signs, `%`, currencies and common units are read, and a dash is an empty cell. Every cell has to be a number, all in one unit. Where every value has a sign, an arrow says up or down.
+- **Levels and states** get a dot when the header says so (severity, risk, priority, status; *önem, öncelik, risk, durum*) and the kit knows every value. The word always stays.
+- **Yes and No** get a filled and a hollow dot in no colour: "yes" is not always good news.
+- **Names made of digits stay on the left**: years, versions, dates, phone numbers, codes with leading zeros, a column that counts 1, 2, 3, a column whose header ends in a word like *id*, *no*, *port* or *version*, and anything in a code span or a link.
+
+Your own alignment wins: `:---`, `:---:` or `---:` in a pipe table, `"align"` on a header in `oku-table`. To draw a whole table as written, put `<!-- oku-table: plain -->` on the line above a pipe table, or `"types": false` in the payload.
+
 ### Rows from a file {#tables-src}
 
 A long table is a file, not one JSON line. `src` names a `.csv`, `.tsv` or `.json` file beside the page: the first row is the headers and every other row is a row, each cell its text, read as markdown like a cell written in the payload. A `.csv` whose header is separated by `;`, which a spreadsheet saves where the comma is the decimal mark, is read that way. A `.json` file is a list of rows or a list of objects, where every key becomes a column and `null` an empty cell. Give `headers` in the payload as well when a column needs a chip filter, a status map or `wrap` — the file's first row is then skipped. The build puts the rows into the page, so both delivered trees open with no fetch. `oku check` reports a missing file, one outside the project, one that does not parse or is over 2 MB, ragged rows, and rows written inline beside a `src`. `oku spec data` prints both forms.

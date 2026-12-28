@@ -88,6 +88,7 @@
   "Run {0} + view from {1} for full-site search.": "Site geneli arama için {0} çalıştırıp {1} üzerinden görüntüleyin.",
   "Run {0} for full site navigation.": "Tam site gezinmesi için {0} çalıştırın.",
   "Search": "Ara",
+  "Sorts by the change, first to last": "Baştan sona değişime göre sıralar",
   "Search (Cmd/Ctrl+K)": "Ara (Cmd/Ctrl+K)",
   "Search (⌘K)": "Ara (⌘K)",
   "Search error:": "Arama hatası:",

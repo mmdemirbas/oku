@@ -217,6 +217,7 @@
   }
 
   function convertV1TableCell(c) {
+    if (Array.isArray(c) && c.length && c.every((n) => typeof n === 'number')) return c;   // a line cell
     if (c && typeof c === 'object' && !Array.isArray(c) && Array.isArray(c.values)) {
       const o = Object.assign({}, c);
       if (c.value !== undefined) o.value = richToMd(c.value);
@@ -1206,6 +1207,13 @@
     return out;
   }
 
+  const TABLE_PLAIN_RE = /^<!--\s*oku-table:\s*plain\s*-->\s*$/;
+  // A pipe table opens at line `n`: a row, and the row of dashes under it.
+  function isTableAt(lines, n) {
+    return n + 1 < lines.length && lines[n].indexOf('|') >= 0 &&
+      /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[n + 1]);
+  }
+
   // opts.noIslands — do not treat a block-level HTML tag as an island.
   // List-item content is dedented before it is re-parsed, so a line that
   // reads `<chart> renders …` is NOT at column 0 in the source and must
@@ -1217,6 +1225,7 @@
     // Every top-level node carries the line it starts on, counted in
     // `src`, so a page can map what is on screen back to its source.
     let start = 0;
+    let plainAt = -1;
     const put = (node) => { node.line = start; out.push(node); };
     let i = 0;
     while (i < lines.length) {
@@ -1224,6 +1233,14 @@
       // Blank line — skip.
       if (!line.trim()) { i++; continue; }
       start = i;
+      // `<!-- oku-table: plain -->` above a pipe table: draw it as it is
+      // written. Pipe tables have no place for an option, and a comment is
+      // one GitHub does not show. Mirrors `_TABLE_MARKER_RE` in cli.py.
+      if (TABLE_PLAIN_RE.test(line)) {
+        let j = i + 1;
+        while (j < lines.length && !lines[j].trim()) j++;
+        if (isTableAt(lines, j)) { plainAt = j; i = j; continue; }
+      }
       // Thematic break — any of `---`, `***`, `___`, with optional inner
       // spaces (`- - -`). Only `---` used to qualify, so a `***` rule
       // rendered as a paragraph of asterisks.
@@ -1345,7 +1362,8 @@
         continue;
       }
       // Pipe table — header row, separator row, data rows.
-      if (line.indexOf('|') >= 0 && i + 1 < lines.length && /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*$/.test(lines[i + 1])) {
+      if (isTableAt(lines, i)) {
+        const plain = plainAt === i;
         const hdr = splitTableRow(line);
         const align = splitTableRow(lines[i + 1]).map(function (spec) {
           const left = spec.charAt(0) === ':';
@@ -1362,7 +1380,7 @@
           rows.push(cells.slice(0, hdr.length));
           i++;
         }
-        put({ k: 'table', headers: hdr, rows: rows, align: align });
+        put({ k: 'table', headers: hdr, rows: rows, align: align, plain: plain });
         continue;
       }
       // List — bullet (- / *) or numbered (1. / 1)).
@@ -2017,7 +2035,14 @@
       tbody.appendChild(tr);
     }
     table.appendChild(tbody);
+    typeColumns(table, { align: align, plain: node.plain });
     return table;
+  }
+
+  /* chrome.js reads the finished rows and draws what each column holds:
+     numbers on the right, dots, bars, lines. */
+  function typeColumns(table, opts) {
+    if (typeof __okuTypeColumns === 'function') __okuTypeColumns(table, opts);
   }
 
   /* Derive a whole accent family — soft and strong surfaces, light and
@@ -3362,9 +3387,11 @@
       const table = document.createElement('table');
       if (block.view) table.setAttribute('data-default-view', block.view);
       const headers = block.headers || [];
-      const wrapColumn = headers.map(h =>
-        h && typeof h === 'object' && !Array.isArray(h) && h.wrap === true
+      const headerField = (key) => headers.map(h =>
+        h && typeof h === 'object' && !Array.isArray(h) ? h[key] : undefined
       );
+      const wrapColumn = headerField('wrap').map(w => w === true);
+      const alignColumn = headerField('align');
       // Per-column value→verdict map. A matching cell renders as a coloured
       // status pill; its td.textContent stays the bare value so sort /
       // filter / group / board all read it unchanged.
@@ -3393,9 +3420,10 @@
               th.setAttribute('data-board-order', h.boardOrder.join('|'));
             }
             if (h.wrap === true) th.setAttribute('data-wrap', '1');
+            if (h.align) th.style.textAlign = h.align;
             parseInline(h.label || '', th);
           } else {
-            parseInline(h || '', th);
+            parseInline(String(h == null ? '' : h), th);
           }
           tr.appendChild(th);
         }
@@ -3419,9 +3447,13 @@
           chip.className = 'okt-status okt-status-' + verdict;
           chip.textContent = cell;          // textContent === value: sort/filter unaffected
           td.appendChild(chip);
+        } else if (Array.isArray(cell)) {
+          td.textContent = cell.map(numText).join(' ');
         } else {
-          parseInline(typeof cell === 'string' ? cell : '', td);
+          // A number is its own text, as `_stringify_table_numbers` has it.
+          parseInline(typeof cell === 'string' ? cell : typeof cell === 'number' ? String(cell) : '', td);
         }
+        if (alignColumn[colIdx]) td.style.textAlign = alignColumn[colIdx];
         return td;
       };
 
@@ -3461,6 +3493,7 @@
         for (const row of (block.rows || [])) renderRow(row);
       }
       table.appendChild(tbody);
+      typeColumns(table, { show: headerField('show'), align: alignColumn, plain: block.types === false });
       return table;
     }
 

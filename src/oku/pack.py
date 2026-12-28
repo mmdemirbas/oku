@@ -729,6 +729,8 @@ def _typed_lines(node: object, key: str = "") -> list[str]:
             return []
         return _markdown_lines(node) if key == "b" else [t for t in [_inline_plain(node)] if t]
     if isinstance(node, list):
+        if key == "rows" and node and all(isinstance(n, (int, float)) for n in node):
+            return [" ".join(map(str, node))]  # a table's line cell
         return [line for n in node for line in _typed_lines(n, key)]
     if isinstance(node, dict):
         return [line for k, v in node.items() if k != "k" for line in _typed_lines(v, k)]
@@ -1105,7 +1107,12 @@ def _comments(page: dict) -> list[str]:
     """HTML comments in the page's prose. No reader sees one on the page,
     and everyone who is sent the package has it, in the `.md` and the JSON."""
     texts = (cli._strip_code(s) for blk in page.get("b") or [] for s in cli._iter_block_strings(blk))
-    return [m.group(0) for text in texts for m in cli._HTML_COMMENT_RE.finditer(text)]
+    return [
+        m.group(0)
+        for text in texts
+        for m in cli._HTML_COMMENT_RE.finditer(text)
+        if not cli._TABLE_PLAIN_RE.fullmatch(m.group(0))
+    ]
 
 
 def _values_at(node, keys: tuple[str, ...]):

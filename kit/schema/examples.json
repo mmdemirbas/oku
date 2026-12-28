@@ -261,28 +261,19 @@
     },
     "table": {
       "headers": [
-        "Argument",
-        "Default",
-        "Effect"
+        "Product",
+        {"label": "Sold a day", "show": "bar"},
+        "Change",
+        {"label": "Last 8 weeks", "show": "line"},
+        "Status"
       ],
       "rows": [
-        [
-          "`path`",
-          "`.`",
-          "File or directory to migrate. A directory is walked recursively; kit.json, site-manifest.json, package.json and tsconfig.json are skipped, as is anything that is not a page."
-        ],
-        [
-          "`--dry-run`",
-          "off",
-          "Print the files that would change and write nothing. Still exits 0."
-        ],
-        [
-          "`--keep-json`",
-          "off",
-          "Leave the source .json in place beside the emitted .md. The walkers prefer the .json, so a kept file shadows the .md until you remove it."
-        ]
+        ["Simit", "412", "+18", [352, 361, 358, 377, 390, 396, 405, 412], "On track"],
+        ["Loaf", "388", "-4", [401, 404, 398, 393, 395, 391, 389, 388], "At risk"],
+        ["Ring cake", "174", "-22", [171, 182, 231, 268, 254, 226, 190, 174], "Blocked"]
       ]
     },
+
     "timeline": {
       "events": [
         {

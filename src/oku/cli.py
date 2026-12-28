@@ -1172,8 +1172,9 @@ def _lift_fence_block(lang: str, body: str) -> dict | None:
     if not isinstance(payload, dict):
         return None
     payload.pop("k", None)
-    if kind == "table":
-        _stringify_table_numbers(payload)
+    shown = payload.get("output") if kind == "example" else payload
+    if isinstance(shown, dict) and (kind == "table" or shown.get("k") == "table"):
+        _stringify_table_numbers(shown)
     return {"k": kind, **payload}
 
 
@@ -2707,6 +2708,8 @@ def _v1_to_v2_th(h):
 
 
 def _v1_to_v2_tc(c):
+    if isinstance(c, list) and c and all(isinstance(n, (int, float)) for n in c):
+        return c  # a line cell
     if isinstance(c, dict) and not isinstance(c, list) and isinstance(c.get("values"), list):
         out = dict(c)
         if "value" in c:
@@ -3884,6 +3887,7 @@ def _lint_md_string(
             )
 
     issues.extend(_math_string_issues(text, fences))
+    issues.extend(_table_marker_issues(text, prose))
     if "autoplay" in text.lower():
         # Code spans, fences and raw-text bodies blanked, offsets kept: a tag
         # in one of those is a sample.
@@ -4746,6 +4750,139 @@ def _flattened_panels(grid: dict) -> list[tuple[int, str, float]]:
     return sorted(flat)
 
 
+# What a table cell reads as a number: chrome.js's `OKU_CELL_NUMBER`, unit
+# list and all. browser/test_table_columns.py holds the two together.
+_CELL_UNITS = (
+    "ns|µs|us|ms|sn|s|sec|dk|min|sa|h|hr|saat|gün|hafta|ay|yıl|d|day|days|week|weeks|month|months|year|years|"
+    "B|KB|kB|MB|GB|TB|PB|KiB|MiB|GiB|TiB|kbps|Mbps|Gbps|bps|"
+    "mg|g|gr|kg|t|ton|mm|cm|m|km|m²|m2|km²|ha|ml|mL|l|L|lt|"
+    "px|pt|em|rem|fps|rpm|Hz|kHz|MHz|GHz|mW|W|kW|MW|Wh|kWh|MWh|mA|A|mV|V|°|°C|°F|K|"
+    "x|×|k|M|Mn|mn|B|bn|bin|milyon|milyar|pp|bp|kcal|cal|adet|kişi|puan"
+)
+_CELL_MONEY = r"TL|TRY|USD|EUR|GBP|CHF|JPY|₺|\$|€|£|¥"
+_CELL_NUMBER_RE = re.compile(
+    r"(?:[~≈≤≥<>]\s?)?([+-])?\s?(" + _CELL_MONEY + r"|%)?\s?([+-])?"
+    r"([0-9]{1,3}(?:([.,' ])[0-9]{3})(?:\5[0-9]{3})*(?:[.,][0-9]+)?|[0-9]+(?:[.,][0-9]+)?)"
+    r"\s?(%|‰|" + _CELL_MONEY + "|" + _CELL_UNITS + ")?"
+)
+_CELL_BLANK_RE = re.compile(r"|[-–—−]|n/a|n\.a\.", re.I)
+_LINE_NUMBER_RE = re.compile(r"-?[0-9]+(?:\.[0-9]+)?(?:e[+-]?[0-9]+)?", re.I)
+
+
+def _cell_number(text: str) -> str | None:
+    """The unit of a cell that is a number ("" when it has none), or None
+    for a cell that is not one."""
+    s = re.sub(r"[\s\u00a0\u202f\u2009]+", " ", text)
+    s = re.sub(r"[−–](?=\s?\S)", "-", s).replace("’", "'").strip()
+    m = _CELL_NUMBER_RE.fullmatch(s)
+    if not m or (m.group(1) and m.group(3)) or (m.group(2) and m.group(6)):
+        return None
+    if m.group(5) in (".", ",") and len(m.group(4).split(m.group(5))[-1]) != 3:
+        return None
+    return m.group(2) or m.group(6) or ""
+
+
+def _is_line_cell(cell: object) -> bool:
+    """Whether a cell under `show: "line"` holds numbers: a list of them,
+    or, from a file, their text (chrome.js, `__okuLineValues`)."""
+    if isinstance(cell, list):
+        return bool(cell) and all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in cell)
+    s = str(cell).strip()
+    listed = s.startswith("[") and s.endswith("]")
+    toks = s[1:-1].split(",") if listed else re.split(r"[;\s]+|,\s+", s)
+    toks = [re.sub("^[−–]", "-", t.strip().removesuffix(",")) for t in toks]
+    toks = [t if listed else t.replace(",", ".", 1) for t in toks if t]
+    return bool(toks) and all(_LINE_NUMBER_RE.fullmatch(t) for t in toks)
+
+
+def _cell_plain(md: str) -> str:
+    """A table cell's words, without the marks around them."""
+    return re.sub(r"\\(?=\W)|[*`]", "", re.sub(r"!?\[((?:[^\[\]]|\[[^\]]*\])*)\]\([^)]*\)", r"\1", md))
+
+
+def _table_show_issues(blk: dict) -> list[str]:
+    """What a table's `show` columns cannot draw. The page keeps such a
+    cell as text, so nothing on it says a bar is missing."""
+    if blk.get("k") == "example":
+        out = blk.get("output")
+        return _table_show_issues(out) if isinstance(out, dict) else []
+    if blk.get("k") != "table":
+        return []
+    rows = [*_items(blk.get("rows"))]
+    for group in _items(blk.get("groups")):
+        rows += _items(group.get("rows")) if isinstance(group, dict) else []
+    grid = [_items(r.get("cells")) if isinstance(r, dict) else _items(r) for r in rows]
+    heads = _items(blk.get("headers"))
+    out_: list[str] = []
+    for col in range(max([len(heads), *map(len, grid)], default=0)):
+        head = heads[col] if col < len(heads) else ""
+        show = head.get("show") if isinstance(head, dict) else None
+        name = _cell_plain(str(head.get("label") if isinstance(head, dict) else head))
+        cells = [r[col] for r in grid if col < len(r)]
+        cells = [c.get("value") or "" if isinstance(c, dict) else c for c in cells]
+        texts = [c if isinstance(c, list) else _cell_plain(str(c)).strip() for c in cells]
+        full = [t for t in texts if isinstance(t, list) or not _CELL_BLANK_RE.fullmatch(t)]
+        if show != "line" and any(isinstance(t, list) for t in full):
+            out_.append(
+                f"Column '{name}' holds a list of numbers and its header does not say how to draw it. "
+                'Write the header as {"label": "…", "show": "line"}.'
+            )
+        elif show == "line":
+            bad = [t for t in full if not _is_line_cell(t)]
+            if bad:
+                out_.append(
+                    f"Column '{name}' is drawn as lines and {len(bad)} cell(s) hold no list of numbers, first "
+                    f"{str(bad[0])[:40]!r}. Write the values as [352, 361, 412]."
+                )
+        elif show == "bar":
+            units = [_cell_number(t) if isinstance(t, str) else None for t in full]
+            bad = [t for t, u in zip(full, units, strict=True) if u is None]
+            if bad:
+                out_.append(
+                    f"Column '{name}' is drawn as bars and {len(bad)} cell(s) are not a number, first "
+                    f"{str(bad[0])[:40]!r}; they get no bar. A number with one unit is read (`12 kg`, `%40`)."
+                )
+            elif len(set(units)) > 1:
+                shown = ", ".join(repr(u) if u else "none" for u in dict.fromkeys(units))
+                out_.append(
+                    f"Column '{name}' is drawn as bars and its numbers have different units ({shown}). Bars "
+                    "share one scale, so only the commonest unit gets them; write every value in one unit."
+                )
+    return out_
+
+
+# `<!-- oku-table: plain -->` above a pipe table (renderer.js, TABLE_PLAIN_RE).
+_TABLE_MARKER_RE = re.compile(r"<!--\s*oku-table\b.*?-->")
+_TABLE_PLAIN_RE = re.compile(r"<!--\s*oku-table:\s*plain\s*-->\s*")
+_MD_TABLE_RULE_RE = re.compile(r"\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)+\|?\s*")
+
+
+def _table_marker_issues(text: str, prose: list) -> list[tuple[str, str, str, str]]:
+    if "oku-table" not in text:
+        return []
+    lines = text.split("\n")
+    issues = []
+    for lineno, line in prose:
+        if not _TABLE_MARKER_RE.search(_mask_code_spans(line)):
+            continue
+        below = next((i for i in range(lineno, len(lines)) if lines[i].strip()), len(lines))
+        table = (
+            below + 1 < len(lines) and "|" in lines[below] and _MD_TABLE_RULE_RE.fullmatch(lines[below + 1])
+        )
+        if _TABLE_PLAIN_RE.fullmatch(line) and table:
+            continue
+        issues.append(
+            (
+                "warning",
+                "table-marker",
+                f"line {lineno}",
+                f"`{line.strip()[:60]}` does nothing here and shows on the page. The one marker is "
+                "`<!-- oku-table: plain -->`, on its own line directly above a pipe table.",
+            )
+        )
+    return issues
+
+
 def _chart_shape_issues(blk: dict) -> list[tuple[str, str]]:
     """Chart payload sanity by type — friendlier than the raw schema
     error. Returns (code, message) tuples."""
@@ -5461,6 +5598,9 @@ def check_pages(
                     + '. For panels in different units write `"scales":"separate"`; '
                     'if the flat panel is the point, write `"scales":"shared"`.',
                 )
+            for message in _table_show_issues(blk):
+                add(p, "warning", "table-show", where, message, line=base)
+
             # A table carries its rows either in `rows` or under
             # `groups[].rows`, and counting only the first reported every
             # grouped table on the page as empty.
@@ -7375,6 +7515,26 @@ _PAGE_TEXT_LISTS = (
 )
 
 
+def _table_text_rows(blk: dict) -> list:
+    """The text of a table's cells, group titles and grouped rows too: a
+    line cell is its numbers, a cell with chip values is what it shows."""
+
+    def text(cell: object) -> object:
+        if isinstance(cell, list):
+            return " ".join(map(str, cell))
+        return (
+            cell.get("value") or ", ".join(map(str, _items(cell.get("values"))))
+            if isinstance(cell, dict)
+            else cell
+        )
+
+    rows = [*_items(blk.get("rows"))]
+    for group in _items(blk.get("groups")):
+        if isinstance(group, dict):
+            rows += [[group.get("t")], *_items(group.get("rows"))]
+    return [[text(c) for c in _items(r.get("cells") if isinstance(r, dict) else r)] for r in rows]
+
+
 def extract_page_text(page_json: dict) -> str:
     """Walk a JSON page tree and return concatenated plain text for indexing.
 
@@ -7398,6 +7558,8 @@ def extract_page_text(page_json: dict) -> str:
         elif isinstance(node, list):
             for n in node:
                 walk(n)
+        elif isinstance(node, dict) and node.get("k") == "table":
+            walk({**node, "k": "", "rows": _table_text_rows(node)})
         elif isinstance(node, dict):
             for k in _PAGE_TEXT_KEYS:
                 if k in node and not isinstance(node[k], (list, dict)):

@@ -616,6 +616,7 @@ var __okuI18n = (function () {
         });
       });
     });
+    okuLabelCellLines(scope);
   }
 
   /* Fetched, not inlined: a monolingual site should not carry a table it
@@ -5734,7 +5735,8 @@ function __okuCopyRender(src) {
 function __okuCopyHtml(host) {
   var clone = host.cloneNode(true);
   Array.prototype.forEach.call(
-    clone.querySelectorAll('script, style, .okt-code-bar, .copy-btn, .okt-code-gutter, .okt-sr-only'),
+    clone.querySelectorAll('script, style, .okt-code-bar, .copy-btn, .okt-code-gutter, .okt-sr-only, ' +
+      '.okt-dot, .okt-delta, .okt-cellbar-t, .okt-cellline-p'),
     function (n) { n.parentNode.removeChild(n); }
   );
   var all = [clone].concat(Array.prototype.slice.call(clone.querySelectorAll('*')));
@@ -6049,6 +6051,365 @@ function __okuBreakPaths(root) {
   });
   return any;
 }
+
+/* ============ What a table column holds ============ *
+ * Read once, when the table is built, from the whole column, and by one
+ * set of functions: which side a column stands on, whether it takes
+ * dots, how long a bar is and how the column sorts are four answers to
+ * "what is in this cell", and two readers of a cell would disagree.
+ * Everything here is conservative: a missed column looks as it always
+ * did, and a wrong one tells the reader something false. cli.py mirrors
+ * the number grammar (`_cell_number`); browser/test_table_columns.py
+ * holds the two against each other. */
+var OKU_CELL_UNITS = 'ns|µs|us|ms|sn|s|sec|dk|min|sa|h|hr|saat|gün|hafta|ay|yıl|d|day|days|week|weeks|month|months|year|years|' +
+  'B|KB|kB|MB|GB|TB|PB|KiB|MiB|GiB|TiB|kbps|Mbps|Gbps|bps|' +
+  'mg|g|gr|kg|t|ton|mm|cm|m|km|m²|m2|km²|ha|ml|mL|l|L|lt|' +
+  'px|pt|em|rem|fps|rpm|Hz|kHz|MHz|GHz|mW|W|kW|MW|Wh|kWh|MWh|mA|A|mV|V|°|°C|°F|K|' +
+  'x|×|k|M|Mn|mn|B|bn|bin|milyon|milyar|pp|bp|kcal|cal|adet|kişi|puan';
+var OKU_CELL_MONEY = 'TL|TRY|USD|EUR|GBP|CHF|JPY|₺|\\$|€|£|¥';
+var OKU_CELL_NUMBER = new RegExp('^(?:[~≈≤≥<>]\\s?)?([+-])?\\s?(' + OKU_CELL_MONEY + '|%)?\\s?([+-])?' +
+  '(\\d{1,3}(?:([.,\' ])\\d{3})(?:\\5\\d{3})*(?:[.,]\\d+)?|\\d+(?:[.,]\\d+)?)' +
+  '\\s?(%|‰|' + OKU_CELL_MONEY + '|' + OKU_CELL_UNITS + ')?$');
+var OKU_CELL_BLANK = /^(?:|[-–—−]|n\/a|n\.a\.)$/i;
+
+function __okuCellPlain(s) {
+  return String(s).replace(/[\s\u00a0\u202f\u2009]+/g, ' ').replace(/[−–](?=\s?\S)/g, '-').replace(/’/g, "'").trim();
+}
+
+/* One cell: null when it is not a number, else its sign, digits as
+   written and unit. Which character is the decimal mark is the column's
+   to say (`__okuColumnNumbers`). */
+function __okuCellNumber(s) {
+  var m = OKU_CELL_NUMBER.exec(__okuCellPlain(s));
+  if (!m || (m[1] && m[3]) || (m[2] && m[6])) return null;
+  var body = m[4];
+  // The mark after the groups is a decimal mark only when it is another one.
+  if (m[5] && /[.,]/.test(m[5]) && body.split(m[5]).pop().length !== 3) return null;
+  return { sign: m[1] || m[3] || '', body: body, unit: m[2] || m[6] || '' };
+}
+
+/* The values of one column: the unit most of its cells carry, and a
+   number for each cell that has it (NaN for the rest). `1.234` is a
+   thousand and some on a Turkish page and one and some on an English
+   one; a `2.5` in the same column settles it for all of them. */
+function __okuColumnNumbers(texts) {
+  var cells = texts.map(__okuCellNumber);
+  var units = {}, unit = '', dot = 0, comma = 0;
+  cells.forEach(function (c) {
+    if (!c) return;
+    units[c.unit] = (units[c.unit] || 0) + 1;
+    if (units[c.unit] > (units[unit] || 0)) unit = c.unit;
+    var marks = c.body.match(/[.,]/g) || [];
+    if (!marks.length) return;
+    var last = marks[marks.length - 1], tail = c.body.split(last).pop().length;
+    var dec = marks.length > 1 ? marks[0] !== last && last
+      : tail !== 3 || /^0/.test(c.body) || /[' ]/.test(c.body) ? last : '';
+    if (marks.length > 1 && !dec) dec = last === '.' ? ',' : '.';
+    if (dec === '.') dot++;
+    if (dec === ',') comma++;
+  });
+  var mark = dot > comma ? '.' : comma > dot ? ',' : __okuPageDecimal();
+  return {
+    unit: unit,
+    values: cells.map(function (c) {
+      if (!c || c.unit !== unit) return NaN;
+      var body = c.body.replace(/[' ]/g, '').split(mark === '.' ? ',' : '.').join('').replace(',', '.');
+      return (c.sign === '-' ? -1 : 1) * parseFloat(body);
+    }),
+  };
+}
+
+function __okuPageDecimal() {
+  var dec = '.';
+  try {
+    new Intl.NumberFormat(document.documentElement.lang || undefined).formatToParts(1.5).forEach(function (p) {
+      if (p.type === 'decimal') dec = p.value;
+    });
+  } catch (e) { /* not a language tag */ }
+  return dec === ',' ? ',' : '.';
+}
+
+/* Words are kept folded, as `__okuFuzzy.fold` gives them. A column whose
+   name ends in one of these holds names made of digits: a port, a year, a
+   phone number. They are not quantities, and they stand with the text. */
+var OKU_NAME_HEADS = new Set(('# № id ids uid uuid no nr num number numara numarasi kod kodu kodlari code codes ' +
+  'surum surumu versiyon version ver release port portu ip telefon tel phone gsm faks fax posta zip postcode iban isbn doi pmid ' +
+  'hash sha commit pr issue ticket sira yil yili year barkod barcode sku tckn vkn line http status durum').split(' '));
+var OKU_LEVEL_HEADS = new Set(('severity risk priority criticality urgency onem onemi oncelik onceligi riski kritiklik ' +
+  'aciliyet siddet siddeti').split(' '));
+var OKU_STATE_HEADS = new Set('status state durum durumu'.split(' '));
+/* Value to tone. `hollow` draws the ring: nothing has happened yet. */
+function __okuTones(spec) {
+  var out = {};
+  Object.keys(spec).forEach(function (tone) { spec[tone].split('|').forEach(function (w) { out[w] = tone; }); });
+  return out;
+}
+var OKU_LEVELS = __okuTones({
+  bad: 'critical|very high|error|blocker|urgent|severe|kritik|cok yuksek|acil|hata|p0',
+  warn: 'high|major|warning|uyari|yuksek|onemli|p1',
+  info: 'medium|moderate|normal|orta|p2',
+  mute: 'low|very low|minor|info|bilgi|trivial|dusuk|cok dusuk|onemsiz|p3|p4',
+  hollow: 'none|yok',
+});
+var OKU_STATES = __okuTones({
+  bad: 'blocked|stuck|failed|failing|failure|error|rejected|critical|down|takildi|engellendi|basarisiz|hata|hatali|reddedildi|kritik',
+  warn: 'at risk|delayed|late|overdue|warning|degraded|riskli|gecikti|gecikmeli|uyari',
+  info: 'in progress|ongoing|running|active|doing|started|in review|open|suruyor|devam ediyor|yapiliyor|calisiyor|aktif|basladi|incelemede|acik',
+  good: 'done|completed|complete|finished|resolved|fixed|passed|passing|shipped|merged|approved|applied|verified|published|on track|ok|' +
+    'bitti|tamam|tamamlandi|cozuldu|gecti|onaylandi|uygulandi|dogrulandi|yayinda|yayinlandi|yolunda',
+  mute: 'closed|cancelled|canceled|on hold|paused|inactive|archived|kapandi|kapali|iptal|iptal edildi|askida|durduruldu|pasif|arsiv|arsivlendi',
+  hollow: 'not started|todo|to do|planned|pending|waiting|queued|draft|backlog|' +
+    'baslamadi|yapilacak|planlandi|bekliyor|beklemede|sirada|taslak',
+});
+var OKU_ANSWERS = __okuTones({ yes: 'yes|evet|var', no: 'no|hayir|yok' });
+
+/* What a column is: `{kind: 'number', signed}`, `{kind: 'dots', tones}`
+   or null. `cells` are `{text, name}`, where `name` says the whole cell
+   is a code span or a link: a literal or a reference, not an amount. */
+function __okuColumnKind(head, cells) {
+  var full = cells.filter(function (c) { return !OKU_CELL_BLANK.test(c.text.trim()); });
+  if (full.length < 2 || full.length * 2 < cells.length || full.some(function (c) { return c.name; })) return null;
+  var words = __okuFuzzy.fold(head).replace(/\([^)]*\)/g, ' ').split(/[\s\/:.,_-]+/).filter(Boolean);
+  var tonesOf = function (map) {
+    var tones = cells.map(function (c) {
+      var key = __okuFuzzy.fold(c.text.trim());
+      if (!OKU_CELL_BLANK.test(key)) key = key.replace(/[-_\s]+/g, ' ');
+      return OKU_CELL_BLANK.test(key) ? '' : Object.prototype.hasOwnProperty.call(map, key) ? map[key] : null;
+    });
+    return tones.indexOf(null) < 0 ? { kind: 'dots', tones: tones } : null;
+  };
+  var named = function (set) { return words.length <= 4 && words.some(function (w) { return set.has(w); }); };
+  var dots = (named(OKU_LEVEL_HEADS) && tonesOf(OKU_LEVELS)) || (named(OKU_STATE_HEADS) && tonesOf(OKU_STATES)) ||
+    tonesOf(OKU_ANSWERS);
+  if (dots) return dots;
+
+  var nums = full.map(function (c) { return __okuCellNumber(c.text); });
+  if (nums.indexOf(null) >= 0) return null;
+  if (nums.some(function (n) { return n.unit !== nums[0].unit; })) return null;
+  if (words.length && OKU_NAME_HEADS.has(words[words.length - 1]) && words.indexOf('of') < 0) return null;
+  var signed = nums.some(function (n) { return n.sign === '+'; }) &&
+    nums.every(function (n) { return n.sign || !/[1-9]/.test(n.body); });
+  if (!nums[0].unit && nums.every(function (n) { return !n.sign && /^\d+$/.test(n.body); })) {
+    var b = nums.map(function (n) { return n.body; });
+    if (b.some(function (s) { return s.length > 1 && s.charAt(0) === '0'; })) return null;      // 0042
+    if (b.every(function (s) { return /^(?:19|20)\d\d$/.test(s); })) return null;               // years
+    if (b.every(function (s) { return s.length >= 5 && s.length === b[0].length; })) return null; // 90817, 90822
+    if (b.length > 2 && b.every(function (s, i) { return +s === +b[0] + i; })) return null;     // 1, 2, 3
+  }
+  return { kind: 'number', signed: signed };
+}
+
+/* The drawing, once per table, while it is built and before anything is
+   in the document. `o.show` and `o.align` are per column, as the author
+   wrote them; `o.plain` switches the reading of columns off. Only empty,
+   `aria-hidden` elements are added, so a cell's text stays the author's
+   for the sort, the filter, the copies and the other three views, which
+   clone the cell. A bar's scale is the whole column's, fixed here:
+   filtering hides rows and moves no bar. */
+function __okuTypeColumns(table, o) {
+  var heads = table.tHead && table.tHead.rows[0] ? table.tHead.rows[0].cells : [];
+  var rows = [], width = heads.length;
+  Array.prototype.forEach.call(table.tBodies, function (body) {
+    Array.prototype.forEach.call(body.rows, function (tr) {
+      if (tr.classList.contains('group')) return;
+      rows.push(tr);
+      width = Math.max(width, tr.cells.length);
+    });
+  });
+  var show = o.show || [], align = o.align || [];
+  for (var i = 0; i < width; i++) {
+    var tds = rows.map(function (tr) { return tr.cells[i]; }).filter(Boolean);
+    if (show[i] === 'bar') { __okuBarCells(tds); continue; }
+    if (show[i] === 'line') { tds.forEach(__okuLineCell); continue; }
+    if (o.plain || tds.some(function (td) { return td.querySelector('.okt-status'); })) continue;
+    var kind = __okuColumnKind(heads[i] ? __okuText(heads[i]) : '', tds.map(function (td) {
+      var one = td.childNodes.length === 1 && td.firstElementChild;
+      return { text: __okuText(td), name: !!one && /^(?:CODE|A)$/.test(one.tagName) };
+    }));
+    if (!kind) continue;
+    if (kind.kind === 'dots') {
+      tds.forEach(function (td, r) {
+        if (!kind.tones[r]) return;
+        td.classList.add('okt-dotted');
+        td.insertBefore(__okuCellMark('okt-dot', 'tone', kind.tones[r]), td.firstChild);
+      });
+    } else if (!align[i]) {
+      if (heads[i]) heads[i].classList.add('okt-num');
+      tds.forEach(function (td) {
+        var n = kind.signed && __okuCellNumber(__okuText(td));
+        td.classList.add('okt-num');
+        if (n && n.sign) td.insertBefore(__okuCellMark('okt-delta', 'dir', n.sign === '-' ? 'down' : 'up'), td.firstChild);
+      });
+    }
+  }
+}
+
+function __okuCellMark(cls, key, value) {
+  var el = document.createElement('span');
+  el.className = cls;
+  el.setAttribute('data-' + key, value);
+  el.setAttribute('aria-hidden', 'true');
+  return el;
+}
+
+/* A bar beside each number. The scale starts at zero and is one for the
+   column; below zero a bar grows to the left of it, and only a column
+   that has such a value draws the zero. */
+function __okuBarCells(tds) {
+  var texts = tds.map(function (td) { return __okuText(td).trim(); });
+  var vals = __okuColumnNumbers(texts).values;
+  var lo = 0, hi = 0, room = 0;
+  vals.forEach(function (v, i) {
+    if (isNaN(v)) return;
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+    // `ch` is a digit; a letter of a unit is wider.
+    room = Math.max(room, texts[i].length + 0.4 * (texts[i].match(/[^\d.,\s]/g) || []).length);
+  });
+  var pc = function (v) { return hi > lo ? +(v / (hi - lo) * 100).toFixed(2) + '%' : '0%'; };
+  tds.forEach(function (td, i) {
+    var v = vals[i];
+    if (isNaN(v) && !OKU_CELL_BLANK.test(texts[i])) return;
+    var box = document.createElement('span'), num = document.createElement('span'), track = document.createElement('span');
+    box.className = 'okt-cellbar';
+    box.style.setProperty('--n', room.toFixed(1) + 'ch');
+    num.className = 'okt-cellbar-n';
+    while (td.firstChild) num.appendChild(td.firstChild);
+    track.className = 'okt-cellbar-t';
+    track.setAttribute('aria-hidden', 'true');
+    if (lo < 0) {
+      track.classList.add('okt-cellbar-zero');
+      track.style.setProperty('--z', pc(-lo));
+    }
+    if (v) {
+      var bar = document.createElement('i');
+      if (v < 0) bar.className = 'okt-cellbar-neg';
+      bar.style.left = pc(Math.min(v, 0) - lo);
+      bar.style.width = pc(Math.abs(v));
+      track.appendChild(bar);
+    }
+    box.appendChild(num);
+    box.appendChild(track);
+    td.appendChild(box);
+  });
+}
+
+/* A line cell's values: numbers with a space, a semicolon or a comma and
+   a space between them, or a JSON list. Null when one is not a number. */
+function __okuLineValues(text) {
+  var s = text.trim(), list = /^\[.*\]$/.test(s);
+  var toks = (list ? s.slice(1, -1).split(',') : s.split(/[;\s]+|,\s+/)).map(function (t) {
+    t = t.trim().replace(/,$/, '').replace(/^[−–]/, '-');
+    return list ? t : t.replace(',', '.');
+  }).filter(Boolean);
+  var ok = toks.length && toks.every(function (t) { return /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(t); });
+  return ok ? toks.map(Number) : null;
+}
+
+/* A small line, each on its own scale: it shows how the row went, not how
+   big it is. The values stay in the cell as text nobody sees, which is
+   what the copies, the filter and the reading below are made from. */
+function __okuLineCell(td) {
+  var vals = __okuLineValues(__okuText(td));
+  if (!vals) return;
+  var lo = Math.min.apply(null, vals), hi = Math.max.apply(null, vals);
+  var y = function (v) { return hi > lo ? +((hi - v) / (hi - lo) * 100).toFixed(1) : 50; };
+  var x = function (i) { return vals.length > 1 ? +(i / (vals.length - 1) * 100).toFixed(2) : 100; };
+  var path = vals.map(function (v, i) { return (i ? 'L' : 'M') + x(i) + ' ' + y(v); }).join('');
+  td.innerHTML = '<span class="okt-cellline" tabindex="0" role="img"><span class="okt-cellline-v">' +
+    vals.map(fmtReading).join(' ') + '</span><span class="okt-cellline-p" aria-hidden="true">' +
+    '<svg viewBox="0 0 100 100" preserveAspectRatio="none"><path d="' + path + '"/></svg>' +
+    '<i style="top:' + y(vals[vals.length - 1]) + '%"></i></span></span>';
+}
+
+/* First to last, as a share of the first: what a line column sorts by. A
+   line that starts at zero has no share; it sorts beyond every one that
+   has, on the side it went. */
+function __okuLineChange(vals) {
+  var a = vals[0], d = vals[vals.length - 1] - a;
+  return d === 0 ? 0 : a === 0 ? d * Infinity : d / Math.abs(a);
+}
+
+function __okuLineReading(line) {
+  var vals = __okuLineValues(line.querySelector('.okt-cellline-v').textContent) || [0];
+  var c = __okuLineChange(vals), change;
+  if (isFinite(c)) {
+    var opt = { style: 'percent', signDisplay: 'exceptZero', maximumFractionDigits: Math.abs(c) < 0.1 ? 1 : 0 };
+    try { change = new Intl.NumberFormat(document.documentElement.lang || 'en', opt).format(c); }
+    catch (e) { change = new Intl.NumberFormat('en', opt).format(c); }
+  } else change = (c > 0 ? '+' : '') + fmtReading(vals[vals.length - 1]);
+  return [
+    { kit: 'first', v: fmtReading(vals[0]) },
+    { kit: 'last', v: fmtReading(vals[vals.length - 1]) },
+    { kit: 'min', v: fmtReading(Math.min.apply(null, vals)) },
+    { kit: 'max', v: fmtReading(Math.max.apply(null, vals)) },
+    { kit: 'change', v: change },
+  ];
+}
+
+/* The reading as the line's name. Set after every table render, because
+   the views clone their cells, and again when the string table lands. */
+function okuLabelCellLines(root) {
+  Array.prototype.forEach.call(root.querySelectorAll('.okt-cellline'), function (line) {
+    var label = __okuLineReading(line).map(function (r) { return readingWord(r.kit) + ' ' + r.v; }).join(', ');
+    if (line.getAttribute('aria-label') !== label) line.setAttribute('aria-label', label);
+  });
+}
+
+/* The same reading for the eye: a mouse over the line, a tap, or focus
+   from the keyboard. One card on <body> and one set of listeners, since
+   the cards, list and board views are rebuilt from strings. */
+(function () {
+  var tip = null, on = null, touch = false;
+  function hide() {
+    if (tip) tip.classList.remove('visible');
+    on = null;
+  }
+  function show(line) {
+    if (on === line) return;
+    on = line;
+    if (!tip) {
+      tip = document.createElement('div');
+      tip.className = 'okc-tooltip okt-cell-tip';
+      tip.setAttribute('aria-hidden', 'true');
+    }
+    if (!tip.isConnected) document.body.appendChild(tip);
+    var td = line.closest('.okt-table-scroll td'), table = td && td.closest('table');
+    var th = table && table.tHead && table.tHead.rows[0].cells[td.cellIndex];
+    tip.innerHTML = okuReadingBody({ series: th ? __okuCellText(th) : '', kv: __okuLineReading(line) });
+    var r = line.getBoundingClientRect();
+    __okuPlaceTooltipAt(tip, r.left + r.width / 2, r.top - 8, r.bottom);
+    tip.classList.add('visible');
+  }
+  var lineOf = function (e) { return e.target.closest ? e.target.closest('.okt-cellline') : null; };
+  // A move, not an enter: a page scrolling under a resting pointer is not
+  // the reader reaching for the line.
+  document.addEventListener('pointermove', function (e) {
+    if (e.pointerType === 'touch') return;
+    var line = lineOf(e);
+    if (line) show(line);
+    else if (on && !on.matches(':focus-visible')) hide();
+  }, { passive: true });
+  document.addEventListener('pointerdown', function (e) { touch = e.pointerType === 'touch'; }, { passive: true, capture: true });
+  document.addEventListener('click', function (e) {
+    var line = lineOf(e);
+    if (!touch) return;
+    if (!line) { hide(); return; }
+    // A finger has no hover, so its tap is the reading, also in a row or
+    // a card that is a link.
+    e.preventDefault();
+    e.stopPropagation();
+    if (on === line) hide(); else show(line);
+  }, true);
+  document.addEventListener('focusin', function (e) {
+    var line = lineOf(e);
+    if (line && line.matches(':focus-visible')) show(line);
+  });
+  document.addEventListener('focusout', function (e) { if (lineOf(e)) hide(); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') hide(); });
+  document.addEventListener('scroll', function () { if (on) hide(); }, { passive: true, capture: true });
+  window.addEventListener('oku:rendered', hide);
+})();
 
 /* ---- A live table, in the two shapes a reader takes it away in ----
    Filtered-out rows and group headers are chrome, not data, so neither
@@ -6875,6 +7236,7 @@ function initReadingAids() {
       Array.prototype.forEach.call(body.rows, function (row) {
         if (row.cells.length !== proseHeads.length) return;   // a group row
         Array.prototype.forEach.call(row.cells, function (cell, i) {
+          if (cell.querySelector('.okt-cellline')) return;   // drawn, not read
           var len = (cell.textContent || '').trim().length;
           if (len > OKU_PROSE_CELL) proseHeads[i].dataset.okuProse = 'long';
           else if (len > OKU_PHRASE_CELL && !proseHeads[i].dataset.okuProse) proseHeads[i].dataset.okuProse = 'short';
@@ -7358,6 +7720,23 @@ function initReadingAids() {
         return entries.filter(function (_, i) { return visible[i]; });
       }
 
+      /* What a column sorts by when every cell in it is a number of one
+         unit, or a line: a Map from row to value, NaN for an empty cell.
+         Null otherwise, and the cells are compared pair by pair as text.
+         Read from the whole column, so a filter changes no order. */
+      var sortKeyCache = {};
+      function sortKeys(col) {
+        if (col in sortKeyCache) return sortKeyCache[col];
+        var tds = flatRows.map(function (e) { return e.el.querySelectorAll(':scope > td')[col]; });
+        var texts = tds.map(function (td) { return td ? __okuCellText(td) : ''; });
+        var vals = tds.some(function (td) { return td && td.querySelector(':scope > .okt-cellline'); })
+          ? texts.map(function (t) { var v = __okuLineValues(t); return v ? __okuLineChange(v) : NaN; })
+          : __okuColumnNumbers(texts).values;
+        var whole = vals.every(function (v, i) { return !isNaN(v) || OKU_CELL_BLANK.test(texts[i]); }) &&
+          vals.some(function (v) { return !isNaN(v); });
+        return (sortKeyCache[col] = whole ? new Map(flatRows.map(function (e, i) { return [e, vals[i]]; })) : null);
+      }
+
       function entriesSorted(visible) {
         if (!sortStack.length) return visible;
         // Sort rows within each group block; preserve group order.
@@ -7366,6 +7745,14 @@ function initReadingAids() {
         function compareCells(a, b) {
           for (var s = 0; s < sortStack.length; s++) {
             var entry = sortStack[s];
+            var keys = sortKeys(entry.col);
+            if (keys) {
+              var ka = keys.get(a), kb = keys.get(b);
+              if (isNaN(ka) && isNaN(kb)) continue;
+              if (isNaN(ka) || isNaN(kb)) return isNaN(ka) ? 1 : -1;   // empty cells last, both ways
+              if (ka !== kb) return entry.dir * (ka < kb ? -1 : 1);
+              continue;
+            }
             var av = stripHtml(a.cells[entry.col] || '');
             var bv = stripHtml(b.cells[entry.col] || '');
             var nA = __okuPageNumber(av), nB = __okuPageNumber(bv);
@@ -7734,6 +8121,7 @@ function initReadingAids() {
         updateSortIndicators();
         updateStats(counts);
         updateChipCounts();
+        okuLabelCellLines(wrap);
       }
 
       /* Chip rack — one chip-group per filterable column. Sits between
@@ -7878,6 +8266,9 @@ function initReadingAids() {
             sortBtn.appendChild(n);
           });
           th.insertBefore(sortBtn, th.firstChild);
+          if (table.querySelector('tbody > tr > td:nth-child(' + (idx + 1) + ') > .okt-cellline')) {
+            sortBtn.title = okuT('Sorts by the change, first to last');
+          }
         }
         function findStackIdx() {
           for (var s = 0; s < sortStack.length; s++) {
