@@ -1372,6 +1372,9 @@
         i = consumed.next;
         continue;
       }
+      // Images on consecutive lines: side by side, or a before/after pair.
+      const run = imageRun(lines, i, noIslands);
+      if (run) { put({ k: 'images', items: run.items, caption: run.caption, id: run.id }); i = run.next; continue; }
       // An image alone on its line, with an italic line under it (a blank
       // line between them or not): a figure and its caption.
       const fig = imageFigure(lines, i);
@@ -1408,6 +1411,103 @@
     const cap = j < lines.length && lines[j].match(CAPTION_RE);
     if (!cap || (j + 1 < lines.length && lines[j + 1].trim())) return null;
     return { caption: cap[1].trim(), id: cap[2] || '', next: j + 1 };
+  }
+
+  /* Two or more images on consecutive lines and nothing else in the
+     paragraph; the group may have an italic caption line under it, as one
+     image may. Null, and the paragraph it always was, where a line is an
+     image inside a link (a row of badges), ends in a hard break (the author
+     stacked them) or is followed by words. Mirrors `_md_image_runs` in
+     cli.py. */
+  function imageRun(lines, i, noIslands) {
+    let j = i;
+    while (j < lines.length && /^ {0,3}!/.test(lines[j]) && IMAGE_LINE_RE.test(lines[j])) j++;
+    if (j - i < 2 || lines.slice(i, j - 1).some((l) => /\s{2,}$/.test(l))) return null;
+    let k = j;
+    while (k < lines.length && !lines[k].trim()) k++;
+    const cap = k < lines.length && lines[k].match(CAPTION_RE);
+    const items = lines.slice(i, j).map((l) => l.trim());
+    if (cap && (k + 1 >= lines.length || !lines[k + 1].trim())) {
+      return { items: items, caption: cap[1].trim(), id: cap[2] || '', next: k + 1 };
+    }
+    if (k === j && j < lines.length && !isBlockStart(lines[j], noIslands)) return null;
+    return { items: items, caption: '', id: '', next: j };
+  }
+
+  /* `Before | The square was a car park`: a label and what it says. A
+     single bar is a label only for the words below, since alt text may hold
+     a bar of its own; any other label says it is one with a double bar,
+     `2019 || The square`. Mirrors `_image_label` in cli.py. */
+  const PAIR_WORDS = [['before', 'after'], ['önce', 'sonra'], ['öncesi', 'sonrası'], ['old', 'new'], ['eski', 'yeni']];
+  const pairWord = (label) => label.normalize('NFC').toLowerCase().replace(/\u0307/g, '');
+  function imageLabel(alt) {
+    const m = /^\s*([^|]*[^|\s])\s*(\|\|?)(?!\|)\s*([\s\S]*)$/.exec(alt);
+    if (!m) return null;
+    const known = PAIR_WORDS.some((p) => p.indexOf(pairWord(m[1])) >= 0);
+    return m[2] === '||' || known ? { label: m[1], text: m[3].trim(), own: m[2] === '||' } : null;
+  }
+  function isPair(a, b) {
+    if (!a || !b) return false;
+    if (a.own && b.own) return true;
+    const said = [pairWord(a.label), pairWord(b.label)];
+    return PAIR_WORDS.some((p) => p.indexOf(said[0]) >= 0 && p.indexOf(said[1]) >= 0 && said[0] !== said[1]);
+  }
+
+  // The caption's words with its markdown gone, for `alt`.
+  function plainWords(md) {
+    const host = document.createElement('span');
+    parseInline(md, host);
+    return host.textContent;
+  }
+
+  function imagesFigure(node) {
+    const imgs = node.items.map((line) => {
+      const host = document.createElement('span');
+      parseInline(line, host);
+      return host.querySelector('img');
+    });
+    // An address the kit refuses leaves its words, as in a paragraph.
+    if (imgs.some((img) => !img)) return null;
+    const said = imgs.map((img) => imageLabel(img.alt));
+    const pair = imgs.length === 2 && isPair(said[0], said[1]);
+    const fig = document.createElement('figure');
+    fig.className = 'okt-figure ' + (pair ? 'okt-ba' : 'okt-images');
+    const row = fig.appendChild(document.createElement('div'));
+    row.className = pair ? 'okt-ba-frame' : 'okt-images-row';
+    const caps = pair ? document.createElement('div') : null;
+    imgs.forEach((img, n) => {
+      const own = said[n];
+      const words = img.title || (own ? own.text : img.alt);
+      if (own) img.alt = own.label + (own.text ? ': ' + plainWords(own.text) : '');
+      else if (!img.title) img.alt = plainWords(img.alt);
+      img.removeAttribute('title');
+      const cap = document.createElement(pair ? 'span' : 'figcaption');
+      if (own) {
+        const b = cap.appendChild(document.createElement('b'));
+        b.textContent = own.label + (words ? '.' : '');
+        if (words) cap.appendChild(document.createTextNode(' '));
+      }
+      parseInline(words, cap);
+      if (pair) {
+        img.setAttribute('data-label', own.label);
+        row.appendChild(img);
+        caps.appendChild(cap);
+        return;
+      }
+      const one = row.appendChild(document.createElement('figure'));
+      one.className = 'okt-image';
+      one.appendChild(img);
+      if (cap.textContent.trim()) one.appendChild(cap);
+    });
+    if (pair) {
+      caps.className = 'okt-ba-caps';
+      fig.appendChild(caps);
+      if (!said[0].text && !said[1].text) caps.classList.add('okt-ba-bare');
+    } else {
+      row.setAttribute('data-cols', String(imgs.length === 4 ? 2 : Math.min(imgs.length, 3)));
+    }
+    if (node.caption) parseInline(node.caption, fig.appendChild(document.createElement('figcaption')));
+    return numberFigure({ k: 'image', caption: node.caption, id: node.id }, fig);
   }
 
   // Collapse a paragraph's lines into one inline string. A line ending in
@@ -1764,6 +1864,16 @@
           parseInline(node.caption, cap);
           fig.appendChild(cap);
           into().appendChild(numberFigure({ k: 'image', caption: node.caption, id: node.id }, fig));
+          break;
+        }
+        case 'images': {
+          const fig = imagesFigure(node);
+          if (fig) { into().appendChild(fig); break; }
+          for (const text of [node.items.join(' '), node.caption].filter(Boolean)) {
+            const p = document.createElement('p');
+            parseInline(text, p);
+            into().appendChild(p);
+          }
           break;
         }
         case 'code': {

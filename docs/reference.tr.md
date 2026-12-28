@@ -176,6 +176,22 @@ Her açıklama ayrıca bir aralık ya da küme işaretlemek için `lines` (1'den
 {"code":{"k":"code","src":"{\n  \"kind\": \"annotated-code\",\n  \"language\": \"javascript\",\n  \"source\": \"const x = 1; // (1)\\nfunction greet(name) {\\n  return `Hello, ${name}!`;\\n}\",\n  \"annotations\": [\n    { \"id\": 1, \"content\": \"<code>const</code> blok kapsamlı bir bağ oluşturur.\" },\n    { \"id\": 2, \"content\": \"İşlev gövdesi — 2-4. satırları vurgular.\", \"lines\": \"2-4\" },\n    { \"id\": 3, \"content\": \"Şablon dizgesinde değer yerleştirme.\", \"match\": \"${name}\" }\n  ]\n}","lang":"json"},"output":{"k":"annotated-code","src":"const x = 1; // (1)\nfunction greet(name) {\n  return `Hello, ${name}!`;\n}","lang":"javascript","annotations":[{"id":1,"content":"<code>const</code> blok kapsamlı bir bağ oluşturur."},{"id":2,"content":"İşlev gövdesi — bu rozetin üzerine gelmek 2-4. satırları kenar sütununda vurgular.","lines":"2-4"},{"id":3,"content":"Şablon dizgesinde değer yerleştirme — bu rozetin üzerine gelmek <code>${name}</code> parçasını vurgular.","match":"${name}"}]}}
 ```
 
+### Yan yana resimler, önce ve sonra {#images}
+
+Art arda satırlara yazılan resimler yan yana durur; her birinin altında kendi sözü yazar: varsa resmin başlığı, `![alt](a.png "Söz")`, yoksa alt metni. Üç resim bir satırı paylaşır, dört resim ikişer ikişer dizilir, telefonda bir satırda ikiden çok resim olmaz. Grubun altındaki italik satır bütün grubun açıklamasıdır; ardından gelen `{#id}` onu numaralı bir şekil yapar. İki resim arasında boş satır varsa resimler eskisi gibi alt alta kalır.
+
+```oku-example
+{"code":{"k":"code","src":"![Otopark olarak kullanılan meydan](img/square-before.svg)\n![Ağaçları ve havuzuyla meydan](img/square-after.svg)","lang":"markdown"},"output":"![Otopark olarak kullanılan meydan](img/square-before.svg)\n![Ağaçları ve havuzuyla meydan](img/square-after.svg)"}
+```
+
+Aynı yerin iki resmi, "ne değişti?" sorusunu üst üste durunca daha çabuk yanıtlar. Alt metinleri `Önce |` ve `Sonra |` ile başlatın; okur aradaki çizgiyi sürükler ya da ok tuşlarıyla oynatır. `Before |` / `After |` ile `Eski |` / `Yeni |` de olur. Başka bir etiket iki resimde de çift çizgi ister, `2019 || Meydan`; böylece sıradan bir alt metindeki tek `|` hiçbir şey açmaz. Kâğıtta sürüklenecek bir şey yoktur: basılan sayfada ikisi yan yana durur.
+
+```oku-example
+{"code":{"k":"code","src":"![Önce | Meydan otoparktı](img/square-before.svg)\n![Sonra | Ağaçlar ve havuz geldi](img/square-after.svg)","lang":"markdown"},"output":"![Önce | Meydan otoparktı](img/square-before.svg)\n![Sonra | Ağaçlar ve havuz geldi](img/square-after.svg)"}
+```
+
+GitHub aynı iki satırı iki resim olarak çizer. `oku check`, aralarında boş satır olduğu ya da etiketi eksik kaldığı için çift olarak açılmayacak etiketli resimleri (`image-pair`) ve biçimleri farklı olduğu için çizginin altında hiçbir şeyin üst üste gelmediği bir çifti (`image-pair-shape`) bildirir.
+
 ### math {#math}
 
 KaTeX'in çizdiği bir formül. ```` ```math ```` çiti, kendi satırında ortalanmış bir gösterim formülüdür. Cümle içinde `$…$` satır içi, `$$…$$` gösterim formülüdür. GitHub da iki biçimi çizer; kaynak taşınabilir kalır.
