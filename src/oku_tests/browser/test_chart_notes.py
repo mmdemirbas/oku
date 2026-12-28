@@ -207,6 +207,24 @@ def test_notes_hold_on_a_sheet_of_paper(browser, dist):
         assert at == pytest.approx(60 / 73, abs=0.015)
 
 
+@pytest.mark.parametrize("screen,paper", [(DESK, 300), (PHONE, 600)], ids=["narrower", "wider"])
+def test_paper_of_another_width_keeps_a_note_on_its_row(browser, dist, screen, paper):
+    """Printing lays the page out again with no script in between, so this
+    measures in the same turn as it sets the width."""
+    with opened(browser, dist, **screen) as page:
+        page.emulate_media(media="print")
+        off = ask(
+            page,
+            "bar",
+            """const mid = (e) => { const b = e.getBoundingClientRect(); return b.top + b.height / 2; };
+            const note = [...el.querySelectorAll('.okc-bar-note, .okc-bar-no')].find(n => ['2', 'Campaign day'].includes(n.textContent.replace('\\n', ' ')));
+            el.style.width = arg + 'px';
+            return Math.abs(mid(note) - mid(el.querySelectorAll('.bar-track')[3]));""",
+            paper,
+        )
+        assert off < 2
+
+
 def test_a_zoom_keeps_the_notes_with_their_points(browser, dist):
     with opened(browser, dist) as page:
         svg = page.locator("#line svg.okc-svg").first

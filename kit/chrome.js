@@ -17381,6 +17381,8 @@ function okuBarNotes(host) {
     host.style.setProperty('--val-room', extra && !host.closest('.okt-chart-grid') ? 'calc(' + room + ' + ' + Math.ceil(extra + 14) + 'px)' : room);
     var step = numbers ? 25 : 20;
     head.style.height = '0px';
+    // What paper has to keep: no script places the notes again there.
+    if (!up) host.dataset.rows = getComputedStyle(rows[0].querySelector('.bar-track')).gridRowStart === '2' ? 'stacked' : 'beside';
 
     var home = host.getBoundingClientRect();
     function box(el) { var r = el.getBoundingClientRect(); return { x: (r.left - home.left) / z, y: (r.top - home.top) / z, w: r.width / z, h: r.height / z }; }
