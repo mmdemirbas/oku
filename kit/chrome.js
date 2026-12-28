@@ -11783,7 +11783,9 @@ class OkuChart extends HTMLElement {
     // The card's own width, not the floor `_figW` keeps for a figure with
     // axes: two panels side by side on a phone are narrower than that, and
     // the line ran out of its card and took the page with it.
-    var W = Math.max(48, Math.min(420, (__okuHostWidth(this) || this._figW()) - okuTextW(end, 'value') - 16)), H = 44, pad = 5;
+    // The value beside the line is set larger than a figure's values are.
+    var room = __okuHostWidth(this) || this._figW(), endW = Math.min(room / 2, okuTextW(end, 'value') * 15 / (parseFloat(__okuFont('value').replace(/^.*?(\d[\d.]*)px.*$/, '$1')) || 12));
+    var W = Math.max(48, Math.min(420, room - Math.ceil(endW) - 12)), H = 44, pad = 5;
     var minV = Math.min.apply(null, values), maxV = Math.max.apply(null, values);
     var ends = this._span(function (c) { return ((c._extras.sparkline || {}).values || []).map(Number).filter(isFinite); }), lo = ends[0], hi = ends[1];
     if (variant === 'bar') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
@@ -15082,7 +15084,7 @@ class OkuChart extends HTMLElement {
   _figW() {
     if (this.closest('.okt-lightbox') && this._drawnW) return this._drawnW;
     var w = __okuHostWidth(this);
-    return w < 1 ? 680 : Math.max(200, Math.min(1180, Math.round(w)));
+    return w < 1 ? 680 : Math.max(140, Math.min(1180, Math.round(w)));
   }
 
 /* Lay the figure out again when its card is shown at another width, or

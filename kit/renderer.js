@@ -3897,7 +3897,10 @@
       // and the per-track cap keeps it from exceeding N when they do.
       const cols = +block.cols;
       const GAP = 16;      // matches .okt-chart-grid-cells
-      const FLOOR = 150;   // narrowest panel still worth drawing
+      // The narrowest panel that can be read. One with axes and names
+      // needs more than a line of a sparkline does: a phone shows those
+      // one under the other.
+      const FLOOR = (block.child_type || 'sparkline') === 'sparkline' && (block.panels || []).every(p => !p || !p.type || p.type === 'sparkline') ? 150 : 180;
       if (cols && cols > 0) {
         const share = 'calc((100% - ' + (cols - 1) * GAP + 'px) / ' + cols + ')';
         grid.style.gridTemplateColumns =
