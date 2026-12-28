@@ -194,7 +194,9 @@ def test_the_pointer_drags_it(browser, dist):
 def test_a_finger_scrolls_the_page_over_it_and_drags_it_sideways(browser, dist):
     page = _open(browser, dist, width=390, height=664, has_touch=True, is_mobile=True)
     frame = page.locator(".okt-ba-frame").first
-    page.evaluate("document.querySelector('.okt-ba-frame').scrollIntoView({ block: 'center' })")
+    page.evaluate(
+        "document.querySelector('.okt-ba-frame').scrollIntoView({ block: 'center', behavior: 'instant' })"
+    )
     page.wait_for_timeout(200)
     box = frame.bounding_box()
     x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
@@ -214,7 +216,9 @@ def test_a_finger_scrolls_the_page_over_it_and_drags_it_sideways(browser, dist):
     swipe(0, -120)
     scrolled = page.evaluate(LINE, 0)
     assert scrolled["y"] > before["y"] + 60 and scrolled["at"] == 50, (before, scrolled)
-    page.evaluate("document.querySelector('.okt-ba-frame').scrollIntoView({ block: 'center' })")
+    page.evaluate(
+        "document.querySelector('.okt-ba-frame').scrollIntoView({ block: 'center', behavior: 'instant' })"
+    )
     page.wait_for_timeout(200)
     swipe(-box["width"] * 0.3, 0)
     dragged = page.evaluate(LINE, 0)

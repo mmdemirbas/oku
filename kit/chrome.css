@@ -3944,6 +3944,13 @@ oku-annotated-code > .okt-pre-host:last-child { border-bottom: 0; }
 .okt-code-note[data-tone="warning"] { --tone: var(--warning); }
 .okt-code-note[data-tone="danger"] { --tone: var(--danger); }
 .okt-code-note[data-tone="success"] { --tone: var(--success); }
+/* `pre code` is a block of its own; code inside a note is a word in it. */
+.okt-code-note code {
+  display: inline; white-space: normal;
+  padding: 1px 4px; border-radius: var(--r-xs);
+  background: var(--surface-2);
+  font: 400 0.92em 'JetBrains Mono', ui-monospace, monospace;
+}
 .okt-code-note > b {
   display: flex; align-items: center; gap: 7px;
   margin-bottom: 2px;
@@ -4441,7 +4448,7 @@ figure.okt-image {
 /* Badges written on lines of their own: the row of small print it was. */
 .okt-images-row.okt-images-small { display: flex; flex-wrap: wrap; gap: 6px; }
 .okt-images-small > figure.okt-image { display: block; margin: 0; }
-.okt-images-small img { width: auto; border: 0; border-radius: 0; }
+figure.okt-figure .okt-images-small img { width: auto; border: 0; border-radius: 0; }
 .okt-images-small figcaption, .okt-images-small .okt-img-expand { display: none; }
 @media (max-width: 768px) {
   .okt-images-row { gap: 0 10px; }
