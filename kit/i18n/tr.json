@@ -312,5 +312,16 @@
   "it is outside the project, so a page does not carry it": "proje dışında olduğu için sayfa onu taşımaz",
   "it is not a .csv, .tsv or .json file that reads as one": "okunabilen bir .csv, .tsv ya da .json dosyası değil",
   "it is over the size a page carries": "bir sayfanın taşıdığı boyutun üstünde",
-  "the page already carries as much data for the files it opens as it may": "sayfa, açtığı dosyalar için taşıyabileceği kadar veriyi zaten taşıyor"
+  "the page already carries as much data for the files it opens as it may": "sayfa, açtığı dosyalar için taşıyabileceği kadar veriyi zaten taşıyor",
+  "Vertical axis scale": "Dikey eksenin ölçeği",
+  "Notes on the figure": "Şekildeki notlar",
+  "menu:Linear": "Düz",
+  "menu:Logarithmic": "Logaritmik",
+  "reading:forecast": "tahmin",
+  "reading:Forecast": "Tahmin",
+  "reading:range": "en az – en çok",
+  "reading:Source:": "Kaynak:",
+  "reading:The axis is evenly spaced.": "Eksen eşit aralıklı.",
+  "reading:Each gridline is ten times the one below.": "Her çizgi bir alttakinin on katı.",
+  "reading:Equal steps are equal multiples.": "Eşit adımlar eşit katlardır."
 }

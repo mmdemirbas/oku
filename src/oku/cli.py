@@ -5414,6 +5414,7 @@ def _chart_place(value: object, dated: bool) -> float | None:
 _STORY_TYPES: dict[str, tuple[str, ...]] = {
     "y_scale": ("line", "area", "scatter", "bubble", "quadrant"),
     "forecast_from": ("line", "area"),
+    "annotate": ("line", "area", "scatter", "bubble", "quadrant", "bar", "stacked-bar", "grouped-bar"),
 }
 # Which things of a chart `highlight` can name: the payload field that
 # holds them. `OKU_ITEM_FIELDS` in chrome.js is the same table; the x/y
@@ -5478,24 +5479,66 @@ def _highlight_names(blk: dict) -> list[str] | None:
     return names(items.get("children") if isinstance(items, dict) else items)
 
 
+def _annotate_issues(blk: dict) -> list[str]:
+    """One message for each note with no place on this chart; the renderer
+    leaves it out. Mirrors `okuNotes` in chrome.js."""
+    drawn_as = _drawn_as(blk)
+    if drawn_as not in _STORY_TYPES["annotate"]:
+        return []
+    bars = drawn_as.endswith("bar")
+    out = []
+    if bars:
+        names = (
+            [r.get("label") for r in _items(blk.get("rows")) if isinstance(r, dict)]
+            if drawn_as == "bar"
+            else _items(blk.get("categories"))
+        )
+        rows = {_fold_name(str(n)): i for i, n in enumerate(names)}
+    points = [] if bars else _chart_points(blk)
+    dated = bool(points) and all(_chart_date(p.get("x")) is not None for p in points)
+    for i, note in enumerate(_items(blk.get("annotate"))):
+        if not isinstance(note, dict):
+            continue
+        what = f"annotate[{i}] {str(note.get('text') or '')[:40]!r}"
+        if note.get("x") is None and note.get("y") is None:
+            out.append(f"{what} has neither `x` nor `y`, so it has no place and is not drawn.")
+            continue
+        places = note.get("x") if isinstance(note.get("x"), list) else [note.get("x")]
+        for x in (x for x in places if x is not None):
+            if bars:
+                if _fold_name(str(x)) not in rows:
+                    out.append(
+                        f"{what} is at {x!r} and no bar has that label"
+                        + (_did_you_mean(str(x), [str(n) for n in names]) or ".")
+                        + " It is not drawn."
+                    )
+            elif _chart_place(x, dated) is None:
+                kind = "a date, as the points are" if dated else "a number, as the points are"
+                out.append(f"{what} is at x {x!r}; this axis needs {kind}. It is not drawn.")
+        heights = note.get("y") if isinstance(note.get("y"), list) else [note.get("y")]
+        if blk.get("y_scale") == "log" and any(_is_number(y) and y <= 0 for y in heights):
+            out.append(f"{what} is at y {note.get('y')!r}, and a log axis has nothing at or under zero.")
+    return out
+
+
+def _fold_name(name: str) -> str:
+    """A label as `highlight` and `annotate` compare it. The page's language
+    decides whether `I` is a capital `i` or `ı`; either way it is no typo."""
+    return name.strip().translate({0x130: "i", 0x131: "i"}).casefold()
+
+
 def _highlight_issues(blk: dict) -> list[str]:
     """One message for each name in `highlight` that nothing carries."""
     known = _highlight_names(blk)
     if "highlight" not in blk or known is None:
         return []
     asked = blk["highlight"] if isinstance(blk["highlight"], list) else [blk["highlight"]]
-
-    def fold(name: str) -> str:
-        # The page's language decides whether `I` is a capital `i` or `ı`;
-        # either way it is not a misspelling.
-        return name.strip().translate({0x130: "i", 0x131: "i"}).casefold()
-
-    folded = {fold(k) for k in known}
+    folded = {_fold_name(k) for k in known}
     return [
         f"`highlight` names {name!r} and nothing in the chart is called that."
         + (_did_you_mean(name, known) or f" It has: {', '.join(dict.fromkeys(known))}.")
         for name in asked
-        if isinstance(name, str) and fold(name) not in folded
+        if isinstance(name, str) and _fold_name(name) not in folded
     ]
 
 
@@ -6217,6 +6260,8 @@ def check_pages(
                     add(p, "warning", "chart-field-unused", here, message)
                 for message in _highlight_issues(one):
                     add(p, "error", "chart-highlight-unknown", here, message)
+                for message in _annotate_issues(one):
+                    add(p, "error", "chart-note-unplaced", here, message)
 
             # 6b. Layout primitives with an empty collection render to
             # nothing at all — zero height, no message, no console
@@ -12315,6 +12360,8 @@ def cmd_spec(args: argparse.Namespace) -> int:
         print("      kit          — every kit.json key, with what it does")
         print("      data         — a table's or chart's rows from a .csv / .tsv / .json file")
         print("      mermaid      — a diagram as a plain ```mermaid fence")
+        print("      chart-fields — what any chart can say beside its data: subtitle, source,")
+        print("                     highlight, annotate, y_scale, forecast_from, dates as x")
         print("\noku spec <name>   one ready-to-paste payload")
         return 0
 
@@ -12397,6 +12444,43 @@ def cmd_spec(args: argparse.Namespace) -> int:
                 width=76,
             )
         )
+        return 0
+
+    # The fields a chart takes whatever its type. Printed with no payload of
+    # their own they would be known only to whoever reads the schema.
+    if args.name in (
+        "chart-fields",
+        "annotate",
+        "highlight",
+        "forecast_from",
+        "y_scale",
+        "subtitle",
+        "source",
+    ):
+        props = ((_load_schema().get("$defs") or {}).get("chart") or {}).get("properties") or {}
+        rows = {
+            f: props.get(f, {}).get("description", "")
+            for f in ("subtitle", "source", "highlight", "annotate")
+        }
+        rows |= {f: props.get(f, {}).get("description", "") for f in ("y_scale", "forecast_from")}
+        rows["x"] = (
+            props.get("series", {})
+            .get("items", {})
+            .get("properties", {})
+            .get("data", {})
+            .get("items", {})
+            .get("properties", {})
+            .get("x", {})
+            .get("description", "")
+        )
+        if args.json:
+            print(json.dumps(rows, ensure_ascii=False))
+            return 0
+        for name in ("line", "area"):
+            body = json.dumps(charts.get(name) or {}, separators=(",", ":"), ensure_ascii=False)
+            print(f"```oku-chart\n{body}\n```\n")
+        for field, note in rows.items():
+            print(textwrap.fill(note, width=76, initial_indent=f"{field}: ", subsequent_indent="  "))
         return 0
 
     # The fence most pages use for a diagram is plain ```mermaid, which

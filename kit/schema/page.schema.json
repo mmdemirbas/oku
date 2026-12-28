@@ -1134,6 +1134,60 @@
           ],
           "description": "The series or categories the page talks about, by label. They come forward in colour, the rest step back in grey, and a name standing in the title takes its colour. A tap on another brings that one forward."
         },
+        "annotate": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Notes on the plot of a line, area, scatter, bubble, quadrant or bar chart. `x` and `y` together mark a point; `y` alone a level (a target); `x` alone a moment; `x` as a pair a period; `y` as a pair a band. On bars `x` is a row's label and `y` a value. On a narrow card the notes are numbers with a list under the figure.",
+          "items": {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "x": {
+                "oneOf": [
+                  {
+                    "type": [
+                      "number",
+                      "string"
+                    ]
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": [
+                        "number",
+                        "string"
+                      ]
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                ]
+              },
+              "y": {
+                "oneOf": [
+                  {
+                    "type": "number"
+                  },
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "number"
+                    },
+                    "minItems": 2,
+                    "maxItems": 2
+                  }
+                ]
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
         "x_label": {
           "type": "string"
         },

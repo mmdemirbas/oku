@@ -1068,7 +1068,7 @@
   // src/oku/cli.py so a fence renders identically whether the page
   // arrived as .md (lifted at build time) or as a fence inside a v2
   // markdown string (lifted here).
-  const STORY_FIELDS = ['forecast_from', 'highlight'];
+  const STORY_FIELDS = ['forecast_from', 'highlight', 'annotate'];
   const FENCE_KINDS = ['chart', 'chart-grid', 'table', 'kpi-grid', 'step-flow',
     'timeline', 'compare-grid', 'insight', 'example', 'live-snippet', 'annotated-code', 'diagram', 'info-tip',
     'copy', 'references'];
@@ -3903,10 +3903,11 @@
     }
     /* What the author says about a figure rather than in its data. One
        script on the host, read by chrome.js (`okuChartData`). */
-    _chartStory(host, block) {
+    _chartStory(host, block, max) {
       const story = {};
       STORY_FIELDS.forEach((f) => { if (block[f] !== undefined) story[f] = block[f]; });
       if (!Object.keys(story).length) return;
+      if (max !== undefined) story.max = max;
       const x = document.createElement('script');
       x.type = 'application/json';
       x.setAttribute('data-extras', 'story');
@@ -3928,7 +3929,7 @@
         wrap.appendChild(h);
       }
       this._chartLine('subtitle', block, wrap);
-      this._chartStory(wrap, block);
+      this._chartStory(wrap, block, this._barMax(block, mode));
       const TOKEN_COLORS = ['accent', 'warn', 'danger', 'success', 'muted'];
       function resolveSeriesColor(s, idx) {
         if (s && TOKEN_COLORS.indexOf(s.color) >= 0) return { className: s.color, inlineBackground: null };
@@ -4026,11 +4027,13 @@
        longest bar there is. */
     _barMax(block, type) {
       if (block.max !== undefined) return block.max;
-      if (type === 'bar') return Math.max.apply(null, (block.rows || []).map(r => r.value || 0).concat([1]));
+      // A target over every bar is still on the scale.
+      const noted = [].concat(...(Array.isArray(block.annotate) ? block.annotate : []).map(n => (n ? n.y : null))).filter(v => typeof v === 'number');
+      if (type === 'bar') return Math.max.apply(null, (block.rows || []).map(r => r.value || 0).concat([1], noted));
       const series = block.series || [];
-      if (type === 'grouped-bar') return series.reduce((m, s) => (s.values || []).reduce((n, v) => (v > n ? v : n), m), 1);
+      if (type === 'grouped-bar') return series.reduce((m, s) => (s.values || []).reduce((n, v) => (v > n ? v : n), m), Math.max(1, ...noted));
       return (block.categories || []).reduce((m, _, ci) =>
-        Math.max(m, series.reduce((sum, s) => sum + ((s.values && s.values[ci]) || 0), 0)), 0);
+        Math.max(m, series.reduce((sum, s) => sum + ((s.values && s.values[ci]) || 0), 0)), Math.max(0, ...noted));
     }
 
     /* Room for the values and, for grouped columns too many to number,
@@ -4075,7 +4078,7 @@
         wrap.appendChild(h);
       }
       this._chartLine('subtitle', block, wrap);
-      this._chartStory(wrap, block);
+      this._chartStory(wrap, block, this._barMax(block, 'bar'));
       wrap.style.setProperty('--bars', String(rows.length || 1));
       const total = rows.reduce((s, r) => s + (+r.value || 0), 0);
       // What the total is a total OF. Row values may be written for
@@ -4411,7 +4414,7 @@
      fails on any difference. Regenerate rather than hand-edit. */
   OkuRenderer.BLOCK_CONTRACT = {
     'annotated-code': { required: ['src'], items: { annotations: ['id', 'content'] } },
-    'chart': { required: ['type'], items: { rows: ['label'], slices: ['label', 'value'], segments: ['label', 'count'], zones: ['from', 'to'], axes: ['label'], boxes: ['label', 'q1', 'median', 'q3', 'min', 'max'], tracks: ['label', 'value', 'max'], items: ['label', 'from', 'to'], bins: ['lo', 'hi', 'count'], distributions: ['label', 'values'], stages: ['label', 'value'], nodes: ['id'], links: ['source', 'target'], variables: ['key'], groups: ['id'], regions: ['id', 'value'], steps: ['label', 'value'], points: ['x', 'y'], ranges: ['label', 'low', 'high'] } },
+    'chart': { required: ['type'], items: { annotate: ['text'], rows: ['label'], slices: ['label', 'value'], segments: ['label', 'count'], zones: ['from', 'to'], axes: ['label'], boxes: ['label', 'q1', 'median', 'q3', 'min', 'max'], tracks: ['label', 'value', 'max'], items: ['label', 'from', 'to'], bins: ['lo', 'hi', 'count'], distributions: ['label', 'values'], stages: ['label', 'value'], nodes: ['id'], links: ['source', 'target'], variables: ['key'], groups: ['id'], regions: ['id', 'value'], steps: ['label', 'value'], points: ['x', 'y'], ranges: ['label', 'low', 'high'] } },
     'chart-grid': { required: ['panels'] },
     'code': { required: ['src'] },
     'compare-grid': { required: ['cards'], items: { cards: ['t'] } },
