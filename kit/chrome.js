@@ -213,6 +213,9 @@ var __okuLightbox = (function () {
       holder.appendChild(stage);
       __okuPanZoom.attach(stage, inner, toolbar);
       focusTarget = stage;
+      // What the figure is worked with stays put under the stage: inside
+      // it, a pan or a zoom would take the buttons away with the drawing.
+      if (level.opts.below) holder.appendChild(level.opts.below);
     } else {
       if (content instanceof Node) holder.appendChild(content);
       else holder.innerHTML = String(content || '');
@@ -436,6 +439,14 @@ var __okuPanZoom = (function () {
     });
     // Double-click resets.
     stage.addEventListener('dblclick', function () { reset(); });
+    // Pan a client rect to the middle where the reader's zoom has it off
+    // the stage; one already in view moves nothing.
+    stage._okuReveal = function (box) {
+      var r = stage.getBoundingClientRect();
+      if (box.left < r.left || box.right > r.right) tx += (r.left + r.right - box.left - box.right) / 2;
+      if (box.top < r.top || box.bottom > r.bottom) ty += (r.top + r.bottom - box.top - box.bottom) / 2;
+      apply();
+    };
     // Toolbar buttons.
     toolbar.addEventListener('click', function (ev) {
       var btn = ev.target.closest('button[data-pz]');
@@ -18569,6 +18580,430 @@ var __okuDiagramRO = window.ResizeObserver ? new ResizeObserver(function (entrie
   });
 }) : null;
 
+/* ---- A diagram followed step by step ----
+ * `steps` on an `oku-diagram` names a route per step: boxes in order, and
+ * the arrows between them. At rest the drawing is whole. A step lights its
+ * boxes and arrows and the rest steps back; one sentence says what happens.
+ * On paper the sentences are a numbered list under the whole drawing.
+ * See PRESENTATION-RULES.md, "A diagram can be followed step by step".
+ *
+ * What a path may name is read in two places: here off the drawing, and in
+ * diagram_steps.py off the source, for `oku check`. */
+
+/* Mermaid's word for a type (`Diagram.type`), and the types a step can
+ * walk. diagram_steps.py's STEP_KINDS is the same list by the source's
+ * opening word (test_authority_agreement.py). */
+var OKU_STEP_KINDS = {
+  'flowchart-v2': 'flowchart', 'flowchart': 'flowchart', 'flowchart-elk': 'flowchart',
+  'stateDiagram': 'state', 'state': 'state', 'classDiagram': 'class', 'class': 'class',
+  'er': 'er', 'requirement': 'requirement', 'sequence': 'sequence',
+  'architecture': 'architecture', 'block': 'block', 'c4': 'c4', 'gitGraph': 'git'
+};
+
+/* One Mermaid job at a time. Mermaid queues its own parse and render, and
+ * the lookup below is outside that queue; C4, block and git diagrams keep
+ * their data in one object per page, so a lookup during another's render
+ * would empty it. */
+var __okuMermaidTurn = (function () {
+  var last = Promise.resolve();
+  return function (job) {
+    var mine = last.then(job);
+    last = mine.catch(function () {});
+    return mine;
+  };
+})();
+
+/* An arrow's words as the author wrote them: Mermaid hands them back
+ * escaped, and a requirement's inside << >>. */
+function __okuEdgeWords(label) {
+  var t = Array.isArray(label) ? label.join(' ') : String((label && label.text) || label || '');
+  t = t.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+  return t.replace(/^<<(.*)>>$/, '$1').replace(/^["`]+|["`]+$/g, '').replace(/\s+/g, ' ').trim();
+}
+
+/* What is in the drawing, by the names a path uses:
+ *   nodes  — Map name → ids; `[*]` is every start and end of a state diagram
+ *   els    — Map id → the element drawn for it (none for a C4 boundary)
+ *   edges  — [{ start, end, name, words, line: [el], more: [el] }]
+ *   messages — a sequence diagram's, in order, in place of the two above
+ *   frames — boxes drawn round others; units — everything that can step back
+ * null for a type a step cannot walk. */
+function __okuStepIndex(mermaid, text, svg) {
+  var all = function (sel, root) { return Array.prototype.slice.call((root || svg).querySelectorAll(sel)); };
+  return __okuMermaidTurn(function () {
+    return mermaid.mermaidAPI.getDiagramFromText(text).then(function (d) {
+      var kind = OKU_STEP_KINDS[d.type], db = d.db;
+      if (!kind) return null;
+      // Copied out now: the next job may reuse the object.
+      if (kind === 'sequence') return { kind: kind };
+      if (kind === 'c4') {
+        return { kind: kind,
+          nodes: db.getC4ShapeArray().map(function (n) { return n.alias; })
+            .concat(db.getBoundaries().map(function (n) { return n.alias; })).map(function (id) { return { id: id }; }),
+          edges: db.getRels().map(function (e) { return { start: e.from, end: e.to, label: e.label }; }) };
+      }
+      if (kind === 'architecture') {
+        return { kind: kind,
+          nodes: db.getServices().concat(db.getJunctions(), db.getGroups()).map(function (n) { return { id: n.id }; }),
+          edges: db.getEdges().map(function (e) { return { start: e.lhsId, end: e.rhsId, label: e.title }; }) };
+      }
+      if (kind === 'block') {
+        return { kind: kind,
+          nodes: db.getBlocksFlat().filter(function (n) { return n.id !== 'root' && n.type !== 'space'; }).map(function (n) { return { id: n.id }; }),
+          edges: db.getEdges().map(function (e) { return { id: e.id, start: e.start, end: e.end, label: e.label }; }) };
+      }
+      if (kind === 'git') {
+        var commits = db.getCommitsArray().slice().sort(function (a, b) { return a.seq - b.seq; });
+        return { kind: kind, nodes: commits.map(function (c) { return { id: c.id }; }),
+          edges: [].concat.apply([], commits.map(function (c) {
+            return c.parents.map(function (p) { return { start: p, end: c.id }; });
+          })) };
+      }
+      var data = db.getData();
+      return { kind: kind,
+        nodes: data.nodes.map(function (n) { return { id: n.id, shape: n.shape }; }),
+        edges: data.edges.map(function (e) {
+          return { id: e.id, start: e.start, end: e.end, label: e.label,
+            ends: [e.startLabelLeft, e.startLabelRight, e.endLabelLeft, e.endLabelRight].filter(Boolean).length };
+        }) };
+    });
+  }).then(function (read) {
+    if (!read) return null;
+    var own = svg.id + '-';
+    var bare = function (el) { return el.id.indexOf(own) === 0 ? el.id.slice(own.length) : el.id; };
+    if (read.kind === 'sequence') return __okuStepMessages(all, bare);
+    var index = { kind: read.kind, nodes: new Map(), els: new Map(), edges: [], frames: [], units: [] };
+
+    var prefix = { flowchart: 'flowchart', state: 'state', 'class': 'classId' }[read.kind];
+    var numbered = prefix && new RegExp('^' + prefix + '-(.+)-\\d+$');
+    all('.node[id], .cluster[id], .statediagram-cluster[id], .architecture-services > g[id], .architecture-groups > [id]').forEach(function (el) {
+      var id = bare(el), m = numbered && numbered.exec(id);
+      if (m) id = m[1];
+      else if (read.kind === 'architecture') id = id.replace(/^(?:service|junction|group)-/, '').replace(/^node-/, '');
+      if (!index.els.has(id)) index.els.set(id, el);
+      index.units.push(el);
+      if (el.matches('.cluster, .statediagram-cluster, .architecture-groups > *') || el.querySelector(':scope > .composite')) index.frames.push(el);
+    });
+    read.nodes.forEach(function (n) {
+      var name = n.id;
+      if (read.kind === 'state' && /^state(?:Start|End)$/.test(n.shape || '')) name = '[*]';
+      if (read.kind === 'er') name = name.replace(/^entity-(.+)-\d+$/, '$1');
+      if (!index.nodes.has(name)) index.nodes.set(name, []);
+      index.nodes.get(name).push(n.id);
+    });
+
+    // Each arrow's own elements: the line, and what is written on it.
+    var lines = {}, labels = {}, rows = [];
+    if (read.kind === 'architecture') {
+      rows = all('.architecture-edges > g').map(function (g) { return Array.prototype.slice.call(g.children); });
+    } else if (read.kind === 'c4') {
+      // One group, every relation in turn: its line, then its words.
+      all(':scope > g > [marker-end], :scope > g > [marker-start]').forEach(function (line) {
+        var row = [line];
+        for (var n = line.nextElementSibling; n && n.tagName === 'text'; n = n.nextElementSibling) row.push(n);
+        rows.push(row);
+      });
+    } else if (read.kind === 'git') {
+      rows = all('.commit-arrows > path').map(function (a) { return [a]; });
+      var names = all('.commit-labels > g');
+      read.nodes.forEach(function (n) {
+        // A commit is one to three marks, joined only by their class.
+        var parts = all('.commit-bullets > *').filter(function (b) {
+          return (b.getAttribute('class') || '').replace(/^commit (?:commit-\w+ )?/, '').replace(/(?: commit[\w-]*)+\s*$/, '') === n.id;
+        });
+        if (!parts.length) return;
+        index.els.set(n.id, parts[0]);
+        parts[0].__okdWith = parts.slice(1).concat(names.filter(function (l) { return l.textContent.trim() === n.id; }));
+      });
+      index.units = all('.commit-bullets > *, .commit-labels > *');
+    } else {
+      all('path[data-edge][data-id]').forEach(function (p) { lines[p.getAttribute('data-id').replace(own, '')] = p; });
+      all('.edgeLabel .label[data-id]').forEach(function (l) { labels[l.getAttribute('data-id')] = l.closest('.edgeLabel'); });
+    }
+    read.edges.forEach(function (e, i) {
+      var row = rows[i] || [lines[e.id], labels[e.id]].filter(Boolean);
+      index.edges.push({ id: e.id, start: e.start, end: e.end, name: e.id || '', words: __okuEdgeWords(e.label),
+        ends: e.ends || 0, line: row.slice(0, 1), more: row.slice(1) });
+    });
+    // A class relation's "1" and "n" stand apart from its line, unnamed,
+    // in the order of the labels beside them.
+    all('.edgeLabels').forEach(function (box) {
+      var marks = all(':scope > .edgeTerminals', box), at = 0;
+      var here = all(':scope > .edgeLabel > .label[data-id]', box).map(function (l) {
+        return index.edges.filter(function (e) { return e.id === l.getAttribute('data-id'); })[0];
+      }).filter(Boolean);
+      if (here.reduce(function (n, e) { return n + e.ends; }, 0) !== marks.length) return;
+      here.forEach(function (e) { e.more = e.more.concat(marks.slice(at, at += e.ends)); });
+      index.units = index.units.concat(marks);
+    });
+    // Every line and label, a note's too, which no step can name.
+    index.units = index.units.concat(all('path[data-edge], .edgeLabel'));
+    index.edges.forEach(function (e) { index.units = index.units.concat(e.line, e.more); });
+    return index;
+  });
+}
+
+/* A sequence diagram's messages: the line, the words before it, the number
+ * after it, and the two it runs between. Mermaid groups none of them. */
+function __okuStepMessages(all, bare) {
+  var who = {};
+  function part(id, el) { if (el) (who[id] = who[id] || []).push(el); }
+  all('[data-et="participant"], [data-et="life-line"]').forEach(function (el) { part(el.getAttribute('data-id'), el); });
+  all('.actor-bottom').forEach(function (el) {
+    part(el.getAttribute('name'), el);
+    // The foot box's name is the text drawn right after it.
+    if (el.tagName === 'rect' && el.nextElementSibling && el.nextElementSibling.matches('text.actor')) {
+      part(el.getAttribute('name'), el.nextElementSibling);
+    }
+  });
+  var messages = all('[data-et="message"]').map(function (line) {
+    var more = [], n;
+    for (n = line.previousElementSibling; n && n.matches('.messageText'); n = n.previousElementSibling) more.push(n);
+    for (n = line.nextElementSibling; n && (n.matches('.sequenceNumber') || (n.getAttribute('marker-start') || '').indexOf('sequencenumber') > 0); n = n.nextElementSibling) more.push(n);
+    return { order: parseInt((line.getAttribute('data-id') || '').slice(1), 10), line: [line], more: more,
+      ends: [line.getAttribute('data-from'), line.getAttribute('data-to')] };
+  }).sort(function (a, b) { return a.order - b.order; });
+  var frames = all('[data-et="control-structure"], rect.rect');
+  var units = frames.concat(all('[data-et="note"], [class^="activation"]'));
+  Object.keys(who).forEach(function (id) { units = units.concat(who[id]); });
+  messages.forEach(function (m) { units = units.concat(m.line, m.more); });
+  return { kind: 'sequence', messages: messages, who: who, frames: frames, units: units };
+}
+
+/* The elements one path lights: `boxes`, `lines`, and the words that go
+ * with them. Consecutive names light every arrow from the first to the
+ * second, and where there is none, every arrow back: a reply is walked
+ * against its arrow. A name between two boxes that is no box itself is
+ * one of the arrows between them, by its id or its words. */
+function __okuStepParts(index, path) {
+  var boxes = [], lines = [], words = [];
+  if (index.kind === 'sequence') {
+    path.forEach(function (n) {
+      var m = index.messages[Number(n) - 1];
+      if (!m) return;
+      lines = lines.concat(m.line); words = words.concat(m.more);
+      m.ends.forEach(function (id) { boxes = boxes.concat(index.who[id] || []); });
+    });
+    return { boxes: boxes, lines: lines, words: words };
+  }
+  function box(id) {
+    var el = index.els.get(id);
+    if (el) { boxes.push(el); boxes = boxes.concat(el.__okdWith || []); }
+  }
+  function between(from, to) {
+    var run = function (a, b) {
+      return index.edges.filter(function (e) { return a.indexOf(e.start) >= 0 && b.indexOf(e.end) >= 0; });
+    };
+    var there = run(from, to);
+    return there.length ? there : run(to, from);
+  }
+  var before = null, by = '';
+  path.map(function (n) { return String(n).trim(); }).forEach(function (name) {
+    var ids = index.nodes.get(name);
+    if (!ids) { by = before ? name : ''; if (!before) before = null; return; }
+    var hops = before ? between(before, ids) : [];
+    var named = by ? hops.filter(function (e) { return e.name === by || e.words === by; }) : [];
+    if (named.length) hops = named;
+    hops.forEach(function (e) {
+      lines = lines.concat(e.line); words = words.concat(e.more);
+      // `[*]` is several marks; the one the arrow touches is meant.
+      box(e.start); box(e.end);
+    });
+    if (ids.length === 1 || (!hops.length && path.length === 1)) box(ids[0]);
+    before = ids; by = '';
+  });
+  return { boxes: boxes, lines: lines, words: words };
+}
+
+/* The arrowhead of a lit line, in the line's colour. A marker is drawn
+ * from one definition for every line that names it, so the lit one is a
+ * copy; the colour is written out, for the PNG. */
+function __okuLitMarker(svg, ref, colour) {
+  var id = (/#([^"')]+)/.exec(ref) || [])[1];
+  var from = id && svg.querySelector('marker[id="' + CSS.escape(id) + '"]');
+  if (!from) return ref;
+  if (!svg.querySelector('marker[id="' + CSS.escape(id + '-lit') + '"]')) {
+    var lit = from.cloneNode(true);
+    lit.id = id + '-lit';
+    Array.prototype.forEach.call(from.querySelectorAll('*'), function (el, i) {
+      var cs = getComputedStyle(el), copy = lit.querySelectorAll('*')[i];
+      var stroked = cs.stroke && cs.stroke !== 'none';
+      if (stroked) copy.style.setProperty('stroke', colour, 'important');
+      // An open head (a class diagram's triangle) stays open.
+      if (cs.fill !== 'none' && (!stroked || cs.fill === cs.stroke)) copy.style.setProperty('fill', colour, 'important');
+    });
+    from.parentNode.appendChild(lit);
+  }
+  return 'url(#' + id + '-lit)';
+}
+
+/* Draw one path on the svg, or the whole drawing for null. Returns the
+ * client rect of what is lit, null when nothing is. */
+function __okuPaintStep(svg, index, path) {
+  Array.prototype.forEach.call(svg.querySelectorAll('[data-okd-step]'), function (el) {
+    el.removeAttribute('data-okd-step');
+    ['marker-start', 'marker-end'].forEach(function (m) {
+      if (el['__' + m]) { el.setAttribute(m, el['__' + m]); el['__' + m] = ''; }
+    });
+  });
+  svg.removeAttribute('data-okd-stepping');
+  var lit = path && __okuStepParts(index, path);
+  // A path that names nothing here dims nothing: `oku check` says why.
+  if (!lit || !(lit.boxes.length || lit.lines.length)) return null;
+  svg.setAttribute('data-okd-stepping', index.kind);
+  index.units.forEach(function (el) { el.setAttribute('data-okd-step', 'off'); });
+  lit.boxes.concat(lit.words).forEach(function (el) { el.setAttribute('data-okd-step', 'lit'); });
+  var colour = getComputedStyle(svg).getPropertyValue('--accent').trim();
+  lit.lines.concat(lit.words).forEach(function (el) {
+    if (lit.lines.indexOf(el) >= 0) el.setAttribute('data-okd-step', 'line');
+    ['marker-start', 'marker-end'].forEach(function (m) {
+      var ref = el.getAttribute(m);
+      if (!ref) return;
+      el['__' + m] = ref;
+      el.setAttribute(m, __okuLitMarker(svg, ref, colour));
+    });
+  });
+  /* A frame round something lit is where it stands, so it does not step
+     back; and a frame that is itself lit brings what is in it. Asked of
+     the drawing, which is the one thing every type has. */
+  var middle = function (el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+  var holds = function (frame, el) {
+    var r = frame.getBoundingClientRect(), p = middle(el);
+    return el !== frame && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+  };
+  var inside = index.kind === 'sequence' ? lit.lines : lit.boxes;
+  index.frames.forEach(function (frame) {
+    if (frame.getAttribute('data-okd-step') === 'lit') {
+      index.units.forEach(function (el) {
+        if (el.getAttribute('data-okd-step') === 'off' && holds(frame, el)) el.setAttribute('data-okd-step', 'around');
+      });
+    } else if (inside.some(function (el) { return holds(frame, el); })) frame.setAttribute('data-okd-step', 'around');
+  });
+  var box = null;
+  // A participant's line runs the drawing's height: the message is what
+  // the reader is taken to.
+  inside.concat(lit.lines).forEach(function (el) {
+    var r = el.getBoundingClientRect();
+    if (!r.width && !r.height) return;
+    box = box ? { left: Math.min(box.left, r.left), right: Math.max(box.right, r.right), top: Math.min(box.top, r.top), bottom: Math.max(box.bottom, r.bottom) }
+      : { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+  });
+  return box;
+}
+
+/* The bar under the drawing: the sentence and its buttons, and the list
+ * they come from, which paper shows in their place. The list stays in the
+ * bar, unseen, one sentence over another, so the bar is as tall as the
+ * longest of them and no button moves under a finger. */
+function __okuStepBar(host, list) {
+  var items = Array.prototype.slice.call(list.children).map(function (li) {
+    var path = [];
+    try { path = JSON.parse(li.getAttribute('data-path') || '[]'); } catch (e) { /* drawn as a sentence alone */ }
+    // Copied before the list is connected: a chip or a formula in it is
+    // still what the author wrote.
+    var say = document.createDocumentFragment();
+    Array.prototype.forEach.call(li.childNodes, function (n) { say.appendChild(n.cloneNode(true)); });
+    return { path: Array.isArray(path) ? path : [path], say: say };
+  });
+  var at = Math.min(host._startStep || 0, items.length), index = null, blind = false;
+  var name = 'okd-steps-' + Math.random().toString(36).slice(2, 9);
+  var word = function (en, shown) { return '<span data-oku-t="menu:' + en + '">' + escapeXml(shown) + '</span>'; };
+  var bar = document.createElement('div');
+  bar.className = 'okd-steps';
+  bar.setAttribute('role', 'group');
+  bar.setAttribute('aria-labelledby', name);
+  bar.innerHTML =
+    '<span class="okt-sr-only" id="' + name + '" data-oku-t="menu:Step by step">' + escapeXml(menuWord('Step by step')) + '</span>' +
+    '<div class="okd-steps-say"><p aria-live="polite"></p></div>' +
+    '<button type="button" class="okd-steps-whole">' + word('Whole diagram', menuWord('Whole diagram')) + '</button>' +
+    '<div class="okd-steps-nav">' +
+      '<button type="button" class="okd-steps-back">' + word('Back', menuWord('Back')) + '</button>' +
+      '<button type="button" class="okd-steps-next"><span></span></button>' +
+    '</div>';
+  var say = bar.querySelector('p'), whole = bar.querySelector('.okd-steps-whole');
+  var back = bar.querySelector('.okd-steps-back'), next = bar.querySelector('.okd-steps-next');
+  list.setAttribute('data-oku-verbatim', '');
+  bar.querySelector('.okd-steps-say').insertBefore(list, say);
+
+  function write() {
+    say.textContent = '';
+    if (at) {
+      say.innerHTML = '<b>' + at + ' / ' + items.length + '</b> <span data-oku-verbatim></span>';
+      say.lastChild.appendChild(items[at - 1].say.cloneNode(true));
+    } else {
+      say.innerHTML = word('Follow it step by step', menuWord('Follow it step by step'));
+    }
+    var last = at === items.length;
+    var go = !at ? ['Start', menuWord('Start')] : last ? ['Whole diagram', menuWord('Whole diagram')] : ['Next', menuWord('Next')];
+    next.firstChild.setAttribute('data-oku-t', 'menu:' + go[0]);
+    next.firstChild.textContent = go[1];
+    next.toggleAttribute('data-okd-last', last);
+    back.disabled = !at;
+    whole.disabled = !at || last;  // the button beside it says the same there
+  }
+  function paint(still) {
+    var svg = host.querySelector(':scope > .okd-render svg');
+    if (!svg || !index) return;
+    var lit = __okuPaintStep(svg, index, at ? items[at - 1].path : null);
+    blind = !!at && !svg.getBoundingClientRect().width;
+    if (lit) reveal(svg, lit, still);
+  }
+  /* Bring what is lit into view inside the drawing's own box. Never the
+     page: the reader's finger is on the button. */
+  function reveal(svg, lit, still) {
+    var stage = host.closest('.okt-lightbox-pz');
+    if (stage) { stage._okuReveal(lit); return; }
+    var box = svg.parentElement;
+    if (box.scrollWidth - box.clientWidth <= 2) return;
+    var r = box.getBoundingClientRect(), fade = 44 * __okuZoomOf(box);
+    var by = lit.left < r.left + fade || lit.right > r.right - fade
+      ? (lit.right - lit.left > r.width - 2 * fade ? lit.left - r.left - fade : (lit.left + lit.right - r.left - r.right) / 2) : 0;
+    if (by) box.scrollTo({ left: box.scrollLeft + by / __okuZoomOf(box), behavior: still ? 'auto' : __okuScrollBehavior() });
+  }
+  function go(to) {
+    at = to > items.length || to < 0 ? 0 : to;
+    var here = document.activeElement;
+    write();
+    paint();
+    // A button that has just gone dead gives the focus to the one that has not.
+    if (here === back && back.disabled || here === whole && whole.disabled) next.focus({ preventScroll: true });
+  }
+  back.addEventListener('click', function () { go(at - 1); });
+  next.addEventListener('click', function () { go(at + 1); });
+  whole.addEventListener('click', function () { go(0); });
+  bar.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'ArrowRight' && at < items.length) go(at + 1);
+    else if (e.key === 'ArrowLeft' && at) go(at - 1);
+  });
+  write();
+  return {
+    bar: bar,
+    step: function (to) { if (to === undefined) return at; go(to); },
+    // A new drawing (theme, direction): the step is the reader's and stays.
+    index: function (found) {
+      index = found;
+      bar.classList.toggle('okd-steps-plain', !found);
+      paint(true);
+    },
+    // Drawn while the box was hidden, a step could not see what stands in what.
+    shown: function () { if (blind) paint(true); },
+    print: function (on) {
+      var svg = host.querySelector(':scope > .okd-render svg');
+      if (at && svg && index) { if (on) __okuPaintStep(svg, index, null); else paint(true); }
+    }
+  };
+}
+window.addEventListener('beforeprint', function () {
+  document.querySelectorAll('oku-diagram').forEach(function (d) { if (d._steps) d._steps.print(true); });
+});
+window.addEventListener('afterprint', function () {
+  document.querySelectorAll('oku-diagram').forEach(function (d) { if (d._steps) d._steps.print(false); });
+});
+
 class OkuDiagram extends HTMLElement {
   /* The number renderer.js gave this diagram (numberFigure), drawn here
      because this element writes its own caption. The same markup the
@@ -18597,6 +19032,11 @@ class OkuDiagram extends HTMLElement {
     var srcNode = this.querySelector('script[type="text/x-mermaid"]');
     var src = srcNode ? srcNode.textContent.trim() : '';
     var caption = this.getAttribute('caption') || '';
+    var steps = this.querySelector(':scope > ol.okd-steps-list');
+    if (steps && !steps.children.length) steps = null;
+    // What an editor's update tells this diagram by (keepDiagramSteps).
+    this._made = { src: src, steps: steps ? steps.innerHTML : '' };
+    if (steps) this._steps = __okuStepBar(this, steps);  // before innerHTML drops the list
     this.classList.add('okd-wrap');
     // Two stacked views: rendered SVG and the raw Mermaid source. The
     // toolbar's first button toggles between them. Source is wrapped
@@ -18606,6 +19046,7 @@ class OkuDiagram extends HTMLElement {
       '<div class="okd-render" aria-label="Diagram loading">Rendering…</div>' +
       '<pre class="okd-source" hidden><code class="language-mermaid">' + escapeXml(src) + '</code></pre>' +
       (caption || this.hasAttribute('data-oku-num') ? '<figcaption class="okd-caption">' + this._numberLabel(!!caption) + escapeXml(caption) + '</figcaption>' : '');
+    if (this._steps) this.appendChild(this._steps.bar);
     var renderHost = this.querySelector('.okd-render');
     var self = this;
     this._src = src;
@@ -18659,6 +19100,7 @@ class OkuDiagram extends HTMLElement {
         // parse error so they can fix it. Best-effort beats "Syntax
         // error in text" with a giant bomb every time.
         renderHost.classList.add('okd-error');
+        if (self._steps) self._steps.index(null);
         renderHost.innerHTML =
           '<div class="okd-error-card" role="alert">' +
             '<div class="okd-error-head">' +
@@ -18699,7 +19141,7 @@ class OkuDiagram extends HTMLElement {
           if (opts.reset) __mermaidLoader.reset();
           var text = __okuResolveCssVars(self._src);
           var parsed = opts.parse && typeof mermaid.parse === 'function'
-            ? mermaid.parse(text, { suppressErrors: false })
+            ? __okuMermaidTurn(function () { return mermaid.parse(text, { suppressErrors: false }); })
             : Promise.resolve();
           return parsed
             .then(function () { return self._renderReadable(mermaid, text, renderHost); })
@@ -18708,7 +19150,11 @@ class OkuDiagram extends HTMLElement {
               self.toggleAttribute('data-okd-turned', drawn.down);
               var svg = self._place(renderHost, drawn.markup, drawn.id);
               if (svg && n < 3 && __okuDrewBlind(svg)) return attempt(n + 1);
-              return svg;
+              if (!svg || !self._steps) return svg;
+              return __okuStepIndex(mermaid, text, svg).then(function (index) {
+                self._steps.index(index);
+                return svg;
+              });
             });
         });
     }
@@ -18725,7 +19171,7 @@ class OkuDiagram extends HTMLElement {
     var turnedText = __okuTurnDown(text);
     function draw(down) {
       var id = 'okd-' + Math.random().toString(36).slice(2, 9);
-      return mermaid.render(id, down ? turnedText : text).then(function (out) {
+      return __okuMermaidTurn(function () { return mermaid.render(id, down ? turnedText : text); }).then(function (out) {
         return { id: id, down: down, markup: __okuThinGanttDates(__okuTrimGanttToday(out.svg)) };
       });
     }
@@ -18785,7 +19231,7 @@ class OkuDiagram extends HTMLElement {
     if (this._checkQueued) return;
     this._checkQueued = true;
     var self = this;
-    requestAnimationFrame(function () { self._checkQueued = false; self._sayWhereMoreIs(); self._checkDirection(); });
+    requestAnimationFrame(function () { self._checkQueued = false; self._sayWhereMoreIs(); if (self._steps) self._steps.shown(); self._checkDirection(); });
   }
   _checkDirection() {
     var renderHost = this.querySelector(':scope > .okd-render');
@@ -18949,6 +19395,7 @@ class OkuDiagram extends HTMLElement {
           var ren = self.querySelector(':scope > .okd-render');
           if (src) src.hidden = !showSource;
           if (ren) ren.hidden = showSource;
+          if (self._steps) self._steps.bar.hidden = showSource;
           btn.setAttribute('aria-pressed', showSource ? 'true' : 'false');
           btn.title = showSource ? 'Show rendered diagram' : 'Show diagram source';
         }
@@ -18994,8 +19441,10 @@ class OkuDiagram extends HTMLElement {
           if (fsSvg) fsSvg.style.maxWidth = 'none';
           __okuLightbox.open(self, {
             title: caption || 'Diagram',
+            below: self._steps && self._steps.bar,
             onClose: function () {
               self.classList.remove('okd-fullscreen');
+              if (self._steps) self.insertBefore(self._steps.bar, self.querySelector(':scope > .okt-bar'));
               if (fsSvg) fsSvg.style.maxWidth = savedMaxWidth;
               if (placeholder.parentNode) {
                 placeholder.parentNode.insertBefore(self, placeholder);
@@ -19130,16 +19579,16 @@ class OkuDiagram extends HTMLElement {
       var id = n.getAttribute('data-id');
       nodeById[id] = n;
     });
-    // Mermaid emits one <g class="edgeLabel"> per edge, in the same
-    // order as the edge paths, empty for unlabelled edges. There is no
-    // id to join on, so pair them by index — and only when the counts
-    // agree, so a diagram type that breaks the correspondence just
-    // keeps its labels unmarked instead of highlighting the wrong one.
-    var pathList  = Array.prototype.slice.call(svg.querySelectorAll('.edgePaths path'));
-    var labelList = Array.prototype.slice.call(svg.querySelectorAll('.edgeLabels > g'));
-    if (pathList.length === labelList.length) {
-      pathList.forEach(function (p, i) { p.__okdLabel = labelList[i]; });
-    }
+    // An edge and its label carry the same data-id. They were paired by
+    // their order, and the two orders differ as soon as a subgraph is
+    // linked to: the wrong label stayed lit.
+    var labelOf = {};
+    svg.querySelectorAll('.edgeLabels .label[data-id]').forEach(function (l) {
+      labelOf[l.getAttribute('data-id')] = l.closest('.edgeLabel');
+    });
+    svg.querySelectorAll('.edgePaths path[data-id]').forEach(function (p) {
+      p.__okdLabel = labelOf[p.getAttribute('data-id')];
+    });
     var edges = svg.querySelectorAll('.flowchart-link, path.edge-thickness-normal');
     edges.forEach(function (e) {
       var ends = (/^L_(.+)_\d+$/.exec(e.getAttribute('data-id') || '') || [])[1] || '';
@@ -19160,7 +19609,8 @@ class OkuDiagram extends HTMLElement {
     function setActive(id) {
       svg.querySelectorAll('[data-okd-active]').forEach(function (el) { el.removeAttribute('data-okd-active'); });
       svg.removeAttribute('data-okd-has-active');
-      if (!id) return;
+      // A step is already saying what to look at.
+      if (!id || svg.hasAttribute('data-okd-stepping')) return;
       svg.setAttribute('data-okd-has-active', '1');
       var node = nodeById[id];
       if (node) node.setAttribute('data-okd-active', '1');

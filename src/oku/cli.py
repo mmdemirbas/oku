@@ -56,6 +56,7 @@ from pathlib import Path, PurePosixPath
 from urllib.parse import quote, unquote
 
 from oku import changes as _changes
+from oku import diagram_steps as _diagram_steps
 from oku import tex as _tex
 
 
@@ -5556,6 +5557,14 @@ def check_pages(
                 tex = blk.get("tex")
                 for severity, code, message in _tex.math_issues(tex if isinstance(tex, str) else ""):
                     add(p, severity, code, where, f"```math: {message}", line=base)
+
+            # 5c. A step that names a box or an arrow the diagram does not
+            # have lights nothing, and the page says nothing about it.
+            if kind == "diagram":
+                src = blk.get("src")
+                found = _diagram_steps.step_issues(src if isinstance(src, str) else "", blk.get("steps"))
+                for severity, code, message in found:
+                    add(p, severity, code, where, message, line=base)
 
             # 6. Chart shape sanity by type.
             if kind == "chart":
@@ -11667,7 +11676,8 @@ def cmd_spec(args: argparse.Namespace) -> int:
         print(f"```mermaid\n{diagram.get('src', '')}\n```")
         if diagram.get("caption"):
             print(f"*{diagram['caption']}*")
-        print("\nAn italic line right after the fence is the caption; ```oku-diagram is the JSON form.")
+        print("\nAn italic line right after the fence is the caption; ```oku-diagram is the JSON form,")
+        print("which also takes `steps`: a route the reader follows. `oku spec diagram` prints it.")
         return 0
 
     entry = _spec_entry(args.name)

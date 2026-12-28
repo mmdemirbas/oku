@@ -16,6 +16,44 @@ Mermaid-rendered. Lazy-loads Mermaid 12.4.1 on the first `<diagram>` encountered
 {"code":{"k":"code","src":"{\n  \"kind\": \"diagram\",\n  \"caption\": \"Optional caption below the diagram.\",\n  \"source\": \"flowchart LR\\n  A[JSON page] --> B(renderer)\\n  B --> C[DOM]\"\n}","lang":"json"},"output":{"k":"diagram","src":"flowchart LR\n    JSON[*.json pages] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + glossary] --> CJ[chrome.js]\n    CJ --> DOM","caption":"Build pipeline at a glance."}}
 ```
 
+### Step by step {#diagram-steps}
+
+A dense diagram shows everything at once and says nothing about the order. `steps` gives it a route. The whole diagram shows first. With the buttons under it, or the left and right arrow keys while one of them has the focus, the reader lights one step at a time and reads one sentence about it.
+
+````markdown
+```oku-diagram
+{
+  "src": "flowchart LR\n  C[Customer] --> S[Shop]\n  S --> P[Payment]\n  P --> B[Bank]\n  P --> Q[Order queue]\n  Q --> W[Warehouse]\n  Q --> M[E-mail]",
+  "steps": [
+    {"path": ["C", "S"], "text": "The customer confirms the basket."},
+    {"path": ["S", "P", "B"], "text": "The shop passes the amount on, and the bank approves it."},
+    {"path": ["P", "Q"], "text": "The paid order goes into the queue."},
+    {"path": ["W", "Q", "M"], "text": "The warehouse and the e-mail service read the queue at the same time."}
+  ]
+}
+```
+````
+
+```oku-diagram
+{"src": "flowchart LR\n  C[Customer] --> S[Shop]\n  S --> P[Payment]\n  P --> B[Bank]\n  P --> Q[Order queue]\n  Q --> W[Warehouse]\n  Q --> M[E-mail]", "steps": [{"path": ["C", "S"], "text": "The customer confirms the basket."}, {"path": ["S", "P", "B"], "text": "The shop passes the amount on, and the bank approves it."}, {"path": ["P", "Q"], "text": "The paid order goes into the queue."}, {"path": ["W", "Q", "M"], "text": "The warehouse and the e-mail service read the queue at the same time."}]}
+```
+
+*An order, followed in four steps*
+
+- `path` holds node ids in order. Each arrow from one id to the next lights with them. When no arrow runs that way, the arrow back lights instead.
+- One id lights one box. The id of a subgraph lights the group and what is in it.
+- Between two boxes with several arrows, all of them light. To light one, put its words or its id between the two: `["A", "yes", "B"]`.
+- `text` is one sentence. It takes inline markdown.
+- On paper and in `oku pdf`, the sentences are a numbered list under the whole diagram.
+
+In a sequence diagram a step names messages by number, counted from 1 in the order they are written.
+
+```oku-diagram
+{"src": "sequenceDiagram\n  participant R as Reader\n  participant S as Server\n  participant D as Database\n  R->>S: open page\n  S->>D: read page\n  D-->>S: text\n  S-->>R: page", "steps": [{"path": [1], "text": "The reader asks for a page."}, {"path": [2, 3], "text": "The server reads it from the database."}, {"path": [4], "text": "The page arrives."}]}
+```
+
+Steps work on flowchart, state, class, ER, requirement, sequence, architecture, block, C4 and git diagrams. In a state diagram, `[*]` is the start or the end. In a git graph, a commit needs an `id` to be named. The other types have no route: their sentences are drawn as a list, and `oku check` says so. It also reports a path that names a box or an arrow the diagram does not have, with the nearest one.
+
 ### Wide flowcharts on a phone {#phone-flowcharts}
 
 On a screen up to 768 px wide, a flowchart whose direction is `LR` or `RL` is drawn top-down when its words would be too small to read. The kit measures the chart as you wrote it. If the median text size is under 7 px, it draws the chart top-down, and keeps that drawing only when the words come out at least 1 px larger. A `direction LR` inside a subgraph turns with the chart.

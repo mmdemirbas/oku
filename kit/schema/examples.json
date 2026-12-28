@@ -135,7 +135,31 @@
     },
     "diagram": {
       "src": "flowchart LR\n    JSON[*.json pages] --> RJ[renderer.js]\n    RJ --> DOM[Custom Element DOM]\n    KIT[kit.json + glossary] --> CJ[chrome.js]\n    CJ --> DOM",
-      "caption": "Build pipeline at a glance."
+      "caption": "Build pipeline at a glance.",
+      "steps": [
+        {
+          "path": [
+            "JSON",
+            "RJ"
+          ],
+          "text": "The renderer reads the page."
+        },
+        {
+          "path": [
+            "RJ",
+            "DOM"
+          ],
+          "text": "Every block becomes an element."
+        },
+        {
+          "path": [
+            "KIT",
+            "CJ",
+            "DOM"
+          ],
+          "text": "chrome.js adds the glossary cards."
+        }
+      ]
     },
     "math": {
       "tex": "\\hat f(\\xi) = \\int_{-\\infty}^{\\infty} f(x)\\, e^{-2\\pi i x \\xi}\\, dx"
