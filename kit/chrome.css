@@ -4929,6 +4929,16 @@ table.okt-nowrap td code:is([data-oku-phrase], [data-oku-path]) { white-space: n
    take a filled and a hollow dot in the text's own colour: neither is
    good news by itself. */
 :is(table, .okt-table-ghost) .okt-num { text-align: right; }
+/* The sort arrow goes before the label there: after it, the label ended
+   an arrow's width short of its digits. */
+.okt-num.okt-sortable > .okt-sort-btn::after { content: none; }
+.okt-num.okt-sortable > .okt-sort-btn::before {
+  content: '⇅'; margin-right: 6px; font-size: var(--fs-xs); opacity: 0.35;
+  transition: opacity var(--dur-2) var(--ease), color var(--dur-2) var(--ease);
+}
+.okt-num.okt-sortable:hover > .okt-sort-btn::before { opacity: 0.65; }
+.okt-num.okt-sortable.okt-sort-asc > .okt-sort-btn::before { content: '↑'; opacity: 1; color: var(--accent); }
+.okt-num.okt-sortable.okt-sort-desc > .okt-sort-btn::before { content: '↓'; opacity: 1; color: var(--accent); }
 table td.okt-num { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
 table td.okt-dotted { white-space: nowrap; }
 .okt-dot {
@@ -5638,7 +5648,7 @@ footer {
   .okt-code-lang, .okt-code-bar, .okt-bar, .okt-fold-marker, .okt-col-resize,
   .okt-chrome-menu,
   .okt-table-controls, .okt-chip-rack, .okt-view-switch { display: none !important; }
-  .okt-sortable > .okt-sort-btn::after { content: none !important; }
+  .okt-sortable > .okt-sort-btn::after, .okt-num > .okt-sort-btn::before { content: none !important; }
   /* The fold marker is the second of a code line's three grid cells. With
      it gone the code moved into its 14px column and printed one letter to
      the line, so the code names its own. */

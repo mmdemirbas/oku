@@ -6083,8 +6083,8 @@ function __okuCellNumber(s) {
   var m = OKU_CELL_NUMBER.exec(__okuCellPlain(s));
   if (!m || (m[1] && m[3]) || (m[2] && m[6])) return null;
   var body = m[4];
-  // The mark after the groups is a decimal mark only when it is another one.
-  if (m[5] && /[.,]/.test(m[5]) && body.split(m[5]).pop().length !== 3) return null;
+  // One mark does not both group the thousands and end the whole part.
+  if (m[5] && !/^\d{3}(?:[.,]\d+)?$/.test(body.split(m[5]).pop())) return null;
   return { sign: m[1] || m[3] || '', body: body, unit: m[2] || m[6] || '' };
 }
 

@@ -1015,7 +1015,7 @@ against each other, unit by unit.
 **A wrong guess costs more than a missed one**, so the whole column has to
 agree: every cell a number in one unit, or every cell a word the kit
 knows. Measured with the detector alone over about 860 markdown tables
-(3,000 columns): 194 columns read as numbers, and every one of them was a
+(3,000 columns): 197 columns read as numbers, and every one of them was a
 quantity when opened. The near misses are the design: a column of
 sentences under `Status`, `4 or more` among counts, TB beside GB.
 
@@ -1038,7 +1038,7 @@ sorts by that, first value to last as a share of the first, and the reading
 prints it.
 
 **An explicit `:---` is about alignment only.** In the same measurement one
-column in five carried it, nearly always as a habit, including four in five
+column in five carried it, nearly always as a habit, including most
 of the yes/no columns; reading it as "leave this column alone" would have
 switched the dots off where they help most. Switching a table off is said
 in words: `<!-- oku-table: plain -->` above a pipe table, `"types": false`

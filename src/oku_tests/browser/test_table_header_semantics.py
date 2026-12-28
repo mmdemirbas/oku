@@ -111,11 +111,12 @@ def test_aria_sort_sits_on_the_header_and_the_keyboard_sorts(opened):
 def test_a_click_anywhere_in_the_cell_sorts(opened):
     th = opened.locator("main table thead th").nth(1)
     box = th.bounding_box()
-    # Past the label, short of the column-resize grabber on the right
-    # edge (10px): the whole cell is the target, not only the button.
+    # Beside the label: the whole cell is the target, not only the
+    # button. A column of numbers has its label on the right, so the
+    # empty part of the cell is on the left.
     label = th.locator(".okt-sort-btn").bounding_box()
-    x = box["x"] + box["width"] - 16
-    assert x > label["x"] + label["width"], (box, label)
+    x = box["x"] + 8
+    assert x < label["x"], (box, label)
     opened.mouse.click(x, box["y"] + box["height"] / 2)
     assert th.get_attribute("aria-sort") == "ascending"
 

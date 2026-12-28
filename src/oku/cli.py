@@ -4777,7 +4777,7 @@ def _cell_number(text: str) -> str | None:
     m = _CELL_NUMBER_RE.fullmatch(s)
     if not m or (m.group(1) and m.group(3)) or (m.group(2) and m.group(6)):
         return None
-    if m.group(5) in (".", ",") and len(m.group(4).split(m.group(5))[-1]) != 3:
+    if m.group(5) and not re.fullmatch(r"[0-9]{3}(?:[.,][0-9]+)?", m.group(4).split(m.group(5))[-1]):
         return None
     return m.group(2) or m.group(6) or ""
 
