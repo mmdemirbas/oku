@@ -671,7 +671,7 @@
      enters the pattern is a substitution rather than a copy. Compiled
      per parseInline call (as the literal was), because parseInline
      recurses and `lastIndex` is per-object state. */
-  const INLINE_RE_SOURCE = /\\([\\`*_{}[\]()#+\-.!|~<>&"'$])|(`+)([\s\S]+?)\2(?!`)|!\[((?:[^\[\]]|\[[^\[\]]*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_|\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"([^"]*)")?\)|<((?:https?|mailto):[^>\s]+|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>|<(__TAGS__)(\s+[^<>]*)?>([\s\S]*?)<\/\15\s*>|<br\s*\/?>|\[\^([^\]]+?)\]|\[([^\]]+?)\]\[([^\]]*?)\]|\[([^\]^][^\]]*?)\]|((?:https?:\/\/|www\.)[^\s<]+|(?:mailto:)?[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|__MATH__/
+  const INLINE_RE_SOURCE = /\\([\\`*_{}[\]()#+\-.!|~<>&"'$])|(`+)([\s\S]+?)\2(?!`)|!\[((?:[^\[\]]|\[[^\[\]]*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"[^"]*")?\)|\*\*([\s\S]+?)\*\*|__([\s\S]+?)__|~~([\s\S]+?)~~|\*([^*\s][^*]*?)\*|_([^_\s][^_]*?)_|\[((?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*?)\]\((#[gx]\/[^)\n]+?|[^)\s]+?)(?:\s+"([^"]*)")?\)|<((?:https?|mailto):[^>\s]+|[A-Za-z0-9.!#$%&'*+\/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)>|<(__TAGS__)(\s+[^<>]*)?>([\s\S]*?)<\/\15\s*>|<br\s*\/?>|\[\^([^\]]+?)\]|\[([^\]]+?)\]\[([^\]]*?)\]|\[([^\]^][^\]]*?)\]|((?:https?:\/\/|www\.)[^\s<]+|(?:mailto:)?[A-Za-z0-9._+-]+@[A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)+)|__MATH__/
     .source.replace('__TAGS__', INLINE_HTML_PAIRED.join('|'))
     // A function, not the string: the pattern is full of `$$`, which a
     // replacement string reads as one literal `$`.
@@ -808,7 +808,7 @@
         e.textContent = /^ [\s\S]* $/.test(m[3]) && /[^ ]/.test(m[3]) ? m[3].slice(1, -1) : m[3];
         host.appendChild(e);
       } else if (m[4] !== undefined) {
-        host.appendChild(renderImage(m[4], m[5]));
+        host.appendChild(renderImage(m[4], m[5], (/\s"([^"]*)"\)$/.exec(m[0]) || [])[1]));
       } else if (m[6] !== undefined || m[7] !== undefined) {
         const e = document.createElement('strong'); parseInline(m[6] !== undefined ? m[6] : m[7], e); host.appendChild(e);
       } else if (m[8] !== undefined) {
@@ -915,7 +915,7 @@
     return e;
   }
 
-  function renderImage(alt, src) {
+  function renderImage(alt, src, title) {
     const url = safeUrl(src, true);
     if (url === null) return textNode(alt);
     const img = document.createElement('img');
@@ -1255,14 +1255,13 @@
           if (eqId) typed.id = eqId[1];
         }
         if (typed) {
-          // Italic-caption convention — diagrams only (the one typed
-          // block whose schema carries `caption`).
+          // Italic-caption convention, for a diagram as for an image
+          // (imageFigure); the other typed blocks carry `caption` in
+          // their payload.
           if (typed.k === 'diagram' && typed.caption === undefined) {
             let j = i;
             while (j < lines.length && !lines[j].trim()) j++;
-            // `*Caption* {#id}` — the id is what a `[](#id)` names.
-            // Mirrors `_MD_FENCE_CAPTION_RE` in cli.py.
-            const cap = j < lines.length && lines[j].match(/^\*([^*].*?)\*\s*(?:\{#([^\s{}]+)\})?\s*$/);
+            const cap = j < lines.length && lines[j].match(CAPTION_RE);
             if (cap && (j + 1 >= lines.length || !lines[j + 1].trim())) {
               typed.caption = cap[1].trim();
               if (cap[2]) typed.id = cap[2];
@@ -1373,6 +1372,10 @@
         i = consumed.next;
         continue;
       }
+      // An image alone on its line, with an italic line under it (a blank
+      // line between them or not): a figure and its caption.
+      const fig = imageFigure(lines, i);
+      if (fig) { put({ k: 'figure', image: line.trim(), caption: fig.caption, id: fig.id }); i = fig.next; continue; }
       // Paragraph — gather until blank line or block-start.
       const para = [line];
       i++;
@@ -1383,6 +1386,28 @@
       put({ k: 'paragraph', text: joinParagraph(para) });
     }
     return out;
+  }
+
+  /* `*Caption*`, optionally `*Caption* {#id}`; the id is what a `[](#id)`
+     names. Mirrors `_MD_FENCE_CAPTION_RE` in cli.py. */
+  const CAPTION_RE = /^\*([^*].*?)\*\s*(?:\{#([^\s{}]+)\})?\s*$/;
+
+  /* The caption under an image that has its line to itself: `![…](…)`, or
+     that inside a link. Null where the image is part of a sentence or the
+     line under it is prose. Mirrors `_md_image_captions` in cli.py. */
+  const IMAGE_LINE_RE = (function () {
+    const alt = '\\[(?:\\\\.|\\[[^\\[\\]]*\\]|[^\\[\\]\\\\])*\\]';
+    const to = '\\((?:[^()]|\\([^()]*\\))*\\)';
+    const image = '!' + alt + to;
+    return new RegExp('^ {0,3}(?:' + image + '|\\[' + image + '\\]' + to + ')\\s*$');
+  })();
+  function imageFigure(lines, i) {
+    if (!IMAGE_LINE_RE.test(lines[i])) return null;
+    let j = i + 1;
+    while (j < lines.length && !lines[j].trim()) j++;
+    const cap = j < lines.length && lines[j].match(CAPTION_RE);
+    if (!cap || (j + 1 < lines.length && lines[j + 1].trim())) return null;
+    return { caption: cap[1].trim(), id: cap[2] || '', next: j + 1 };
   }
 
   // Collapse a paragraph's lines into one inline string. A line ending in
@@ -1719,6 +1744,26 @@
           const p = document.createElement('p');
           parseInline(node.text, p);
           into().appendChild(p);
+          break;
+        }
+        case 'figure': {
+          const fig = document.createElement('figure');
+          fig.className = 'okt-figure';
+          parseInline(node.image, fig);
+          // An address the kit refuses leaves its alt text: no picture,
+          // so no figure to number.
+          if (!fig.querySelector('img')) {
+            for (const text of [node.image, node.caption]) {
+              const p = document.createElement('p');
+              parseInline(text, p);
+              into().appendChild(p);
+            }
+            break;
+          }
+          const cap = document.createElement('figcaption');
+          parseInline(node.caption, cap);
+          fig.appendChild(cap);
+          into().appendChild(numberFigure({ k: 'image', caption: node.caption, id: node.id }, fig));
           break;
         }
         case 'code': {

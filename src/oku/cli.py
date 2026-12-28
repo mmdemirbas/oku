@@ -1300,8 +1300,8 @@ def md_to_v2_page(
                         buf.append(lines[j])
                     i = j + 1
                     continue
-                # Italic caption convention — diagrams only (the one
-                # typed block whose schema carries `caption`).
+                # Italic caption convention. An image has the same one,
+                # in renderer.js: it stays in the markdown string.
                 if block.get("k") == "diagram" and "caption" not in block:
                     k = j + 1
                     while k < n and not lines[k].strip():
@@ -3727,6 +3727,33 @@ def _md_math_fence_ids(text: str) -> list[tuple[int, str]]:
     return out
 
 
+# An image with its line to itself, or that inside a link. Mirrors
+# `IMAGE_LINE_RE` in renderer.js.
+_MD_IMAGE_LINE_RE = re.compile(
+    r"^ {0,3}(?:{image}|\[{image}\]{to})\s*$".replace(
+        "{image}", r"!\[(?:\\.|\[[^\[\]]*\]|[^\[\]\\])*\]{to}"
+    ).replace("{to}", r"\((?:[^()]|\([^()]*\))*\)")
+)
+
+
+def _md_image_caption_ids(text: str) -> list[tuple[int, str]]:
+    """`(line, id)` for every `*Caption* {#id}` under an image. The
+    renderer makes the pair a numbered figure and puts the id on it
+    (`imageFigure` in renderer.js), so it is an anchor of the page."""
+    lines = _md_fence_mask(text).split("\n")
+    out: list[tuple[int, str]] = []
+    for i, line in enumerate(lines):
+        if not _MD_IMAGE_LINE_RE.match(line) or (i and lines[i - 1].strip()):
+            continue
+        k = i + 1
+        while k < len(lines) and not lines[k].strip():
+            k += 1
+        cap = _MD_FENCE_CAPTION_RE.match(lines[k]) if k < len(lines) else None
+        if cap and cap.group(2) and (k + 1 >= len(lines) or not lines[k + 1].strip()):
+            out.append((k + 1, cap.group(2)))
+    return out
+
+
 def _math_string_issues(
     text: str, fences: list[tuple[int, str, str, bool]]
 ) -> list[tuple[str, str, str, str]]:
@@ -5229,7 +5256,7 @@ def check_pages(
                         absolute = _abs(int(m_line.group(1))) if m_line else None
                         shown = re.sub(r"\bline \d+", f"line {absolute}", loc) if absolute else loc
                     add(p, severity, code, f"{where} {shown}", message, line=absolute)
-                for lineno, hid in [*heading_ids, *_md_math_fence_ids(blk)]:
+                for lineno, hid in [*heading_ids, *_md_math_fence_ids(blk), *_md_image_caption_ids(blk)]:
                     if hid in seen_ids:
                         add(
                             p,
