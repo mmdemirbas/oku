@@ -426,3 +426,28 @@ def test_an_accent_is_readable_on_its_own_tint(css, palettes, theme, token) -> N
     for plate in (bg, surface, _mix(accent, 0.13, surface), _mix(accent, 0.24, surface)):
         ratio = contrast_ratio(ink, plate)
         assert ratio >= MIN_TEXT_RATIO, f"{theme} {token} on {plate} is {ratio:.2f}:1"
+
+
+@pytest.mark.parametrize("theme", ["light", "dark"])
+def test_a_diffs_lines_are_read_on_their_own_bands(css: str, theme: str) -> None:
+    """A deleted line used the page's accent: on a green page it was the
+    green an added line has. Each has its own colour now, read on its own
+    band and on the block, and neither one is an accent."""
+    i = ["light", "dark"].index(theme)
+    inks = {}
+    for line in ("del", "ins"):
+        ink, band = _hex_tokens(css, f"--diff-{line}")[i], _hex_tokens(css, f"--diff-{line}-bg")[i]
+        block = _hex_tokens(css, "--code-bg")[i]
+        assert contrast_ratio(ink, band) >= 4.5, (line, ink, band)
+        assert contrast_ratio(ink, block) >= 4.5, (line, ink, block)
+        # The rest of the line's words are --text and --text-soft.
+        assert contrast_ratio(_hex_tokens(css, "--text-soft")[i], band) >= 4.5
+        inks[line] = [int(ink[k : k + 2], 16) for k in (1, 3, 5)]
+    assert inks["del"][0] > inks["del"][1] and inks["ins"][1] > inks["ins"][0], "red goes, green comes"
+
+
+def test_no_diff_line_is_painted_with_the_accent(css: str) -> None:
+    for name in ("deleted", "inserted"):
+        rules = re.findall(rf"[^{{}}]*\.token\.{name}\b[^{{}}]*\{{([^}}]*)\}}", css)
+        assert rules, name
+        assert not [r for r in rules if "--accent" in r or "--success" in r], rules

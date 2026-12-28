@@ -159,7 +159,7 @@ Bir bölümün içindeki alt başlıklar. `level` 3 ya da 4 olur (h1 = sayfa ba�
 
 ### code {#code}
 
-Kod blokları. `language` bilgilendirme amaçlıdır; işleyici iç `<code>` öğesine bir `language-*` sınıfı koyar, böylece Prism (CDN'den geç yüklenir) istendiğinde renklendirir. Çalışma zamanı ardından satır numaralı gri bir kenar sütunu ekler ve süslü parantez kullanan dillerde katlanabilir her bölgenin açılış satırına bir tıklama hedefi koyar.
+Kod blokları. `language` bilgilendirme amaçlıdır; işleyici iç `<code>` öğesine bir `language-*` sınıfı koyar, böylece Prism (CDN'den geç yüklenir) istendiğinde renklendirir. Çalışma zamanı ardından satır numaralı gri bir kenar sütunu ekler ve süslü parantez kullanan dillerde katlanabilir her bölgenin açılış satırına bir tıklama hedefi koyar. Bir `diff` bloğunda silinen ve eklenen satırların kendi rengi ve kendi zemini vardır; sayfanın vurgu rengi ne olursa olsun değişmez. Satır başındaki `-` ya da `+` kalın yazılır.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"code\",\n  \"language\": \"python\",\n  \"source\": \"def hello():\\n    print('world')\"\n}","lang":"json"},"output":"```python\ndef hello():\n    print('world')\n```"}

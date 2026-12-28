@@ -233,6 +233,10 @@
   --line-strong:    #c3cdda;
   --scrim:          rgba(15, 20, 26, 0.45);
   --code-bg:        #f6f8fb;
+  /* A diff's two lines: the words, and the band behind the line. Their
+     own tokens, so neither can turn into the page's accent. */
+  --diff-del: #a61b38;  --diff-del-bg: #fde4e8;
+  --diff-ins: #08643f;  --diff-ins-bg: #dcf3e6;
   /* The categorical ramp, light theme: what a category is painted with
      when the author names no colour. Ordered so that neighbours differ in
      hue AND in lightness: any two adjacent ones stay apart for a reader
@@ -341,6 +345,8 @@
   --line-strong:    #3a4866;
   --scrim:          rgba(0, 0, 0, 0.55);
   --code-bg:        #101828;  /* a step under the card it sits on, as the light one is */
+  --diff-del: #ff9aad;  --diff-del-bg: #3b1722;
+  --diff-ins: #5fdca8;  --diff-ins-bg: #10332a;
   /* The categorical ramp, dark theme: the same ten hues chosen again for a
      dark surface, not the light ones lightened. */
   --series-1: #6f97ff;
@@ -4087,14 +4093,20 @@ pre[class*="language-"] {
 .token.number,
 .token.constant,
 .token.symbol,
-.token.property,
-.token.deleted     { color: var(--accent); }
+.token.property     { color: var(--accent); }
 .token.selector,
 .token.attr-name,
 .token.string,
 .token.char,
-.token.builtin,
-.token.inserted    { color: var(--success); }
+.token.builtin     { color: var(--success); }
+/* A changed line: its colour, a band of it across the block, and the `-`
+   or `+` it starts with in bold, which says the same without a colour.
+   `:where` keeps the band under a line a reference points at. */
+.token.deleted  { color: var(--diff-del); }
+.token.inserted { color: var(--diff-ins); }
+.token.prefix:is(.deleted, .inserted) { font-weight: 800; }
+.okt-code-line:has(:where(.token.deleted))  { background: var(--diff-del-bg); }
+.okt-code-line:has(:where(.token.inserted)) { background: var(--diff-ins-bg); }
 .token.operator,
 .token.entity,
 .token.url         { color: var(--text-soft); }

@@ -159,7 +159,7 @@ Sub-headings inside a section. `level` is 3 or 4 (h1 = page title, h2 = section 
 
 ### code {#code}
 
-Code blocks. `language` is informational; the renderer puts a `language-*` class on the inner `<code>` so Prism (loaded lazily from CDN) highlights on demand. The runtime then adds a gray gutter with line numbers and — for brace languages — a click target on each foldable region's opening line.
+Code blocks. `language` is informational; the renderer puts a `language-*` class on the inner `<code>` so Prism (loaded lazily from CDN) highlights on demand. The runtime then adds a gray gutter with line numbers and — for brace languages — a click target on each foldable region's opening line. In a `diff` block, a deleted and an added line each have a colour and a band of their own, the same on every page whatever its accent, and the `-` or `+` in front is bold.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"code\",\n  \"language\": \"python\",\n  \"source\": \"def hello():\\n    print('world')\"\n}","lang":"json"},"output":"```python\ndef hello():\n    print('world')\n```"}
