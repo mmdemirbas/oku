@@ -704,6 +704,8 @@ _TYPED_TEXT_KEYS = frozenset(
         "t",
         "b",
         "title",
+        "subtitle",
+        "source",
         "summary",
         "lead",
         "caption",
@@ -731,7 +733,9 @@ def _typed_lines(node: object, key: str = "") -> list[str]:
     if isinstance(node, list):
         return [line for n in node for line in _typed_lines(n, key)]
     if isinstance(node, dict):
-        return [line for k, v in node.items() if k != "k" for line in _typed_lines(v, k)]
+        # `source` is a sentence under a chart and an address everywhere else.
+        skip = {"k"} if str(node.get("k", "")).startswith("chart") else {"k", "source"}
+        return [line for k, v in node.items() if k not in skip for line in _typed_lines(v, k)]
     return []
 
 

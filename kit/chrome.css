@@ -6823,7 +6823,26 @@ oku-chart.okc-has-switch { display: grid; grid-template-columns: minmax(0, 1fr) 
 oku-chart.okc-has-switch > * { grid-column: 1 / -1; min-width: 0; }
 oku-chart.okc-has-switch > :is(.okc-title, .okc-subtitle, .okc-scale-says) { grid-column: 1; }
 oku-chart > .okc-scale-switch { grid-column: 2; grid-row: 1 / span 2; align-self: start; margin-bottom: 8px; }
-oku-chart > :is(.okc-subtitle, .okc-scale-says) { margin: -8px 0 12px; font: 400 var(--fs-sm)/1.45 var(--font-ui); color: var(--text-soft); overflow-wrap: anywhere; }
+:is(.okc-subtitle, .okc-scale-says) { margin: -8px 0 12px; font: 400 var(--fs-sm)/1.45 var(--font-ui); color: var(--text-soft); overflow-wrap: anywhere; }
+.okc-source { margin: 10px 0 0; font: 400 var(--fs-xs)/1.45 var(--font-ui); color: var(--text-faint); overflow-wrap: anywhere; }
+/* In a chart of bars the lines round it span the columns. */
+.bar-chart > :is(.okc-subtitle, .okc-source) { grid-column: 1 / -1; }
+.bar-chart > .okc-subtitle { margin-top: -10px; }
+
+/* ---- What the page talks about comes forward (okuFront). ---- */
+oku-chart .okc-series.okc-back .okc-line { stroke-width: 1.5; stroke-opacity: 0.6; }
+oku-chart .okc-series.okc-front .okc-line { stroke-width: 3.5; }
+oku-chart .okc-series.okc-back .okc-area { fill-opacity: 0.35; }
+oku-chart .okc-series.okc-back .okc-line ~ .okc-dot:not(:focus-visible, .okc-dot-near) { opacity: 0; }
+oku-chart .okc-legend-chip.okc-back text { fill: var(--text-soft); font: var(--okc-font-label); }
+oku-chart .okc-legend-chip.okc-front text { font: var(--okc-font-value); }
+oku-chart .okc-legend-chip.okc-front .okc-end-label { fill: var(--okc-own, var(--text)); }
+oku-chart .okc-point-label.okc-front { fill: var(--text); font: var(--okc-font-value); }
+.bar-row.okc-back .bar-label, .bar-chart-legend-chip.okc-back { color: var(--text-soft); }
+.bar-row.okc-front > :is(.bar-label, .bar-value), .bar-chart-legend-chip.okc-front { color: var(--text); font-weight: 650; }
+.bar-chart-multi .bar-row.okc-back .bar-track { opacity: 0.4; }
+.bar-row[tabindex] { cursor: pointer; }
+.bar-row[tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: var(--r-xs); }
 oku-chart > .okc-scale-switch button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 @media (pointer: coarse) { oku-chart > .okc-scale-switch button { min-height: 44px; min-width: 44px; padding-inline: 14px; } }
 oku-chart.okc-tight.okc-has-switch { display: block; }

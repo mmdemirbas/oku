@@ -3647,7 +3647,8 @@ def _iter_block_strings(obj):
             yield from _iter_block_strings(x)
     elif isinstance(obj, dict):
         for key, v in obj.items():
-            if key in _PROSE_SKIP_KEYS:
+            # A chart's `source` is a sentence with links in it.
+            if key in _PROSE_SKIP_KEYS and not (key == "source" and str(obj.get("k")).startswith("chart")):
                 continue
             yield from _iter_block_strings(v)
 
@@ -4901,6 +4902,88 @@ _STORY_TYPES: dict[str, tuple[str, ...]] = {
     "y_scale": ("line", "area", "scatter", "bubble", "quadrant"),
     "forecast_from": ("line", "area"),
 }
+# Which things of a chart `highlight` can name: the payload field that
+# holds them. `OKU_ITEM_FIELDS` in chrome.js is the same table; the x/y
+# family, the radar and the bars are read below.
+_HIGHLIGHT_FIELDS = {
+    "donut": "slices",
+    "pie": "slices",
+    "waffle": "segments",
+    "box-plot": "boxes",
+    "bullet": "tracks",
+    "slope": "items",
+    "treemap": "tree",
+    "sunburst": "tree",
+    "ridgeline": "distributions",
+    "violin": "distributions",
+    "funnel": "stages",
+    "sankey": "nodes",
+    "network": "nodes",
+    "arc-diagram": "nodes",
+    "chord": "groups",
+    "dot-plot": "rows",
+    "lollipop": "rows",
+    "pareto": "rows",
+    "marimekko": "series",
+    "stream": "series",
+    "bump": "series",
+    "horizon": "series",
+    "polar-area": "sectors",
+    "gantt": "tasks",
+    "range-bar": "ranges",
+    "population-pyramid": "sides",
+}
+
+
+def _highlight_names(blk: dict) -> list[str] | None:
+    """Every name `highlight` could ask for on this chart, or None when its
+    type has nothing to bring forward."""
+    drawn_as = _drawn_as(blk)
+
+    def names(items: object) -> list[str]:
+        rows = [r for r in _items(items) if isinstance(r, dict)]
+        return [str(r.get("label", r.get("id"))).strip() for r in rows if r.get("label", r.get("id"))]
+
+    if drawn_as in ("stacked-bar", "grouped-bar"):
+        return names(blk.get("series")) + [str(c).strip() for c in _items(blk.get("categories"))]
+    if drawn_as == "bar":
+        return names(blk.get("rows"))
+    if drawn_as in (*_CARTESIAN, "connected-scatter", "radar"):
+        found = names(blk.get("series"))
+        if drawn_as == "radar":
+            return found
+        enc = blk.get("encoding") if isinstance(blk.get("encoding"), dict) else {}
+        by = [enc.get("color"), enc.get("label")]
+        found += [str(r[k]).strip() for r in _chart_points(blk) for k in by if k and r.get(k) is not None]
+        return found if drawn_as == "connected-scatter" else found + names(_chart_points(blk))
+    field = _HIGHLIGHT_FIELDS.get(drawn_as)
+    if field is None:
+        return None
+    if field == "sides":
+        return names([blk.get("left"), blk.get("right")])
+    items = blk.get(field)
+    return names(items.get("children") if isinstance(items, dict) else items)
+
+
+def _highlight_issues(blk: dict) -> list[str]:
+    """One message for each name in `highlight` that nothing carries."""
+    known = _highlight_names(blk)
+    if "highlight" not in blk or known is None:
+        return []
+    asked = blk["highlight"] if isinstance(blk["highlight"], list) else [blk["highlight"]]
+
+    def fold(name: str) -> str:
+        # The page's language decides whether `I` is a capital `i` or `ı`;
+        # either way it is not a misspelling.
+        return name.strip().translate({0x130: "i", 0x131: "i"}).casefold()
+
+    folded = {fold(k) for k in known}
+    return [
+        f"`highlight` names {name!r} and nothing in the chart is called that."
+        + (_did_you_mean(name, known) or f" It has: {', '.join(dict.fromkeys(known))}.")
+        for name in asked
+        if isinstance(name, str) and fold(name) not in folded
+    ]
 
 
 def _chart_unused_fields(blk: dict) -> list[str]:
@@ -4910,7 +4993,14 @@ def _chart_unused_fields(blk: dict) -> list[str]:
         f"`{field}` does nothing on a chart with type:{blk.get('type')}; it is drawn on {', '.join(types)}."
         for field, types in _STORY_TYPES.items()
         if field in blk and drawn_as not in types
-    ]
+    ] + (
+        [
+            f"`highlight` does nothing on a chart with type:{blk.get('type')}: its colour is spent on an "
+            "amount, or it has nothing named to choose between."
+        ]
+        if "highlight" in blk and _highlight_names(blk) is None
+        else []
+    )
 
 
 def _chart_shape_issues(blk: dict) -> list[tuple[str, str]]:
@@ -5599,6 +5689,8 @@ def check_pages(
                     add(p, "error", code, here, message)
                 for message in _chart_unused_fields(one):
                     add(p, "warning", "chart-field-unused", here, message)
+                for message in _highlight_issues(one):
+                    add(p, "error", "chart-highlight-unknown", here, message)
 
             # 6b. Layout primitives with an empty collection render to
             # nothing at all — zero height, no message, no console
@@ -7535,7 +7627,18 @@ def pagefind_index(site_dir: Path) -> bool:
         return False
 
 
-_PAGE_TEXT_KEYS = ("title", "summary", "lead", "caption", "content", "def", "label", "name", "text")
+_PAGE_TEXT_KEYS = (
+    "title",
+    "subtitle",
+    "summary",
+    "lead",
+    "caption",
+    "content",
+    "def",
+    "label",
+    "name",
+    "text",
+)
 _PAGE_TEXT_LISTS = (
     "bullets",
     "blocks",
@@ -7547,6 +7650,7 @@ _PAGE_TEXT_LISTS = (
     "cards",
     "series",
     "data",
+    "annotate",
 )
 
 

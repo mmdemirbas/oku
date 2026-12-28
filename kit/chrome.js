@@ -2876,6 +2876,8 @@ var __okuChartConfig = (function () {
       var oldOrient = oldHost.getAttribute('orientation');
       if (oldOrient) newHost.setAttribute('orientation', oldOrient);
     }
+    // The lines round the figure, and what the author says about it.
+    oldHost.querySelectorAll(':scope > :is(.okc-subtitle, .okc-source)').forEach(function (p) { newHost.appendChild(p.cloneNode(true)); });
     // Carry over data + extras scripts.
     Array.from(oldHost.querySelectorAll('script[type="application/json"]')).forEach(function (s) {
       newHost.appendChild(s.cloneNode(true));
@@ -10167,6 +10169,9 @@ window.addEventListener('oku:theme-changed', function () {
    and a chart whose colour separates nothing passes 0 for every mark. */
 function __okuPickColor(name, idx) {
   if (name && Object.prototype.hasOwnProperty.call(__okuChartPalette, name)) return __okuChartPalette[name];
+  // One thing of a chart with a `highlight`: its colour is a property the
+  // host holds, so bringing another one forward draws nothing again.
+  if (typeof name === 'string' && /^@\d+$/.test(name)) return 'var(--okc-i' + name.slice(1) + ', var(--chart-other))';
   // Rotate through the 10-series ramp; CSS variables resolve to
   // the current theme's values at paint time.
   var i = ((idx || 0) % 10) + 1;
@@ -10898,6 +10903,118 @@ function okuChartData(el) {
   out._from = out._type === 'line' || out._type === 'area' ? okuPlaceX(out._story.forecast_from, out._xDate) : null;
   return out;
 }
+/* ---- One thing comes forward ----
+   `highlight` names the series or the categories the page talks about.
+   They take the first hues and the weight; the rest are drawn in the grey
+   of "everything else", so the eye starts where the sentence does. A tap
+   on another brings that one forward until the reader taps elsewhere.
+
+   Which things a type is made of, by the field of its payload that holds
+   them (`_HIGHLIGHT_FIELDS` in cli.py is the same table). A type not here
+   spends its colour on an amount (a heatmap, a map) or has nothing named
+   to choose between. The x/y family and the radar are made of series, and
+   a scatter whose series do not carry the name is asked for its points. */
+var OKU_ITEM_FIELDS = {
+  donut: 'slices', pie: 'slices', waffle: 'segments', 'box-plot': 'boxes', bullet: 'tracks', slope: 'items',
+  treemap: 'tree', sunburst: 'tree', ridgeline: 'distributions', violin: 'distributions', funnel: 'stages',
+  sankey: 'nodes', network: 'nodes', 'arc-diagram': 'nodes', chord: 'groups', 'dot-plot': 'rows', lollipop: 'rows',
+  pareto: 'rows', marimekko: 'series', stream: 'series', bump: 'series', horizon: 'series', 'polar-area': 'sectors',
+  gantt: 'tasks', 'range-bar': 'ranges', 'population-pyramid': 'sides'
+};
+function okuItems(c) {
+  var field = OKU_ITEM_FIELDS[c._type], x = c._extras[c._type] || {}, list;
+  if (!field) return !OKU_RENDERERS[c._type] || c._type === 'radar' || c._type === 'connected-scatter' ? c._series : [];
+  list = field === 'slices' ? c._extras.slices : field === 'sides' ? [x.left, x.right] : x[field];
+  if (list && !Array.isArray(list)) list = list.children;
+  return (list || []).filter(Boolean);
+}
+/* Two names are one when they read the same: case aside, in the page's
+   language, where `I` is the capital of `ı`. An accent is a letter. */
+function okuSameName(a, b) {
+  if (a === b) return true;
+  if (a.length !== b.length) return false;
+  try { return a.localeCompare(b, document.documentElement.lang || 'en', { sensitivity: 'accent' }) === 0; } catch (e) { return a.toLowerCase() === b.toLowerCase(); }
+}
+/* The places in `labels` of the names asked for, in the order asked. */
+function okuNamed(labels, wanted) {
+  var out = [];
+  (Array.isArray(wanted) ? wanted : wanted ? [wanted] : []).forEach(function (w) {
+    var name = String(w).trim();
+    var hit = labels.map(function (l, i) { return l.trim() === name ? i : -1; }).filter(function (i) { return i >= 0; });
+    if (!hit.length) hit = labels.map(function (l, i) { return okuSameName(l.trim(), name) ? i : -1; }).filter(function (i) { return i >= 0; });
+    hit.forEach(function (i) { if (out.indexOf(i) < 0) out.push(i); });
+  });
+  return out;
+}
+/* The state of it for one figure, an <oku-chart> or a chart of bars.
+   `near` is what the pointer or Tab is on, `held` what a tap chose, and
+   the author's own names stand under both. `changed(list, still)` lets the
+   figure move its marks; `still` says the keyboard is among them, so none
+   may be taken out of the document and put back. */
+function okuFront(host, labels, tones, wanted, changed) {
+  var author = okuNamed(labels, wanted), shown = '';
+  if (!author.length) return null;
+  var f = {
+    author: author, held: null, near: null,
+    list: function () { return f.near || f.held || author; },
+    show: function (still, force) {
+      var list = f.list(), now = list.join();
+      if (now === shown && !force) return;
+      shown = now;
+      labels.forEach(function (_, i) {
+        var at = list.indexOf(i), hue = at < 0 ? 'var(--chart-other)' : __okuPickColor(tones[i], at);
+        host.style.setProperty('--okc-i' + i, hue);
+        // The name in the title is that colour while it is in front.
+        if (at >= 0 && tones[i] !== 'muted') host.style.setProperty('--okc-t' + i, hue); else host.style.removeProperty('--okc-t' + i);
+      });
+      if (changed) changed(list, still);
+    },
+    hold: function (i, still) {
+      f.near = null;
+      f.held = i === null || (f.held && f.held[0] === i) || (author.length === 1 && author[0] === i) ? null : [i];
+      f.show(still);
+    }
+  };
+  host.classList.add('okc-has-front');
+  host._okuFront = f;
+  return f;
+}
+/* A tap anywhere else lets go. One listener for every figure on the page. */
+document.addEventListener('pointerdown', function (e) {
+  document.querySelectorAll('.okc-has-front').forEach(function (host) {
+    var f = host._okuFront;
+    if (!f || (!f.held && !f.near) || host.contains(e.target)) return;
+    f.near = f.held = null;
+    f.show();
+  });
+}, true);
+/* The names in a title, in the colour of what they name. Whole words only.
+   A suffix after an apostrophe is not part of the name (`Sahil'in`), so the
+   name before it is coloured; letters running straight on (`Sahilin`) could
+   as well be another word (`Kar`, `Karşı`), so nothing is. */
+function okuTitleNames(el, labels, list) {
+  var text = el.textContent, out = [], plain = '', letter = /[\p{L}\p{N}\p{M}]/u;
+  var names = list.map(function (i) { return { i: i, t: labels[i].trim() }; }).filter(function (n) { return n.t; }).sort(function (a, b) { return b.t.length - a.t.length; });
+  for (var at = 0; at < text.length;) {
+    var hit = at && letter.test(text[at - 1]) ? null : names.filter(function (n) {
+      var next = text[at + n.t.length];
+      return okuSameName(text.substr(at, n.t.length), n.t) && !(next && letter.test(next));
+    })[0];
+    if (!hit) { plain += text[at++]; continue; }
+    if (plain) out.push(document.createTextNode(plain));
+    plain = '';
+    var span = document.createElement('span');
+    span.className = 'okc-title-name';
+    span.style.color = 'var(--okc-t' + hit.i + ', inherit)';
+    span.textContent = text.substr(at, hit.t.length);
+    out.push(span);
+    at += hit.t.length;
+  }
+  if (!out.length) return;
+  if (plain) out.push(document.createTextNode(plain));
+  el.replaceChildren.apply(el, out);
+}
+
 /* A place on an x axis as the number it is drawn at, or null: a date on an
    axis of dates, a number on an axis of numbers. As the END of a range a
    date coarser than the axis is the end of its month or day. */
@@ -11037,6 +11154,7 @@ class OkuChart extends HTMLElement {
     }
     if (sub) this.appendChild(sub);
     if (source) this.appendChild(source);
+    this._setupFront();
     if (!this._paint()) return;
     this._attachScaleSwitch();
     this._attachToolbar();
@@ -11086,8 +11204,11 @@ class OkuChart extends HTMLElement {
       var keyed = series.length > 1 || !this._title ? series : [];
       var named = keyed.filter(function (s) { return s && s.label && (s.data || []).length; });
       var endW = Math.max.apply(null, [0].concat(named.map(function (s) { return okuTextW(s.label, 'value'); })));
-      if (drawsConnector && named.length && named.length === series.length && named.length <= 6 &&
-          W >= 480 && endW <= W * 0.2 && named.length * 17 <= this._plotH) {
+      // A figure that says something about its lines names them on any width
+      // they fit: a key to grey lines tells none of them apart.
+      var told = this._front || this._from !== null;
+      if (drawsConnector && named.length && named.length === series.length && named.length <= (told ? 12 : 6) &&
+          W >= (told ? 240 : 480) && endW <= W * (told ? 0.3 : 0.2) && named.length * 17 <= this._plotH) {
         this._legend = { ends: true };
         this._plotW -= Math.ceil(endW) + 14;
         pad.right += Math.ceil(endW) + 14;
@@ -11248,11 +11369,12 @@ class OkuChart extends HTMLElement {
         var seriesLbl = escapeXml(String(s.label != null ? s.label : ''));
         if (yLog && !turn && p.y <= 0) return;
         var px = sx(p.x), py = sy(p.y);
+        var dotColor = self._frontPoints ? __okuPickColor(p.color || '@none', 0) : color;
         var r = drawsConnector ? 4 : 5.5;
         if (self._rMax) r = Math.max(4, Math.sqrt((Math.abs(+p.size) || 0) / self._sizeMax) * self._rMax);
         parts.push(
-          '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + +r.toFixed(1) + '" fill="' + color + '"' +
-          (self._rMax ? ' stroke="' + color + '"' : '') +
+          '<circle cx="' + px.toFixed(1) + '" cy="' + py.toFixed(1) + '" r="' + +r.toFixed(1) + '" fill="' + dotColor + '"' +
+          (self._rMax ? ' stroke="' + dotColor + '"' : '') +
           ' class="okc-dot' + (self._rMax ? ' okc-bubble' : '') + (quiet && j < data.length - 1 && !p.label ? ' okc-dot-quiet' : '') + '"' +
           ' data-point-key="' + key + '" data-x="' + p.x + (self._xDate ? '" data-x-word="' + escapeXml(self._xWord(p.x)) : '') + '" data-y="' + p.y +
           '" data-point-label="' + dotLabel + '" data-series-label="' + seriesLbl + '"' +
@@ -11271,7 +11393,7 @@ class OkuChart extends HTMLElement {
             '<text x="' + (goRight ? px + off : px - off).toFixed(1) + '" y="' + (py + 4).toFixed(1) +
             '" text-anchor="' + (goRight ? 'start' : 'end') + '"' +
             ' class="okc-point-label" data-point-key="' + key + '"' +
-            ' data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="' + off + '" tabindex="0">' +
+            ' data-dot-x="' + px + '" data-dot-y="' + py + '" data-dot-off="' + off + '"' + (self._frontPoints ? ' style="--okc-own:' + dotColor + '"' : '') + ' tabindex="0">' +
             escapeXml(p.label) + '</text>'
           );
         }
@@ -11300,6 +11422,7 @@ class OkuChart extends HTMLElement {
     var oldSvg = this.querySelector(':scope > .okc-svg');
     if (oldSvg) oldSvg.remove();
     this._add(document.createRange().createContextualFragment(parts.join('')));
+    if (this._front) this._front.show(false, true);
     this._wireInteractivity();
     // The kit's word in an accessible name waits for the page's table.
     if (this._from !== null) __okuI18n.load().then(function () {
@@ -11368,13 +11491,13 @@ class OkuChart extends HTMLElement {
    button, so it carries a hit area the size of its row. */
   _legendChips(chips, palette, idxAttr) {
     if (!chips.length) return '';
-    var W = this._figW();
+    var W = this._figW(), self = this;
     return '<g class="okc-series-legend" pointer-events="all">' + chips.map(function (c) {
       // Inside the figure on both sides, whatever the label.
       var hx = Math.max(0, c.x - 3);
       return '<g class="okc-legend-chip" tabindex="0" role="button" aria-label="' +
-        escapeXml(okuT('Toggle {0} series', c.label)) + '" data-legend-hover="' + c.i +
-        '" data-' + (idxAttr || 'series-idx') + '="' + c.i + '">' +
+        escapeXml(self._front ? c.full : okuT('Toggle {0} series', c.label)) + '" data-legend-hover="' + c.i +
+        '" data-' + (idxAttr || 'series-idx') + '="' + c.i + '"' + (self._front && !self._frontPoints ? ' style="--okc-own:' + palette[c.i % palette.length] + '"' : '') + '>' +
         '<rect x="' + hx + '" y="' + (c.end ? c.y + 2.5 : c.y - 1) + '" width="' + Math.max(8, Math.min(W - hx, c.x + okuTextW(c.label, 'value') + (c.end ? 3 : 19) - hx)).toFixed(1) + '" height="' + (c.end ? 17 : 22) + '" rx="6" class="okc-chip-hit"/>' +
         (c.end ? '' : '<rect x="' + c.x + '" y="' + (c.y + 5) + '" width="10" height="10" rx="3" fill="' + palette[c.i % palette.length] + '" class="okc-legend-swatch"/>') +
         '<text x="' + (c.end ? c.x : c.x + 15) + '" y="' + (c.y + (c.end ? 15 : 14)) + '" class="okc-legend' + (c.end ? ' okc-end-label' : '') + '">' +
@@ -11530,12 +11653,23 @@ class OkuChart extends HTMLElement {
     }
     function move(ev) {
       if (self._tipPinned) return;
-      var vx = pointerToViewBoxX(ev);
+      var vx = pointerToViewBoxX(ev), front = self._frontPoints ? null : self._front;
       if (vx === null || vx < opts.padLeft || vx > opts.padLeft + opts.plotW) {
         cursor.setAttribute('visibility', 'hidden');
         markNear([]);
         if (self._hideCursorTip) self._hideCursorTip();
+        if (front && front.near) { front.near = null; front.show(); }
         return;
+      }
+      if (front && opts.snap) {
+        // The line nearest the pointer is the one being asked about.
+        var vy = new DOMPoint(ev.clientX, ev.clientY).matrixTransform(svg.getScreenCTM().inverse()).y, close = null;
+        (self._series || []).forEach(function (s, i) {
+          var p = (s.data || []).reduce(function (a, b) { return a && Math.abs(opts.sx(a.x) - vx) <= Math.abs(opts.sx(b.x) - vx) ? a : b; }, null);
+          var d = p ? Math.abs(opts.sy(p.y) - vy) : Infinity;
+          if (!close || d < close.d) close = { d: d, i: i };
+        });
+        if (close) { front.near = [close.i]; front.show(); }
       }
       // For each series, find the data point with the closest x to
       // the cursor. Some series sample irregularly — nearest-point
@@ -11544,7 +11678,7 @@ class OkuChart extends HTMLElement {
       var rows = [], near = [], ahead = false;
       (self._series || []).forEach(function (s, sIdx) {
         var pts = s.data || [];
-        if (!pts.length) return;
+        if (!pts.length || (front && front.list().indexOf(sIdx) < 0)) return;
         var nearest = pts[0];
         var bestDelta = Math.abs(opts.sx(nearest.x) - vx);
         for (var i = 1; i < pts.length; i++) {
@@ -11578,6 +11712,8 @@ class OkuChart extends HTMLElement {
     function leave() {
       cursor.setAttribute('visibility', 'hidden');
       if (!self._tipPinned) markNear([]);
+      var front = self._front;
+      if (front && front.near && !self._frontPoints) { front.near = null; front.show(); }
       if (self._hideCursorTip && !self._tipPinned) self._hideCursorTip();
     }
     svg.addEventListener('mousemove', move);
@@ -11781,6 +11917,74 @@ class OkuChart extends HTMLElement {
     var y = parseFloat(rect.getAttribute('height')) ? parseFloat(rect.getAttribute('y')) || 0 : 0;
     var h = parseFloat(rect.getAttribute('height')) || 0;
     return (w > 1 && h > 1) ? { x1: x, x2: x + w, y1: y, y2: y + h } : null;
+  }
+
+  _setupFront() {
+    var self = this, wanted = this._story.highlight;
+    this._front = null;
+    if (!wanted) return;
+    function name(x) { return String(x.label != null ? x.label : x.id != null ? x.id : ''); }
+    var items = okuItems(this);
+    if (!okuNamed(items.map(name), wanted).length && !OKU_RENDERERS[this._type]) {
+      items = [].concat.apply([], this._series.map(function (s) { return s.data || []; }));
+      this._frontPoints = true;
+    }
+    var labels = items.map(name), tones = items.map(function (x) { return x.color; });
+    var front = okuFront(this, labels, tones, wanted, function (list, still) { self._moveFront(list, still); });
+    if (!front) { this._frontPoints = false; return; }
+    this._front = front;
+    items.forEach(function (x, i) { x.color = '@' + i; });
+    var title = this.querySelector(':scope > .okc-title');
+    if (title) okuTitleNames(title, labels, front.author);
+    front.show();
+    function press(e, still) {
+      var i = self._itemAt(e.target);
+      if (i !== null) front.hold(i, still);
+      return i !== null;
+    }
+    // A held reading does not hold the figure: the next tap on it moves on.
+    this.addEventListener('pointerdown', function (e) { if (self._tipPinned && e.target.closest('.okc-svg')) self._unpinTip(); }, true);
+    this.addEventListener('click', function (e) {
+      if (!e.target.closest('.okc-svg, .okc-sparkline-row')) return;
+      if (!press(e) && front.near) front.hold(front.near[0]);
+    }, true);
+    this.addEventListener('keydown', function (e) {
+      if (e.key === 'Escape') { front.near = front.held = null; front.show(true); }
+      if ((e.key === 'Enter' || e.key === ' ') && e.target.closest('.okc-svg') && press(e, true)) e.preventDefault();
+    });
+    this.addEventListener('focusin', function (e) {
+      if (!self._isPlot() || !e.target.matches('.okc-dot:focus-visible')) return;
+      front.near = [self._itemAt(e.target)];
+      front.show(true);
+    });
+    this.addEventListener('focusout', function () { if (front.near) { front.near = null; front.show(true); } });
+  }
+  _isPlot() { return !OKU_RENDERERS[this._type]; }
+  /* Which thing a mark, a label or a legend entry belongs to: the colour it
+     is drawn in says so. */
+  _itemAt(el) {
+    var says = /--okc-i(\d+)/, m = null;
+    for (var n = el; n && n !== this && !m; n = n.parentElement) m = says.exec(n.cloneNode(false).outerHTML);
+    var group = !m && el.closest('.okc-legend-chip, .okc-donut-legend, .okc-waffle-legend, .okc-radar-legend, .okc-hl-group, .okc-treemap-cell');
+    if (group) m = says.exec(group.innerHTML);
+    return m ? +m[1] : null;
+  }
+  /* The marks follow: the ones in front are drawn last, so none of the
+     others crosses them. */
+  _moveFront(list, still) {
+    var self = this, first = null;
+    this.querySelectorAll('.okc-series[data-series-idx], .okc-legend-chip, .okc-point-label, .okc-dot').forEach(function (g) {
+      var series = g.matches('.okc-series');
+      if (!series && !g.matches('.okc-legend-chip') && !self._frontPoints) return;
+      var i = self._frontPoints && series ? null : self._itemAt(series ? g.querySelector('[fill], [stroke]') || g : g), on = list.indexOf(i) >= 0;
+      if (i === null) return;
+      g.classList.toggle('okc-front', on);
+      g.classList.toggle('okc-back', !on);
+      if (g.matches('.okc-legend-chip')) g.setAttribute('aria-pressed', String(on));
+      if (!series || still || !self._isPlot()) return;
+      if (on) first = first || g; else if (first) first.parentNode.insertBefore(g, first);
+    });
+    __okuInk(this);
   }
 
   /* ---- What has not happened yet ----
@@ -14849,7 +15053,9 @@ class OkuChart extends HTMLElement {
         if (group) group.classList.add('okc-hl');
       });
     }
+    // With a highlight an entry brings its series forward (_setupFront).
     this.querySelectorAll('.okc-legend-chip').forEach(function (chip) {
+      if (self._front) return;
       chip.setAttribute('aria-pressed', 'false');
       chip.addEventListener('click', function (e) {
         if (e.metaKey || e.ctrlKey) {
@@ -14887,7 +15093,7 @@ class OkuChart extends HTMLElement {
        collapses opacity / pointer events for hidden shapes so the
        reader can mute parts of the breakdown without re-rendering. */
     function wireNonCartesianLegend(legendSel, idxAttr, targetSel) {
-      var items = self.querySelectorAll(legendSel);
+      var items = self._front ? [] : self.querySelectorAll(legendSel);
       function setHidden(idx, hidden) {
         var item = self.querySelector(legendSel + '[' + idxAttr + '="' + CSS.escape(idx) + '"]');
         var targets = self.querySelectorAll(targetSel + '[' + idxAttr + '="' + CSS.escape(idx) + '"]');
@@ -15271,6 +15477,8 @@ class OkuChart extends HTMLElement {
     // highlighting and nothing changed. There the marks themselves are
     // the units (`okc-hl-one`), and a chart with one mark claims nothing.
     function paint(mark) {
+      // Where the author chose what stands forward, only a tap changes it.
+      if (host._front) return;
       host.querySelectorAll('.okc-hl').forEach(function (e) { e.classList.remove('okc-hl'); });
       host.classList.remove('okc-hl-on', 'okc-hl-one');
       if (!mark) return;
@@ -15335,6 +15543,7 @@ class OkuChart extends HTMLElement {
     var nonCartesian = OKU_RENDERERS[this._type];
     if (nonCartesian) {
       this[nonCartesian]();
+      if (this._front) this._front.show(false, true);
       // Every type answers the pointer through one controller: hover, pin,
       // click-outside and Escape. Each renderer tags its marks with
       // `data-hover-payload` (or the older `.okc-slice`,
@@ -15977,6 +16186,7 @@ function __okuEnhanceBarCharts(root) {
         });
       });
     }
+    var front = okuBarFront(host);
     // Legend toggle — click a chip to dim the matching series across
     // every category row. Mirrors the Cartesian chart legend chip
     // behaviour. State is purely visual (CSS class), no data
@@ -16003,6 +16213,7 @@ function __okuEnhanceBarCharts(root) {
       });
     }
     allLegendChips.forEach(function (chip) {
+      if (front) return;
       chip.addEventListener('click', function (e) {
         if (e.metaKey || e.ctrlKey) {
           e.preventDefault();
@@ -16018,6 +16229,61 @@ function __okuEnhanceBarCharts(root) {
     });
   });
 }
+/* `highlight` on a chart of bars: a row of a plain one; in a grouped or a
+   stacked one a series, or a category when no series has the name. */
+function okuBarStory(host) {
+  var node = host.querySelector(':scope > script[data-extras="story"]');
+  try { return (node && JSON.parse(node.textContent)) || {}; } catch (e) { return {}; }
+}
+function okuBarFront(host) {
+  var wanted = okuBarStory(host).highlight;
+  if (!wanted) return null;
+  var rows = Array.prototype.slice.call(host.querySelectorAll('.bar-row')), chips = Array.prototype.slice.call(host.querySelectorAll('.bar-chart-legend-chip'));
+  var words = rows.map(function (r) { return r.querySelector('.bar-label').textContent; });
+  var multi = host.classList.contains('bar-chart-multi'), labels = words, series = false;
+  if (multi) {
+    var named = [];
+    chips.forEach(function (c) { named[+c.dataset.seriesIdx] = c.textContent; });
+    named = Array.from(named, function (n) { return n || ''; });
+    if (okuNamed(named, wanted).length) { labels = named; series = true; }
+  }
+  var bars = [], tones = labels.map(function (_, i) {
+    var at = series ? host.querySelectorAll('.bar-fill[data-series="' + i + '"]') : multi ? [] : rows[i].querySelectorAll('.bar-fill');
+    bars[i] = Array.prototype.slice.call(at);
+    return Object.keys(__okuChartPalette).filter(function (t) { return bars[i][0] && bars[i][0].classList.contains(t); })[0];
+  });
+  var press = series ? chips : rows;
+  function item(el) { return series ? +el.dataset.seriesIdx : rows.indexOf(el); }
+  var front = okuFront(host, labels, tones, wanted, function (list) {
+    press.forEach(function (el) {
+      var on = list.indexOf(item(el)) >= 0;
+      el.classList.toggle('okc-front', on);
+      el.classList.toggle('okc-back', !on);
+      if (el.hasAttribute('aria-pressed')) el.setAttribute('aria-pressed', String(on));
+    });
+  });
+  if (!front) return null;
+  bars.forEach(function (of, i) { of.forEach(function (b) { b.style.background = 'var(--okc-i' + i + ')'; }); });
+  if (series) chips.forEach(function (c) { c.querySelector('.bar-chart-legend-swatch').style.background = 'var(--okc-i' + item(c) + ')'; });
+  else rows.forEach(function (r) { r.tabIndex = 0; });
+  var title = host.querySelector(':scope > .bar-chart-title');
+  if (title && (series || !multi)) okuTitleNames(title, labels, front.author);
+  front.show();
+  function at(t) {
+    var fill = t.closest('.bar-fill'), chip = t.closest('.bar-chart-legend-chip'), row = t.closest('.bar-row');
+    if (series) return chip ? item(chip) : fill ? +fill.dataset.series : null;
+    return row ? rows.indexOf(row) : null;
+  }
+  host.addEventListener('click', function (e) { var i = at(e.target); if (i !== null) front.hold(i, true); });
+  host.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') { front.held = null; front.show(true); }
+    if ((e.key !== 'Enter' && e.key !== ' ') || !e.target.matches('.bar-row')) return;
+    e.preventDefault();
+    front.hold(rows.indexOf(e.target), true);
+  });
+  return front;
+}
+
 document.addEventListener('DOMContentLoaded', function () {
   __okuEnhanceBarCharts(document);
 });

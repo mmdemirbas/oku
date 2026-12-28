@@ -1037,7 +1037,7 @@
   // src/oku/cli.py so a fence renders identically whether the page
   // arrived as .md (lifted at build time) or as a fence inside a v2
   // markdown string (lifted here).
-  const STORY_FIELDS = ['forecast_from'];
+  const STORY_FIELDS = ['forecast_from', 'highlight'];
   const FENCE_KINDS = ['chart', 'chart-grid', 'table', 'kpi-grid', 'step-flow',
     'timeline', 'compare-grid', 'insight', 'example', 'live-snippet', 'annotated-code', 'diagram', 'info-tip',
     'copy', 'references'];
@@ -3594,6 +3594,8 @@
       if (block.curve) el.setAttribute('curve', String(block.curve));
       if (block.y_scale) el.setAttribute('y-scale', String(block.y_scale));
       this._chartStory(el, block);
+      this._chartLine('subtitle', block, el);
+      this._chartLine('source', block, el);
       const data = document.createElement('script');
       data.type = 'application/json';
       data.textContent = JSON.stringify(block.series || []);
@@ -3664,6 +3666,26 @@
       return el;
     }
 
+    /* A line under the title and a line under the figure. The source is
+       inline markdown, because where a number comes from is often a link;
+       the word before it is the kit's. */
+    _chartLine(field, block, host) {
+      if (!block[field]) return;
+      const p = document.createElement('p');
+      p.className = 'okc-' + field;
+      if (field === 'source') {
+        const word = document.createElement('span');
+        word.setAttribute('data-oku-t', 'reading:Source:');
+        word.textContent = typeof readingWord === 'function' ? readingWord('Source:') : 'Source:';
+        p.appendChild(word);
+        p.appendChild(document.createTextNode(' '));
+        const body = document.createElement('span');
+        body.setAttribute('data-oku-verbatim', '');
+        parseInline(String(block.source), body);
+        p.appendChild(body);
+      } else p.textContent = block[field];
+      host.appendChild(p);
+    }
     /* What the author says about a figure rather than in its data. One
        script on the host, read by chrome.js (`okuChartData`). */
     _chartStory(host, block) {
@@ -3690,6 +3712,8 @@
         h.textContent = block.title;
         wrap.appendChild(h);
       }
+      this._chartLine('subtitle', block, wrap);
+      this._chartStory(wrap, block);
       const TOKEN_COLORS = ['accent', 'warn', 'danger', 'success', 'muted'];
       function resolveSeriesColor(s, idx) {
         if (s && TOKEN_COLORS.indexOf(s.color) >= 0) return { className: s.color, inlineBackground: null };
@@ -3779,6 +3803,7 @@
       });
       this._barValues(wrap, mode === 'stacked-bar' ? rowTotals : [].concat(...series.map(s => s.values || [])), scaleMax,
         mode === 'grouped-bar', categories.length * series.length);
+      this._chartLine('source', block, wrap);
       return wrap;
     }
 
@@ -3834,6 +3859,8 @@
         h.textContent = block.title;
         wrap.appendChild(h);
       }
+      this._chartLine('subtitle', block, wrap);
+      this._chartStory(wrap, block);
       wrap.style.setProperty('--bars', String(rows.length || 1));
       const total = rows.reduce((s, r) => s + (+r.value || 0), 0);
       // What the total is a total OF. Row values may be written for
@@ -3890,6 +3917,7 @@
         cap.textContent = block.x_label;
         wrap.appendChild(cap);
       }
+      this._chartLine('source', block, wrap);
       return wrap;
     }
 
@@ -3902,6 +3930,7 @@
         h.textContent = block.title;
         wrap.appendChild(h);
       }
+      this._chartLine('subtitle', block, wrap);
       const grid = document.createElement('div');
       grid.className = 'okt-chart-grid-cells';
       // `cols` is a MAXIMUM, not a fixed count. Pinned at
@@ -3964,6 +3993,7 @@
         of.forEach(b => b.style.setProperty('--val-room', widest.style.getPropertyValue('--val-room')));
       });
       wrap.appendChild(grid);
+      this._chartLine('source', block, wrap);
       return wrap;
     }
 
