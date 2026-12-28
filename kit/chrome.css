@@ -4238,6 +4238,10 @@ pre[class*="language-"] {
   font-size: var(--fs-h3); font-weight: 500; line-height: 1.5;
   color: var(--text);
 }
+/* A box has the same air under its words as over them. */
+:is(.insight, .compare-card) > :first-child { margin-top: 0; }
+:is(.insight, .compare-card) > :last-child,
+:is(.insight, .compare-card) > :last-child > li:last-child { margin-bottom: 0; }
 .insight strong { color: var(--hue-ink); }
 
 /* Info-tip — inline expandable detail wrapped around native <details>. */
