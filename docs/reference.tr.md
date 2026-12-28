@@ -4,6 +4,7 @@ eyebrow: Başvuru
 subtitle: Bir yazarın ihtiyaç duyduğu her şey tek sayfada — proje kurulumu, sayfa anatomisi, her yapı taşının JSON biçimi ve canlı örneği, sayfa başına üstveri, derleme çıktıları.
 date: 2026-05-18
 order: 20
+facts: Yazım=Markdown; Sonuç=HTML; Denetim=oku check
 summary: Proje kurulumu, sayfanın biçimi, JSON şekli ve canlı örneğiyle her yapı taşı, üstveri, derleme çıktıları.
 ---
 
@@ -415,7 +416,7 @@ ve arama özetidir, hem de `subtitle` yazılmadığında kapak alt başlığın�
 doldurur.
 
 ```oku-table
-{"headers":["Alan",{"label":"Kim sağlar","filter":"chips","values":["Yazar belirler","kit.json'dan gelir","Türetilir","İsteğe bağlı"]},"Anlamı"],"rows":[["`title`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Sayfanın başlığı. Makul bir varsayılanı olmayan tek alan."],["`summary`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Tek satır. Gezinme ipucu, llms.txt satırı, arama özeti — ve `subtitle` yoksa kapak alt başlığı."],["`order`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Site ağacındaki sıralama anahtarı. Küçük değer önce gelir; eşitlikte başlığa bakılır."],["`parent`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Üst sayfanın kimliği — bu sayfayı site ağacında onun altına yerleştirir."],["`accent`",{"value":"kit.json'dan gelir","values":["kit.json'dan gelir"]},"Adlandırılmış belirteç (teal, amber, indigo, rose…) ya da herhangi bir CSS rengi. Ağacın tamamı için `kit.json` içinde bir kez verin; bir sayfa ancak gerçekten ayrıştığında değiştirsin."],["`style`",{"value":"kit.json'dan gelir","values":["kit.json'dan gelir"]},"Sayfanın [stili](#styles): `spectrum`, `calm` ya da `cards`. Ağacın tamamı için `kit.json` içinde; bir sayfa kendisi için değiştirebilir."],["`audience`",{"value":"kit.json'dan gelir","values":["kit.json'dan gelir"]},"Kapak üstveri satırında görünen serbest biçimli okuyucu etiketi. `kit.json` içinde ağacın tamamı için; bakımcıya dönük tek tük sayfada sayfa bazında değiştirilir."],["`read_time`",{"value":"Türetilir","values":["Türetilir"]},"Gövdeden dakikada 220 sözcük varsayılarak kestirilir, iki dakikanın altında hiç yazılmaz. Değiştirmek için elle verin; elle sayılmış bir değer ilk düzenlemede eskir."],["`updated`",{"value":"Türetilir","values":["Türetilir"]},"Dosyanın son işleme tarihi. Bile bile dosya sistemi değişiklik zamanı değil — taze bir kopya bütün ağacı bugün güncellenmiş gibi damgalardı. Sessiz, eğik bir satır olarak işlenir ve `date` ile aynıysa gösterilmez."],["`eyebrow`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"H1'in üstündeki küçük etiket. Gezinmenin zaten göstermediği bir şey söylemiyorsa yazmayın."],["`subtitle`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"H1'in altında tek paragraf. Yalnızca kapağın `summary` dışında bir şey söylemesi gerektiğinde lazım olur."],["`date`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"Yayın tarihi, olduğu gibi gösterilir — kit onu hiç ayrıştırmaz."],["`lang`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"Bu sayfanın BCP-47 dil kodu — `lang: tr`. Belge tek bir dilde yazılmışsa ve dosya adı bunu söylemiyorsa siz yazarsınız; çeviriler için `.<kod>.md` dosya adı bu işi görür, ama o yazım yalnızca `kit.json` kodları bildirdiğinde çalışır. Değer `<html lang>` niteliğine geçer: `text-transform: uppercase` kuralının harfi nasıl büyüttüğünü (Türkçede `i` harfi `tr` altında `İ`, başka her dilde `I` olur), ekran okuyucunun hangi sesle okuduğunu ve kitin kendi metinlerinin hangi dil tablosundan geldiğini bu belirler. Yazılmadığında türetilir: `kit.json` tek bir dil listeliyorsa o dil (`\"languages\": [\"tr\"]` — tek dilde yazılmış, dil düğmesi olmayan bir ağaç), yoksa `en`; çünkü tarayıcının davranması için niteliğin bir şey söylemesi gerekir."]]}
+{"headers":["Alan",{"label":"Kim sağlar","filter":"chips","values":["Yazar belirler","kit.json'dan gelir","Türetilir","İsteğe bağlı"]},"Anlamı"],"rows":[["`title`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Sayfanın başlığı. Makul bir varsayılanı olmayan tek alan."],["`summary`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Tek satır. Gezinme ipucu, llms.txt satırı, arama özeti — ve `subtitle` yoksa kapak alt başlığı."],["`order`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Site ağacındaki sıralama anahtarı. Küçük değer önce gelir; eşitlikte başlığa bakılır."],["`parent`",{"value":"Yazar belirler","values":["Yazar belirler"]},"Üst sayfanın kimliği — bu sayfayı site ağacında onun altına yerleştirir."],["`accent`",{"value":"kit.json'dan gelir","values":["kit.json'dan gelir"]},"Adlandırılmış belirteç (teal, amber, indigo, rose…) ya da herhangi bir CSS rengi. Ağacın tamamı için `kit.json` içinde bir kez verin; bir sayfa ancak gerçekten ayrıştığında değiştirsin."],["`style`",{"value":"kit.json'dan gelir","values":["kit.json'dan gelir"]},"Sayfanın [stili](#styles): `spectrum`, `calm` ya da `cards`. Ağacın tamamı için `kit.json` içinde; bir sayfa kendisi için değiştirebilir."],["`audience`",{"value":"kit.json'dan gelir","values":["kit.json'dan gelir"]},"Kapak üstveri satırında görünen serbest biçimli okuyucu etiketi. `kit.json` içinde ağacın tamamı için; bakımcıya dönük tek tük sayfada sayfa bazında değiştirilir."],["`read_time`",{"value":"Türetilir","values":["Türetilir"]},"Gövdeden dakikada 220 sözcük varsayılarak kestirilir, iki dakikanın altında hiç yazılmaz. Değiştirmek için elle verin; elle sayılmış bir değer ilk düzenlemede eskir."],["`updated`",{"value":"Türetilir","values":["Türetilir"]},"Dosyanın son işleme tarihi. Bile bile dosya sistemi değişiklik zamanı değil — taze bir kopya bütün ağacı bugün güncellenmiş gibi damgalardı. Sessiz, eğik bir satır olarak işlenir ve `date` ile aynıysa gösterilmez."],["`eyebrow`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"H1'in üstündeki küçük etiket. Gezinmenin zaten göstermediği bir şey söylemiyorsa yazmayın."],["`subtitle`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"H1'in altında tek paragraf. Yalnızca kapağın `summary` dışında bir şey söylemesi gerektiğinde lazım olur."],["`date`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"Yayın tarihi, olduğu gibi gösterilir — kit onu hiç ayrıştırmaz."],["`facts`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"En çok beş künye bilgisi; kapakta sade bir satır. Bkz. [künye](#facts)."],["`lang`",{"value":"İsteğe bağlı","values":["İsteğe bağlı"]},"Bu sayfanın BCP-47 dil kodu — `lang: tr`. Belge tek bir dilde yazılmışsa ve dosya adı bunu söylemiyorsa siz yazarsınız; çeviriler için `.<kod>.md` dosya adı bu işi görür, ama o yazım yalnızca `kit.json` kodları bildirdiğinde çalışır. Değer `<html lang>` niteliğine geçer: `text-transform: uppercase` kuralının harfi nasıl büyüttüğünü (Türkçede `i` harfi `tr` altında `İ`, başka her dilde `I` olur), ekran okuyucunun hangi sesle okuduğunu ve kitin kendi metinlerinin hangi dil tablosundan geldiğini bu belirler. Yazılmadığında türetilir: `kit.json` tek bir dil listeliyorsa o dil (`\"languages\": [\"tr\"]` — tek dilde yazılmış, dil düğmesi olmayan bir ağaç), yoksa `en`; çünkü tarayıcının davranması için niteliğin bir şey söylemesi gerekir."]]}
 ```
 
 > [!TIP] Bir varsayılan nereye ait
@@ -424,6 +425,25 @@ doldurur.
 > ettiği bir değer — sayfanın okunma süresi, en son ne zaman değiştiği
 > — derlemeye aittir. Bir sayfa gereksiz yere bir alan yazdığında
 > `oku check` uyarır.
+
+### Kapaktaki künye · `facts` {#facts}
+
+Bir raporu açan kişinin aklında başlığın yanıtlamadığı bir soru vardır: iş bitti mi, ne kadar sürdü, şimdi kim ilgileniyor? `facts` bu yanıtları kapağa koyar: her biri bir ad ve bir değer, hepsi başlığın altında sade bir satırda. Bu sayfanın kendi kapağında üç tane var.
+
+```yaml
+title: Kuzey deposunda su baskını
+facts: Durum=Çözüldü; Süre=3 saat 40 dk; Zarar=14 koli; İlgilenen=Depo ekibi
+```
+
+İçinde `;` ya da `=` geçen bir değer uzun biçimi ister, her bilgi bir satırda:
+
+```yaml
+facts:
+  Durum: Çözüldü
+  Neden: A vanası=açık; B vanası=kapalı
+```
+
+`- Durum=Çözüldü` satırlarından oluşan bir liste de olur. Beşi geçmeyin. `oku check` altıncıyı (`facts-too-many`), adı ya da değeri olmayan parçayı (`facts-unreadable`) ve kapağın zaten kendi bulduğu bir şeyi, yani okuma süresini ya da son güncelleme tarihini söyleyen bilgiyi (`facts-repeat-cover`) bildirir. Künye bilgileri arama dizininde, sayfanın `llms.txt` satırında ve `site-manifest.json` içinde de bulunur; [görüntüleyicide](#markdown-viewer) açılan bir markdown dosyası da kendi künyesini gösterir.
 
 ## Derleme çıktıları {#build}
 

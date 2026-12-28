@@ -1033,6 +1033,8 @@ def _strip_md_front_matter(text: str) -> tuple[str, dict]:
     order: list[str] = []
     j = 1
     last_key: str | None = None
+    # `facts` may be a block, one fact to a line, so its lines are kept.
+    fact_lines: list[str] | None = None
     while j < len(lines) and lines[j].strip() != "---":
         line = lines[j]
         m = re.match(r"^([A-Za-z_][\w-]*)\s*:\s*(.*)$", line)
@@ -1041,8 +1043,14 @@ def _strip_md_front_matter(text: str) -> tuple[str, dict]:
             meta[key] = raw.strip()
             order.append(key)
             last_key = key
-        elif last_key is not None and line[:1] in (" ", "\t") and line.strip():
+            if key == "facts":
+                fact_lines = None if raw.strip() else []
+        elif (last_key is not None and line[:1] in (" ", "\t") and line.strip()) or (
+            last_key == "facts" and line.startswith("- ")
+        ):
             meta[last_key] = (str(meta[last_key]) + " " + line.strip()).strip()
+            if last_key == "facts" and fact_lines is not None:
+                fact_lines.append(line.strip())
         elif not line.strip() or line.lstrip().startswith("#"):
             pass
         else:
@@ -1055,7 +1063,69 @@ def _strip_md_front_matter(text: str) -> tuple[str, dict]:
         return text, {}
     for key in order:
         meta[key] = _coerce_front_matter_value(str(meta[key]))
+    if fact_lines:
+        block = _facts_block(fact_lines)
+        if block is not None:
+            meta["facts"] = block
     return "\n".join(lines[j + 1 :]), meta
+
+
+# One `label: value` line of a `facts:` block. A label holding `=` is the
+# one-line form wrapped onto its own line, not a mapping.
+_FACT_MAP_RE = re.compile(r"""^("[^"]*"|'[^']*'|[^:="'][^:=]*?)\s*:\s+(\S.*)$""")
+
+
+def _unquoted(s: str) -> str:
+    return s[1:-1] if len(s) >= 2 and s[0] == s[-1] and s[0] in "\"'" else s
+
+
+def _facts_block(lines: list[str]) -> dict | list | None:
+    """The lines under `facts:` as a mapping or a list, or None where they
+    are neither. Mirrored by `factsOfFrontMatter` in renderer.js, for a
+    file opened in the viewer."""
+    rows = [ln for ln in lines if not ln.startswith("#")]
+    if rows and all(ln.startswith("- ") for ln in rows):
+        return [_unquoted(ln[2:].strip()) for ln in rows]
+    found = [_FACT_MAP_RE.match(ln) for ln in rows]
+    if rows and all(found):
+        return {_unquoted(m.group(1)): _unquoted(m.group(2).strip()) for m in found if m}
+    return None
+
+
+# The most a cover's one quiet line holds.
+MAX_FACTS = 5
+
+
+def cover_facts(value: object) -> tuple[list[tuple[str, str]], list[str]]:
+    """`(facts, unread)` of a page's `facts`: label and value pairs in the
+    order written, and the pieces that are not a pair. Three spellings:
+    `Status=Solved; Length=3 h`, a mapping, a list of `Status=Solved`.
+    Mirrored by `coverFacts` in renderer.js."""
+    facts: list[tuple[str, str]] = []
+    unread: list[str] = []
+    if isinstance(value, dict):
+        for label, v in value.items():
+            said = str(v).strip() if isinstance(v, (str, int, float)) and not isinstance(v, bool) else ""
+            (facts.append((str(label).strip(), said)) if said else unread.append(str(label)))
+        return facts, unread
+    pieces = value if isinstance(value, list) else str("" if value is None else value).split(";")
+    for piece in pieces:
+        text = str(piece).strip()
+        if not text:
+            continue
+        label, sep, said = text.partition("=")
+        if not sep and isinstance(value, list):
+            label, sep, said = text.partition(": ")
+        if sep and label.strip() and said.strip():
+            facts.append((label.strip(), said.strip()))
+        else:
+            unread.append(text)
+    return facts, unread
+
+
+def facts_line(meta: dict) -> str:
+    """A page's facts as one line of text, for llms.txt and the search index."""
+    return "; ".join(f"{label}: {said}" for label, said in cover_facts(meta.get("facts"))[0])
 
 
 def _coerce_front_matter_value(raw: str):
@@ -2380,6 +2450,19 @@ def _front_matter_value(v) -> str:
     return s
 
 
+def _facts_front_matter(v: dict | list) -> list[str]:
+    """A `facts` mapping or list as the block `_facts_block` reads back."""
+    if isinstance(v, list):
+        return ["facts:", *(f"  - {_front_matter_value(item)}" for item in v)] if v else []
+    rows = []
+    for label, said in v.items():
+        name = str(label)
+        if not _FACT_MAP_RE.match(f"{name}: x") or name.startswith(("#", "- ")):
+            name = f'"{name}"'
+        rows.append(f"  {name}: {_front_matter_value(said)}")
+    return ["facts:", *rows] if rows else []
+
+
 def _looks_numeric(s: str) -> bool:
     """Whether the reader would hand this back as a number.
 
@@ -2416,6 +2499,9 @@ def page_to_md(page: dict) -> str:
     fm: list[str] = ["---", f"title: {_front_matter_value(page.get('t', ''))}"]
     for key, v in meta.items():
         if key.startswith("_") or key in derived or "\n" in str(v):
+            continue
+        if key == "facts" and isinstance(v, (dict, list)):
+            fm += _facts_front_matter(v)
             continue
         fm.append(f"{key}: {_front_matter_value(v)}")
     fm.append("---")
@@ -6296,6 +6382,8 @@ def _presentation_issues(
                 )
             )
 
+    out.extend(_facts_issues(meta))
+
     for title, paragraphs, visuals in _section_shapes(page):
         if paragraphs >= 3 and visuals == 0:
             out.append(
@@ -6451,6 +6539,57 @@ def _presentation_issues(
             )
             break
 
+    return out
+
+
+# What a fact is called when it says what the cover already works out.
+_DERIVED_FACT_LABELS = {
+    "read_time": ("read time", "reading time", "okuma süresi"),
+    "updated": ("updated", "last updated", "güncellendi", "güncelleme", "son güncelleme"),
+}
+
+
+def _facts_issues(meta: dict) -> list[tuple[str, str, str, str]]:
+    """What is wrong with a page's `facts`, in `_presentation_issues`' shape."""
+    out: list[tuple[str, str, str, str]] = []
+    facts, unread = cover_facts(meta.get("facts"))
+    for piece in unread:
+        out.append(
+            (
+                "warning",
+                "facts-unreadable",
+                "meta.facts",
+                f"`{piece[:60]}` is not a label and a value, so the cover leaves it out. Write "
+                "`facts: Status=Solved; Length=3 h`; a value holding `;` or `=` goes in a mapping, "
+                "one `Label: value` to a line.",
+            )
+        )
+    if len(facts) > MAX_FACTS:
+        out.append(
+            (
+                "warning",
+                "facts-too-many",
+                "meta.facts",
+                f"{len(facts)} facts; the cover's one quiet line holds {MAX_FACTS}. Keep what a reader "
+                "asks first and put the rest in a table.",
+            )
+        )
+    for label, said in facts:
+        for key, names in _DERIVED_FACT_LABELS.items():
+            shown = str(meta.get(key) or "").strip()
+            if not shown:
+                continue
+            if _normalise_label(label) in names or _normalise_label(said) == _normalise_label(shown):
+                out.append(
+                    (
+                        "warning",
+                        "facts-repeat-cover",
+                        "meta.facts",
+                        f"`{label}={said}` repeats what the cover already says (`{key}`: {shown}, from "
+                        f"{_DERIVABLE_META[key]}). Drop it.",
+                    )
+                )
+                break
     return out
 
 
@@ -7042,6 +7181,8 @@ def compute_manifest(root: Path, *, pages: list | None = None) -> dict:
             entry["order"] = meta["order"]
         if "summary" in meta:
             entry["summary"] = meta["summary"]
+        if facts := cover_facts(meta.get("facts"))[0]:
+            entry["facts"] = [list(fact) for fact in facts]
         entries.append(entry)
     entries = _fold_language_variants(entries, root)
     entries.sort(key=nav_sort_key)
@@ -7272,6 +7413,7 @@ def compute_llms_txt(
                 "parent": _url_path(rel.parent.as_posix()) if rel.parent != Path(".") else "",
                 "order": meta.get("order", 1000),
                 "summary": meta.get("summary", ""),
+                "facts": facts_line(meta),
             }
         )
     entries.sort(key=nav_sort_key)
@@ -7279,6 +7421,8 @@ def compute_llms_txt(
         line = "- [" + e["title"] + "](" + e["path"] + ")"
         if e["summary"]:
             line += ": " + e["summary"]
+        if e["facts"]:
+            line += (" (" if e["summary"] else ": (") + e["facts"] + ")"
         lines.append(line)
     lines.append("")
 
@@ -7391,6 +7535,7 @@ def extract_page_text(page_json: dict) -> str:
     for k in ("subtitle", "summary", "eyebrow"):
         if isinstance(meta.get(k), str):
             parts.append(meta[k])
+    parts.append(facts_line(meta))
 
     def walk(node):
         if isinstance(node, str):

@@ -2716,6 +2716,8 @@
           : 'Last updated ' + meta.updated;
         cover.appendChild(u);
       }
+      const facts = factsList(coverFacts(meta.facts));
+      if (facts) cover.appendChild(facts);
       // A title on its own does not need a 156px tinted panel to sit in.
       if (cover.children.length === 1) cover.classList.add('cover-bare');
       return cover;
@@ -4262,6 +4264,36 @@
 
   OkuRenderer.splitFrontMatter = splitFrontMatter;
 
+  /* The `facts` of a front-matter block as the build reads them; mirrors
+   * `_strip_md_front_matter` and `_facts_block` in cli.py. */
+  function factsOfFrontMatter(raw) {
+    const lines = String(raw || '').split(/\r?\n/);
+    const at = lines.findIndex((l) => /^facts\s*:/.test(l));
+    if (at < 0) return null;
+    const unquoted = (s) => (/^(["']).*\1$/.test(s) && s.length > 1 ? s.slice(1, -1) : s);
+    const first = lines[at].replace(/^facts\s*:\s*/, '').trim();
+    const more = [];
+    for (let i = at + 1; i < lines.length; i++) {
+      if (/^[ \t]+\S/.test(lines[i]) || lines[i].startsWith('- ')) more.push(lines[i].trim());
+      else if (lines[i].trim() && !/^\s*#/.test(lines[i])) break;
+    }
+    if (!first) {
+      const rows = more.filter((l) => !l.startsWith('#'));
+      if (rows.length && rows.every((l) => l.startsWith('- '))) return rows.map((l) => unquoted(l.slice(2).trim()));
+      const pairs = rows.map((l) => /^("[^"]*"|'[^']*'|[^:="'][^:=]*?)\s*:\s+(\S.*)$/.exec(l));
+      if (rows.length && pairs.every(Boolean)) {
+        return Object.fromEntries(pairs.map((m) => [unquoted(m[1]), unquoted(m[2].trim())]));
+      }
+    }
+    return unquoted([first].concat(more).join(' ').trim());
+  }
+
+  /* The key facts of a page as a list to draw, from its `facts` value or
+   * from raw front-matter text (`{ raw }`); null when there are none. */
+  OkuRenderer.factsList = function (value) {
+    return factsList(coverFacts(value && value.raw !== undefined ? factsOfFrontMatter(value.raw) : value));
+  };
+
   /* The manifest a page carries inline, else the one the site tree
    * fetched: a served page's shell carries none, and navigating to the
    * front door from one is the case that needs it. */
@@ -4430,6 +4462,39 @@
     // The variant is _data_variant's in cli.py: which fill of the file.
     const variant = block.k === 'table' ? 'table' : 'chart:' + dataField(block);
     return __dataFor(block, variant) || { error: null };
+  }
+
+  /* `facts` as [label, value] pairs. Mirrors `cover_facts` in cli.py,
+     whose check names what is left out here. */
+  function coverFacts(value) {
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return Object.keys(value)
+        .filter((k) => (typeof value[k] === 'string' || typeof value[k] === 'number') && String(value[k]).trim())
+        .map((k) => [k.trim(), String(value[k]).trim()]);
+    }
+    const listed = Array.isArray(value);
+    const out = [];
+    for (const piece of listed ? value : String(value == null ? '' : value).split(';')) {
+      const text = String(piece).trim();
+      let at = text.indexOf('=');
+      let past = 1;
+      if (at < 0 && listed) { at = text.indexOf(': '); past = 2; }
+      const pair = at < 0 ? [] : [text.slice(0, at).trim(), text.slice(at + past).trim()];
+      if (pair[0] && pair[1]) out.push(pair);
+    }
+    return out;
+  }
+
+  function factsList(pairs) {
+    if (!pairs.length) return null;
+    const dl = document.createElement('dl');
+    dl.className = 'okt-facts';
+    for (const pair of pairs) {
+      const row = dl.appendChild(document.createElement('div'));
+      row.appendChild(document.createElement('dt')).textContent = pair[0];
+      row.appendChild(document.createElement('dd')).textContent = pair[1];
+    }
+    return dl;
   }
 
   /* Render markdown source into `host`. opts:

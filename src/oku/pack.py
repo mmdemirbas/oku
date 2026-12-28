@@ -762,6 +762,7 @@ def page_search_sections(page: dict) -> list[SearchSection]:
     they saw in a sample is searching for real content."""
     meta = cli._page_meta(page)
     opening = [meta[k] for k in ("eyebrow", "subtitle", "summary") if isinstance(meta.get(k), str)]
+    opening += [facts] if (facts := cli.facts_line(meta)) else []
     sections: list[tuple[int, str, str, list[str]]] = [(0, "", "", [_inline_plain(s) for s in opening])]
     used: set[str] = set()
 
