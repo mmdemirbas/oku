@@ -1160,7 +1160,8 @@ def _coerce_front_matter_value(raw: str):
 # must be the same character and at least as long. Tilde fences are the
 # GFM way to show a backtick-fenced sample verbatim, so the CLI has to
 # agree with the renderer on them.
-_FENCE_OPEN_RE = re.compile(r"^([`~]{3,})\s*([\w-]*)([^\n]*)$")
+# A first word that ends in `=` is a key (```title="x.txt"), not a language.
+_FENCE_OPEN_RE = re.compile(r"^([`~]{3,})\s*((?:[\w-]+(?![\w=-]))?)([^\n]*)$")
 # `{#id}` in the rest of an info string: ```` ```math {#eq-energy} ```` is
 # an equation a `[](#eq-energy)` names. Mirrors renderer.js.
 _FENCE_INFO_ID_RE = re.compile(r"\{#([^\s{}]+)\}")

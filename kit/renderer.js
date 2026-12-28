@@ -1263,7 +1263,8 @@
       // Lets authors nest a 3-tick fenced sample inside a 4-tick outer
       // fence — the CommonMark-compliant way to show markdown code
       // samples that contain code fences.
-      const fence = line.match(/^(`{3,}|~{3,})\s*([\w-]*)([^\n]*)$/);
+      // A first word that ends in `=` is a key (```title="x.txt"), not a language.
+      const fence = line.match(/^(`{3,}|~{3,})\s*((?:[\w-]+(?![\w=-]))?)([^\n]*)$/);
       if (fence) {
         const openLen = fence[1].length;
         const fenceChar = fence[1].charAt(0);

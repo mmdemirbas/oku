@@ -4445,6 +4445,11 @@ figure.okt-image {
 .okt-image > figcaption { grid-row: 2; }
 .okt-image > figcaption, .okt-ba-caps { overflow-wrap: anywhere; line-height: 1.45; }
 .okt-image > figcaption b, .okt-ba-caps b { color: var(--text); font-weight: 650; }
+/* On a phone the button would cover a quarter of a picture this small, and a
+   tap on the picture opens it. It stays for the keyboard. */
+@media (hover: none), (pointer: coarse) {
+  .okt-image .okt-img-expand:not(:focus-visible) { opacity: 0; pointer-events: none; }
+}
 /* Badges written on lines of their own: the row of small print it was. */
 .okt-images-row.okt-images-small { display: flex; flex-wrap: wrap; gap: 6px; }
 .okt-images-small > figure.okt-image { display: block; margin: 0; }
