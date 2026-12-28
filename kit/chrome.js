@@ -3501,6 +3501,7 @@ function drawerWasPinned() {
  * ---------------------------------------------------------------- */
 var __okuBack = (function () {
   var UP_KEY = 'oku-went-up';
+  var LEAVE_KEY = 'oku-leaving';
   // How long a step nobody vouched for may take before it counts as dead.
   var DEAD_MS = 4000;
   var framed;
@@ -3509,6 +3510,7 @@ var __okuBack = (function () {
   var seenUrl = '';
   var door = null;      // the front door's URL
   var watch = 0;
+  var leaving = null;   // where to, once this page's own entries are behind
 
   // An entry is known by the page it shows; the legacy `#page.html` form
   // names another page than its path does.
@@ -3545,7 +3547,7 @@ var __okuBack = (function () {
 
   function arrive() {
     var mark = history.state && history.state.okuBack;
-    if (mark) { seen = mark; seenUrl = window.location.href; return; }
+    if (mark) { seen = mark; seenUrl = window.location.href; leaveOn(); return; }
     // The button itself brought the reader here: the page they left is
     // the referrer now, and offering it would send them back and forth.
     var up = false;
@@ -3555,11 +3557,10 @@ var __okuBack = (function () {
     } catch (e) { /* no storage on an opaque origin */ }
     var ref = document.referrer && pageOf(document.referrer) !== here();
     // A page put in the first entry's place, with entries after it, has a
-    // long history and nothing before it. Only the browser's list rules
-    // that out.
-    var nav = window.navigation;
-    var last = !!(nav && nav.currentEntry && nav.currentEntry.index === nav.entries().length - 1);
-    seen = { n: 0, from: up || history.length < 2 ? 0 : (ref && last ? 2 : 1), ref: ref && !up ? 1 : 0 };
+    // long history and nothing before it. Only a push rules that out.
+    var how = window.navigation && window.navigation.activation;
+    var pushed = !!(how && how.navigationType === 'push');
+    seen = { n: 0, from: up || history.length < 2 ? 0 : (pushed ? 2 : 1), ref: ref && !up ? 1 : 0 };
     try { write(); } catch (e) { /* no history here */ }
   }
 
@@ -3577,17 +3578,19 @@ var __okuBack = (function () {
       }
       try { write(); } catch (e) { /* no history here */ }
     }
-    refresh();
+    if (!leaveOn()) refresh();
   }
 
-  // null where the browser has no list of entries to give.
+  // null where the browser has no list to give, or (WebKit, for entries of
+  // a document since reloaded) lists them without saying what they are.
   function listed() {
     var nav = window.navigation;
     var at = nav && nav.currentEntry ? nav.currentEntry.index : -1;
     if (at < 0) return null;
     var entries = nav.entries(), page = here();
     for (var i = at - 1; i >= 0; i--) {
-      if (!entries[i].url || pageOf(entries[i].url) !== page) return { steps: at - i, sure: true };
+      if (!entries[i].url) return null;
+      if (pageOf(entries[i].url) !== page) return { steps: at - i, sure: true };
     }
     return { steps: at + 1, sure: false };
   }
@@ -3600,16 +3603,41 @@ var __okuBack = (function () {
     if (list && list.sure) return list;
     if (seen.from) return { steps: list ? list.steps : seen.n + 1, sure: seen.from === 2 && (!!list || !seen.n) };
     var ref = seen.ref ? document.referrer : '';
-    if (ref && sameSite(ref)) return { href: ref };
-    if (door && pageOf(door) !== here()) return { href: door };
-    return ref ? { href: ref } : null;
+    var own = list ? list.steps - 1 : seen.n;
+    if (ref && sameSite(ref)) return { href: ref, own: own };
+    if (door && pageOf(door) !== here()) return { href: door, own: own };
+    return ref ? { href: ref, own: own } : null;
   }
 
-  function leaveTo(href) {
+  /* Out by an address rather than a step. The entries of this page go
+     first, or the page they lead to would find them behind it and offer
+     the reader this one again. Going back to the first of them may load
+     the page anew (WebKit does after a reload), so what is left to do
+     waits in the tab's storage as well. */
+  function leaveTo(href, own) {
+    if (own) {
+      leaving = href;
+      try { sessionStorage.setItem(LEAVE_KEY, here() + ' ' + href); } catch (e) { /* see arrive() */ }
+      watch = setTimeout(leaveOn, DEAD_MS);
+      history.go(-own);
+      return;
+    }
     try { sessionStorage.setItem(UP_KEY, pageOf(href)); } catch (e) { /* see arrive() */ }
     // In place of this entry: a way back that adds to the history would
     // make the browser's own Back return here.
     window.location.replace(href);
+  }
+
+  function leaveOn() {
+    var href = leaving;
+    leaving = null;
+    try {
+      var kept = (sessionStorage.getItem(LEAVE_KEY) || '').split(' ');
+      sessionStorage.removeItem(LEAVE_KEY);
+      if (!href && kept[0] === here()) href = kept[1];
+    } catch (e) { /* see arrive() */ }
+    if (href) leaveTo(href);
+    return !!href;
   }
 
   function press() {
@@ -3618,8 +3646,8 @@ var __okuBack = (function () {
     if (__okuDrawerState === 'modal') { setDrawerState('closed'); return; }
     var to = target();
     if (!to) { refresh(); return; }
-    if (to.href) { leaveTo(to.href); return; }
     clearTimeout(watch);
+    if (to.href) { leaveTo(to.href, to.own); return; }
     // A step past the first entry is refused in silence. Where the count
     // or the history is only likely, a press that moved nothing takes the
     // next way out, or takes the button away.
@@ -3627,7 +3655,7 @@ var __okuBack = (function () {
       seen = { n: seen.n, from: 0, ref: seen.ref };
       try { write(); } catch (e) { /* no history here */ }
       var other = target();
-      if (other && other.href) leaveTo(other.href); else refresh();
+      if (other && other.href) leaveTo(other.href, other.own); else refresh();
     }, DEAD_MS);
     history.go(-to.steps);
   }
