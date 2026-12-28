@@ -7094,7 +7094,8 @@ oku-chart .okc-name-no { pointer-events: none; }
 /* Over the HTML bars: two layers the size of the bars' tracks, which is
    grid column 2 less the values' room, or every column of a vertical one. */
 .bar-chart.okc-has-notes { isolation: isolate; }
-.okc-bar-notes { position: absolute; left: 0; right: var(--val-room, 0px); pointer-events: none; }
+/* The rows' own font: the room is written in em. */
+.okc-bar-notes { position: absolute; left: 0; right: var(--val-room, 0px); font: var(--okc-font-label); pointer-events: none; }
 .okc-bar-under { z-index: -1; }
 .bar-chart:not(.bar-chart-vertical) > .okc-bar-notes { grid-column: 2; }
 .bar-chart-vertical > .okc-bar-notes { grid-column: 1 / -1; right: 0; }

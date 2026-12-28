@@ -108,7 +108,7 @@ FRONT = """return [...el.querySelectorAll('.okc-series')].filter(g => g.classLis
 
 def _where(page, name, series, share=0.5):
     """A point on a line of the chart, in px of the window, on screen."""
-    page.locator(f"section:has(#{name}) svg.okc-svg").first.scroll_into_view_if_needed()
+    page.locator(f"#{name} svg.okc-svg").first.scroll_into_view_if_needed()
     return ask(
         page,
         name,
@@ -170,14 +170,14 @@ def test_a_tap_holds_another_line_until_a_tap_elsewhere(browser, dist):
             assert ask(page, "lines", FRONT) == [series]
         page.touchscreen.tap(
             *page.evaluate(
-                "() => { const r = document.querySelector('#lines + p').getBoundingClientRect(); return [r.x + 5, Math.max(120, r.y + 5)]; }"
+                "() => { const r = document.querySelector('#lines p').getBoundingClientRect(); return [r.x + 5, Math.max(120, r.y + 5)]; }"
             )
         )
         assert ask(page, "lines", FRONT) == [2]
 
 
 def test_the_keyboard_brings_a_line_forward(page):
-    page.locator("section:has(#lines) .okc-legend-chip").first.focus()
+    page.locator("#lines .okc-legend-chip").first.focus()
     first = ask(page, "lines", "+document.activeElement.dataset.seriesIdx")
     page.keyboard.press("Enter")
     assert ask(page, "lines", FRONT) == [first]
@@ -192,12 +192,12 @@ BAR_INK = "[...el.querySelectorAll('.bar-fill')].map(f => getComputedStyle(f).ba
 def test_a_bar_comes_forward_and_another_one_on_a_tap(page):
     ink = ask(page, "bars", BAR_INK)
     assert ink.count(ink[0]) == 4 and ink[2] != ink[0]
-    page.locator("section:has(#bars) .bar-fill").first.click()
+    page.locator("#bars .bar-fill").first.click()
     turned = ask(page, "bars", BAR_INK)
     assert turned[0] == ink[2] and turned[2] == ink[0]
     page.mouse.click(5, 300)
     assert ask(page, "bars", BAR_INK) == ink
-    page.locator("section:has(#bars) .bar-row").nth(1).focus()
+    page.locator("#bars .bar-row").nth(1).focus()
     page.keyboard.press("Enter")
     assert ask(page, "bars", BAR_INK)[1] == ink[2]
 
@@ -205,7 +205,7 @@ def test_a_bar_comes_forward_and_another_one_on_a_tap(page):
 def test_a_part_of_stacked_bars_or_a_whole_category(page):
     ink = ask(page, "stacked", BAR_INK)
     assert ink[0] == ink[2] != ink[1] == ink[3]
-    page.locator("section:has(#stacked) .bar-chart-legend-chip").first.click()
+    page.locator("#stacked .bar-chart-legend-chip").first.click()
     assert ask(page, "stacked", BAR_INK)[0] == ink[1]
     faded = ask(
         page, "category", "[...el.querySelectorAll('.bar-track')].map(t => +getComputedStyle(t).opacity)"
@@ -228,7 +228,7 @@ def test_a_name_nothing_carries_changes_nothing(page):
 def test_every_type_made_of_named_things_answers(page, kind):
     """The named one is in colour, the rest in the grey of everything else,
     and a click on one of the rest swaps them."""
-    colours = """const own = getComputedStyle(el), out = {};
+    colours = """const own = el.style, out = {};
       for (let i = 0; i < 60; i++) { const v = own.getPropertyValue('--okc-i' + i).trim(); if (v) out[i] = v; } return out;"""
     at = ask(page, f"x-{kind}", colours)
     other = [i for i, v in at.items() if "chart-other" in v]

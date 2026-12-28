@@ -7,6 +7,7 @@ import argparse
 import contextlib
 import json
 import os
+import re
 from pathlib import Path
 
 from oku import cli
@@ -63,7 +64,7 @@ def ask(page, name: str, js: str, arg=None):
           const el = document.getElementById(name).querySelector('oku-chart, .bar-chart');
           return new Function('el', 'arg', js)(el, arg);
         }""",
-        [name, js if "return" in js else f"return {js}", arg],
+        [name, js if re.match(r"\s*(return|const)\b", js) else f"return {js}", arg],
     )
 
 

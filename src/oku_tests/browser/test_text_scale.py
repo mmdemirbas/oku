@@ -63,7 +63,9 @@ GEOMETRY = """() => {
   };
   return {
     main: box('main'),
-    chart: box('oku-chart svg.okc-svg'),
+    // The first scatter: a line is flatter, and at 2x on this width both
+    // stand on the 230px floor a plot never goes under.
+    chart: box('#family-cartesian oku-chart svg.okc-svg') || box('oku-chart svg.okc-svg'),
     nav: box('page-nav'),
     navLink: box('.page-nav-tree a'),
     menuBtn: box('.ctrl-btn.menu-toggle'),

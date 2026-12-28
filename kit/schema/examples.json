@@ -666,9 +666,6 @@
     "bump": {
       "type": "bump",
       "title": "Top-3 cities by visits",
-      "highlight": [
-        "Berlin"
-      ],
       "categories": [
         "2020",
         "2021",
