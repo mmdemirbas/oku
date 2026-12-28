@@ -208,7 +208,10 @@ def test_no_control_covers_a_line_of_code(view, anchor):
     assert len([c for c in got["controls"] if "btn" in c["cls"]]) == 2, got["controls"]
     # Premise: the block's first line runs under the buttons' column, or a
     # short line would pass whatever the controls do.
-    assert got["reach"] >= got["column"], f"{anchor}: the first line stops short of the controls: {got}"
+    # With a pointer, a block with no language keeps its buttons in a column
+    # of their own, which no line can reach whatever its length.
+    if anchor != "plain" or touch:
+        assert got["reach"] >= got["column"], f"{anchor}: the first line stops short of the controls: {got}"
     assert not got["overlaps"], f"{anchor}: controls cover code: {got['overlaps'][:4]}"
 
 

@@ -2563,7 +2563,9 @@ Now `_hdtEnsurePreHost` gives every `.okt-pre-host` a first child,
 end, then the pre, which pads 16px on top like its bottom. The row is
 there whether the buttons are drawn or not, so the pointer bringing them
 moves nothing; it takes the host's top margin's place. Buttons are 30px
-at the desk and 44px under `(pointer: coarse)`.
+at the desk and 44px under `(pointer: coarse)`. A block with no language
+has no label to put there, so with a mouse its buttons take a column
+beside the code instead of an empty strip above it.
 
 Outside the pre too, because the pre is a scroll container: an absolute
 child of it scrolled sideways with an unwrapped line and took the label

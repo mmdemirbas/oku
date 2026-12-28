@@ -1594,6 +1594,20 @@ pre.okt-has-folds .okt-code-line:has(.okt-fold-marker.okt-folded) .okt-code-ln {
   pointer-events: none;
   transition: opacity var(--dur-2) var(--ease);
 }
+/* No language, no label: with a mouse the row held nothing until the
+   buttons came, an empty strip over the code. They stand beside the code
+   there, in a column the code does not run into. A finger's buttons are
+   always drawn, so its row is never empty and stays. */
+@media (hover: hover) {
+  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang)) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang)) > .okt-code-bar {
+    grid-area: 1 / 2; min-height: 0; align-items: flex-start; padding: 6px 6px 6px 0;
+  }
+  .okt-pre-host:not(:has(> pre > code[class*="language-"], .okt-code-lang)) > pre { grid-area: 1 / 1; padding-top: 16px; }
+}
 @media (pointer: coarse) {
   .okt-code-bar { min-height: 44px; }
   .okt-code-bar > .copy-btn, .okt-code-bar > .okt-wrap-btn { width: 44px; height: 44px; }
