@@ -191,6 +191,22 @@ def test_notes_hold_at_a_larger_text_size(browser, dist):
             assert ask(page, name, OVERLAPS) == [], name
 
 
+def test_notes_hold_on_a_sheet_of_paper(browser, dist):
+    with opened(browser, dist) as page:
+        page.emulate_media(media="print")
+        page.set_viewport_size({"width": 720, "height": 1000})
+        page.wait_for_function("() => !window.__okuBusy()")
+        for name in ("line", "bar", "column"):
+            assert ask(page, name, OVERLAPS) == [], name
+        at = ask(
+            page,
+            "bar",
+            """const tall = [...el.querySelectorAll('.bar-fill')][3].getBoundingClientRect();
+            return (el.querySelector('.okc-bar-level').getBoundingClientRect().left - tall.left) / tall.width;""",
+        )
+        assert at == pytest.approx(60 / 73, abs=0.015)
+
+
 def test_a_zoom_keeps_the_notes_with_their_points(browser, dist):
     with opened(browser, dist) as page:
         svg = page.locator("#line svg.okc-svg").first
