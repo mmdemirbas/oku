@@ -1101,6 +1101,7 @@ def _fence_close_re(opener: str) -> re.Pattern[str]:
 
 # `*Caption*` after a diagram fence, optionally `*Caption* {#id}` — the id
 # is what a `[](#id)` cross-reference names. Mirrors the renderer's copy.
+_CAPTIONED_FENCES = ("diagram", "chart", "chart-grid", "table")
 _MD_FENCE_CAPTION_RE = re.compile(r"^\*([^*].*?)\*\s*(?:\{#([^\s{}]+)\})?\s*$")
 
 # Fence tags that lift into typed v2 blocks: ```oku-<kind> with a JSON
@@ -1302,7 +1303,8 @@ def md_to_v2_page(
                     continue
                 # Italic caption convention. An image has the same one,
                 # in renderer.js: it stays in the markdown string.
-                if block.get("k") == "diagram" and "caption" not in block:
+                # A caption in the payload wins, and so does its id.
+                if block.get("k") in _CAPTIONED_FENCES and "caption" not in block:
                     k = j + 1
                     while k < n and not lines[k].strip():
                         k += 1
@@ -1310,7 +1312,7 @@ def md_to_v2_page(
                     if cap and (k + 1 >= n or not lines[k + 1].strip()):
                         block["caption"] = cap.group(1).strip()
                         if cap.group(2):
-                            block["id"] = cap.group(2)
+                            block.setdefault("id", cap.group(2))
                         j = k
                 flush()
                 if block_lines is not None:

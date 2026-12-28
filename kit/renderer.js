@@ -1255,16 +1255,16 @@
           if (eqId) typed.id = eqId[1];
         }
         if (typed) {
-          // Italic-caption convention, for a diagram as for an image
-          // (imageFigure); the other typed blocks carry `caption` in
-          // their payload.
-          if (typed.k === 'diagram' && typed.caption === undefined) {
+          // Italic-caption convention, for every figure that takes a
+          // caption, as for an image (imageFigure). One in the payload
+          // wins. Mirrors `_CAPTIONED_FENCES` in cli.py.
+          if (['diagram', 'chart', 'chart-grid', 'table'].includes(typed.k) && typed.caption === undefined) {
             let j = i;
             while (j < lines.length && !lines[j].trim()) j++;
             const cap = j < lines.length && lines[j].match(CAPTION_RE);
             if (cap && (j + 1 >= lines.length || !lines[j + 1].trim())) {
               typed.caption = cap[1].trim();
-              if (cap[2]) typed.id = cap[2];
+              if (cap[2] && !typed.id) typed.id = cap[2];
               i = j + 1;
             }
           }
