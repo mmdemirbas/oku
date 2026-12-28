@@ -11645,7 +11645,13 @@ var __okuLanding = (function () {
       return;
     }
     var el = target(), doc = document.documentElement;
-    if (el && (Math.abs(miss(el)) < 1 || window.scrollY + doc.clientHeight >= doc.scrollHeight - 2)) at = window.scrollY;
+    if (!el) return;
+    // `at` is where the glide ENDS, not where this event caught it: at the
+    // foot of the page its last two pixels came one at a time and read as
+    // the reader's own scrolling.
+    var foot = doc.scrollHeight - doc.clientHeight, off = miss(el);
+    if (window.scrollY >= foot - 2) at = foot;
+    else if (Math.abs(off) < 1) at = window.scrollY + off;
   }, { passive: true });
 
   /* The address says which section is being read; the history entry says
