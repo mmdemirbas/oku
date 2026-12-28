@@ -23,6 +23,7 @@ import contextlib
 import http.server
 import io
 import json
+import re
 import threading
 
 import pytest
@@ -85,11 +86,12 @@ def examples_url(tmp_path_factory):
     d = tmp_path_factory.mktemp("spec-examples")
     (d / "_oku").symlink_to(KIT, target_is_directory=True)
     (d / "kit.json").write_text(json.dumps({"name": "probe", "accent": "teal"}), encoding="utf-8")
-    # `image`'s example points at a neighbouring file. Without it the page
+    # `image`'s example points at neighbouring files. Without them the page
     # renders a broken image and the failure reads as a kit defect; at 1x1
     # it renders a real image with no area, which fails the same
     # assertion for a reason that has nothing to do with the kit.
-    (d / "diagram.png").write_bytes(_png(240, 140))
+    for name in set(re.findall(r"\]\(([\w-]+\.png)\)", EXAMPLES["markdown"]["image"])):
+        (d / name).write_bytes(_png(240, 140))
     manifest = {"schema_version": 1, "root": ".", "pages": []}
     for group, names in GROUPS.items():
         (d / f"{group}.md").write_text(_page_source(names, group), encoding="utf-8")
