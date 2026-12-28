@@ -18842,62 +18842,66 @@ function __okuLitMarker(svg, ref, colour) {
 }
 
 /* Draw one path on the svg, or the whole drawing for null. Returns the
- * client rect of what is lit, null when nothing is. */
+ * client rect of what is lit, null when nothing is. Everything is measured
+ * before anything is written: a rect read after a write lays the page out
+ * again, and a frame is asked about every part of the drawing. */
 function __okuPaintStep(svg, index, path) {
+  var lit = path && __okuStepParts(index, path);
+  // A path that names nothing here dims nothing: `oku check` says why.
+  if (lit && !(lit.boxes.length || lit.lines.length)) lit = null;
+  var state = new Map(), box = null, heads = [];
+  if (lit) {
+    index.units.forEach(function (el) { state.set(el, 'off'); });
+    lit.boxes.concat(lit.words).forEach(function (el) { state.set(el, 'lit'); });
+    lit.lines.forEach(function (el) { state.set(el, 'line'); });
+    // A participant's line runs the drawing's height: the message is what
+    // a loop holds and what the reader is taken to.
+    var inside = index.kind === 'sequence' ? lit.lines : lit.boxes;
+    var rects = new Map();
+    (index.frames.length ? index.units : []).concat(inside, lit.lines).forEach(function (el) {
+      if (!rects.has(el)) rects.set(el, el.getBoundingClientRect());
+    });
+    /* A frame round something lit is where it stands, so it does not step
+       back; and a frame that is itself lit brings what stands wholly in it
+       (an arrow leaving it does not). Asked of the drawing, which is the
+       one thing every type has. */
+    index.frames.forEach(function (frame) {
+      var r = rects.get(frame);
+      if (state.get(frame) === 'lit') {
+        index.units.forEach(function (el) {
+          var e = rects.get(el);
+          if (state.get(el) === 'off' && e.left >= r.left - 2 && e.right <= r.right + 2 && e.top >= r.top - 2 && e.bottom <= r.bottom + 2) state.set(el, 'around');
+        });
+      } else if (inside.some(function (el) {
+        var e = rects.get(el), x = (e.left + e.right) / 2, y = (e.top + e.bottom) / 2;
+        return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
+      })) state.set(frame, 'around');
+    });
+    inside.concat(lit.lines).forEach(function (el) {
+      var r = rects.get(el);
+      if (!r.width && !r.height) return;
+      box = box ? { left: Math.min(box.left, r.left), right: Math.max(box.right, r.right), top: Math.min(box.top, r.top), bottom: Math.max(box.bottom, r.bottom) }
+        : { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
+    });
+    var colour = getComputedStyle(svg).getPropertyValue('--accent').trim();
+    lit.lines.concat(lit.words).forEach(function (el) {
+      ['marker-start', 'marker-end'].forEach(function (m) {
+        // The plain head: this line may be wearing the lit one already.
+        var ref = el['__' + m] || el.getAttribute(m);
+        if (ref) heads.push([el, m, ref, __okuLitMarker(svg, ref, colour)]);
+      });
+    });
+  }
   Array.prototype.forEach.call(svg.querySelectorAll('[data-okd-step]'), function (el) {
-    el.removeAttribute('data-okd-step');
+    if (!state.has(el)) el.removeAttribute('data-okd-step');
     ['marker-start', 'marker-end'].forEach(function (m) {
       if (el['__' + m]) { el.setAttribute(m, el['__' + m]); el['__' + m] = ''; }
     });
   });
-  svg.removeAttribute('data-okd-stepping');
-  var lit = path && __okuStepParts(index, path);
-  // A path that names nothing here dims nothing: `oku check` says why.
-  if (!lit || !(lit.boxes.length || lit.lines.length)) return null;
-  svg.setAttribute('data-okd-stepping', index.kind);
-  index.units.forEach(function (el) { el.setAttribute('data-okd-step', 'off'); });
-  lit.boxes.concat(lit.words).forEach(function (el) { el.setAttribute('data-okd-step', 'lit'); });
-  var colour = getComputedStyle(svg).getPropertyValue('--accent').trim();
-  lit.lines.concat(lit.words).forEach(function (el) {
-    if (lit.lines.indexOf(el) >= 0) el.setAttribute('data-okd-step', 'line');
-    ['marker-start', 'marker-end'].forEach(function (m) {
-      var ref = el.getAttribute(m);
-      if (!ref) return;
-      el['__' + m] = ref;
-      el.setAttribute(m, __okuLitMarker(svg, ref, colour));
-    });
-  });
-  /* A frame round something lit is where it stands, so it does not step
-     back; and a frame that is itself lit brings what is in it. Asked of
-     the drawing, which is the one thing every type has. */
-  var middle = function (el) { var r = el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
-  var holds = function (frame, el) {
-    var r = frame.getBoundingClientRect(), p = middle(el);
-    return el !== frame && p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
-  };
-  // What a lit frame brings stands wholly in it: an arrow leaving it is not
-  // what it holds.
-  var whole = function (frame, el) {
-    var r = frame.getBoundingClientRect(), e = el.getBoundingClientRect();
-    return el !== frame && e.left >= r.left - 2 && e.right <= r.right + 2 && e.top >= r.top - 2 && e.bottom <= r.bottom + 2;
-  };
-  var inside = index.kind === 'sequence' ? lit.lines : lit.boxes;
-  index.frames.forEach(function (frame) {
-    if (frame.getAttribute('data-okd-step') === 'lit') {
-      index.units.forEach(function (el) {
-        if (el.getAttribute('data-okd-step') === 'off' && whole(frame, el)) el.setAttribute('data-okd-step', 'around');
-      });
-    } else if (inside.some(function (el) { return holds(frame, el); })) frame.setAttribute('data-okd-step', 'around');
-  });
-  var box = null;
-  // A participant's line runs the drawing's height: the message is what
-  // the reader is taken to.
-  inside.concat(lit.lines).forEach(function (el) {
-    var r = el.getBoundingClientRect();
-    if (!r.width && !r.height) return;
-    box = box ? { left: Math.min(box.left, r.left), right: Math.max(box.right, r.right), top: Math.min(box.top, r.top), bottom: Math.max(box.bottom, r.bottom) }
-      : { left: r.left, right: r.right, top: r.top, bottom: r.bottom };
-  });
+  state.forEach(function (v, el) { if (el.getAttribute('data-okd-step') !== v) el.setAttribute('data-okd-step', v); });
+  heads.forEach(function (h) { h[0]['__' + h[1]] = h[2]; h[0].setAttribute(h[1], h[3]); });
+  if (lit) svg.setAttribute('data-okd-stepping', index.kind);
+  else svg.removeAttribute('data-okd-stepping');
   return box;
 }
 
