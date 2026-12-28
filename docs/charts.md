@@ -239,7 +239,7 @@ One row per item; each row carries a `[low, high]` interval drawn as a horizonta
 
 ### type: pareto {#chart-pareto}
 
-Bars sorted descending by `value` + a cumulative-percentage line on a secondary axis. The classic 80/20 reading shape — surfaces "the top N causes account for 80% of the total" in operations, defect root-cause audits, support-ticket triage. The renderer sorts rows for you; the dashed 80% guide reads against the right-hand percentage axis.
+Bars sorted descending by `value` + a cumulative-percentage line on the same axis. The classic 80/20 reading shape — surfaces "the top N causes account for 80% of the total" in operations, defect root-cause audits, support-ticket triage. The renderer sorts rows for you; the dashed 80% guide reads against the percentage axis. The largest bar has its number at every width.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"chart\",\n  \"type\": \"pareto\",\n  \"title\": \"Support tickets by category (last 30 d)\",\n  \"rows\": [\n    { \"label\": \"auth\",     \"value\": 142 },\n    { \"label\": \"billing\",  \"value\":  88 },\n    { \"label\": \"latency\",  \"value\":  72 },\n    { \"label\": \"ui-bug\",   \"value\":  46 },\n    { \"label\": \"data\",     \"value\":  28 },\n    { \"label\": \"feature\",  \"value\":  18 },\n    { \"label\": \"other\",    \"value\":  12, \"color\": \"muted\" }\n  ]\n}","lang":"json"},"output":{"type":"pareto","title":"Support tickets by category (last 30 d)","rows":[{"label":"auth","value":142},{"label":"billing","value":88},{"label":"latency","value":72},{"label":"ui-bug","value":46},{"label":"data","value":28},{"label":"feature","value":18},{"label":"other","value":12,"color":"muted"}],"k":"chart"}}

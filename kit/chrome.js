@@ -13949,15 +13949,31 @@ class OkuChart extends HTMLElement {
     if (!(total > 0)) return;
     var cum = rows.map(function (r) { sum += val(r); return sum / total * 100; });
     var names = rows.map(function (r, i) { return r.label || '#' + (i + 1); });
-    var f = this._columnFrame(names, { values: [0, 100], zero: true, names: true, ticks: [0, 20, 40, 60, 80, 100], tickText: function (v) { return v + '%'; }, top: 12 });
+    var f = this._columnFrame(names, { values: [0, 100], zero: true, names: true, ticks: [0, 20, 40, 60, 80, 100], tickText: function (v) { return v + '%'; }, top: 18 });
     var parts = [this._open(f.W, f.H, 'okc-pareto', 'Pareto'), f.axis, f.names], bw = markSize(Math.min(f.colW - Math.min(6, f.colW / 4), 84));
     parts.push('<line x1="' + f.left + '" y1="' + f.sy(80).toFixed(1) + '" x2="' + f.right + '" y2="' + f.sy(80).toFixed(1) + '" class="okc-pareto-80"/>');
+    function lineAt(x) {
+      var k = Math.max(0, Math.min(rows.length - 2, Math.floor((x - f.mid(0)) / f.colW))), next = cum[k + 1] === undefined ? cum[k] : cum[k + 1];
+      return f.sy(cum[k] + (next - cum[k]) * Math.max(0, Math.min(1, (x - f.mid(k)) / f.colW)));
+    }
+    /* Where a bar's number goes: over the bar if the line leaves room, else
+       inside it, else nowhere. The line starts ON the first bar, so that
+       number has no room over the bar; where the bar is too narrow to hold
+       it, it goes above the line, which is all there is above that bar. */
+    var last = null;
+    function number(i, cx, y, h, word) {
+      var w = okuTextW(word, 'value'), over = y - 7, at = null;
+      var fits = w <= 2 * f.colW - bw - 2 && !(last && Math.abs(last.y - over) < 14 && cx - w / 2 < last.end + 3);
+      if (i && fits && f.sy(cum[i]) < y - 26 && lineAt(cx - w / 2) < over - 14) at = { y: over };
+      else if (w <= bw - 6 && h > 34) at = { y: y + 24, inside: true };
+      else if (!i) at = { y: Math.min(over, lineAt(cx + w / 2) - 5) };
+      if (at && !at.inside) last = { y: at.y, end: cx + w / 2 };
+      return at;
+    }
     rows.forEach(function (r, i) {
-      var v = val(r), h = markSize(f.foot - f.sy(v / total * 100)), cx = f.mid(i), word = fmtNum(v), y = f.foot - h;
-      // Its number over the bar, unless the line passes there.
-      var clear = i > 0 && f.sy(cum[i]) < y - 26;
+      var v = val(r), h = markSize(f.foot - f.sy(v / total * 100)), cx = f.mid(i), word = fmtNum(v), y = f.foot - h, at = number(i, cx, y, h, word);
       parts.push('<g class="okc-hl-group"><path d="' + okuBar(cx - bw / 2, y, bw, h, 'top') + '" fill="' + __okuPickColor(r.color, 0) + '" class="okc-pareto-bar" tabindex="0" data-hover-payload="' + escapeXml(JSON.stringify({ label: names[i], kv: [{ kit: 'value', v: fmtReading(v) }, { kit: 'cumulative', v: Math.round(cum[i]) + '%' }] })) + '">' + okuReadingTitle('{0} · {1} · cum {2}%', names[i], fmtReading(v), Math.round(cum[i])) + '</path>' +
-        (okuTextW(word, 'value') <= (clear ? f.colW - 2 : bw - 6) && (clear || h > 34) ? '<text x="' + cx.toFixed(1) + '" y="' + (clear ? y - 7 : y + 24).toFixed(1) + '" text-anchor="middle" class="okc-value' + (clear ? '' : ' okc-ink') + '" pointer-events="none">' + escapeXml(word) + '</text>' : '') + '</g>');
+        (at ? '<text x="' + cx.toFixed(1) + '" y="' + at.y.toFixed(1) + '" text-anchor="middle" class="okc-value' + (at.inside ? ' okc-ink' : '') + '" pointer-events="none">' + escapeXml(word) + '</text>' : '') + '</g>');
     });
     parts.push('<path d="' + cum.map(function (c, i) { return (i ? 'L ' : 'M ') + f.mid(i).toFixed(1) + ' ' + f.sy(c).toFixed(1); }).join(' ') + '" class="okc-pareto-line"/>');
     cum.forEach(function (c, i) {

@@ -239,7 +239,7 @@ Ortak bir kategori sütununun iki yanına açılan, birbirinden uzaklaşan iki y
 
 ### type: pareto {#chart-pareto}
 
-`value` alanına göre azalan sırada çubuklar + ikincil eksende birikimli yüzde çizgisi. Klasik 80/20 okuma biçimi — işletme, hata kök-neden denetimleri ve destek kaydı ayıklamasında "ilk N neden toplamın %80'ini açıklıyor" bulgusunu öne çıkarır. Satırları renderer sizin için sıralar; kesikli %80 kılavuzu sağdaki yüzde eksenine göre okunur.
+`value` alanına göre azalan sırada çubuklar + aynı eksende birikimli yüzde çizgisi. Klasik 80/20 okuma biçimi — işletme, hata kök-neden denetimleri ve destek kaydı ayıklamasında "ilk N neden toplamın %80'ini açıklıyor" bulgusunu öne çıkarır. Satırları renderer sizin için sıralar; kesikli %80 kılavuzu yüzde eksenine göre okunur. En büyük çubuğun sayısı her genişlikte yazılıdır.
 
 ```oku-example
 {"code":{"k":"code","src":"{\n  \"kind\": \"chart\",\n  \"type\": \"pareto\",\n  \"title\": \"Support tickets by category (last 30 d)\",\n  \"rows\": [\n    { \"label\": \"auth\",     \"value\": 142 },\n    { \"label\": \"billing\",  \"value\":  88 },\n    { \"label\": \"latency\",  \"value\":  72 },\n    { \"label\": \"ui-bug\",   \"value\":  46 },\n    { \"label\": \"data\",     \"value\":  28 },\n    { \"label\": \"feature\",  \"value\":  18 },\n    { \"label\": \"other\",    \"value\":  12, \"color\": \"muted\" }\n  ]\n}","lang":"json"},"output":{"type":"pareto","title":"Kategoriye göre destek kayıtları (son 30 gün)","rows":[{"label":"kimlik doğrulama","value":142},{"label":"faturalama","value":88},{"label":"gecikme","value":72},{"label":"arayüz hatası","value":46},{"label":"veri","value":28},{"label":"özellik","value":18},{"label":"diğer","value":12,"color":"muted"}],"k":"chart"}}
