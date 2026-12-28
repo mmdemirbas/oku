@@ -847,7 +847,8 @@ class TestPayloadBudget:
     # Then by what that round had left open: any wide diagram that scrolls and
     # fades on a phone, comments that leave with their markers, a caption
     # line under every figure's fence: 1,626,485.
-    KIT_BUDGET_BYTES = 1_626_500
+    # Then by the way back out of a page (`__okuBack`): 1,639,254.
+    KIT_BUDGET_BYTES = 1_639_300
     # Raised from 1,500,400 by drawing a diagram only from a measurement
     # taken with a layout (`_draw`, `__okuDrewBlind`): 812 bytes of kit
     # measured against 184af78, most of it code; the reasoning is in
