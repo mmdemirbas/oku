@@ -106,7 +106,8 @@ def test_every_note_is_there_in_words_or_as_a_number(page, name):
     if page.kind == "phone" or name == "grid":
         assert got["seen"] and got["numbers"] == [str(i + 1) for i in range(len(want))]
     else:
-        assert not got["seen"] and not got["numbers"]
+        boxes = "[...el.querySelectorAll('.bar-track, .bar-value, .okc-bar-note, .okc-bar-no')].map(e => { const b = e.getBoundingClientRect(); return [e.className, b.x, b.y, b.width, b.height].join(' '); }).concat(el.style.cssText)"
+        assert not got["seen"] and not got["numbers"], ask(page, name, boxes)
         assert got["words"] == sorted([*want, *(["Forecast"] if name == "log" else [])])
 
 
