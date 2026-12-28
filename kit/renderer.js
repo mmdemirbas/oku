@@ -1068,6 +1068,7 @@
   // src/oku/cli.py so a fence renders identically whether the page
   // arrived as .md (lifted at build time) or as a fence inside a v2
   // markdown string (lifted here).
+  const STORY_FIELDS = ['forecast_from'];
   const FENCE_KINDS = ['chart', 'chart-grid', 'table', 'kpi-grid', 'step-flow',
     'timeline', 'compare-grid', 'insight', 'example', 'live-snippet', 'annotated-code', 'diagram', 'info-tip',
     'copy', 'references'];
@@ -3706,6 +3707,7 @@
         const point = { x: typeof xv === 'string' && /^\d{4}-\d{2}(-|$)/.test(xv.trim()) ? xv : +xv, y: +rec[yField] };
         if (sizeField  && rec[sizeField]  != null) point.size  = +rec[sizeField];
         if (labelField && rec[labelField] != null) point.label = String(rec[labelField]);
+        if (rec.lo != null && rec.hi != null) { point.lo = +rec.lo; point.hi = +rec.hi; }
         series.get(seriesKey).data.push(point);
       });
       const out = Object.assign({}, block);
@@ -3805,6 +3807,8 @@
       if (block.x_label) el.setAttribute('x-label', block.x_label);
       if (block.y_label) el.setAttribute('y-label', block.y_label);
       if (block.curve) el.setAttribute('curve', String(block.curve));
+      if (block.y_scale) el.setAttribute('y-scale', String(block.y_scale));
+      this._chartStory(el, block);
       const data = document.createElement('script');
       data.type = 'application/json';
       data.textContent = JSON.stringify(block.series || []);
@@ -3873,6 +3877,19 @@
         el.appendChild(x);
       }
       return el;
+    }
+
+    /* What the author says about a figure rather than in its data. One
+       script on the host, read by chrome.js (`okuChartData`). */
+    _chartStory(host, block) {
+      const story = {};
+      STORY_FIELDS.forEach((f) => { if (block[f] !== undefined) story[f] = block[f]; });
+      if (!Object.keys(story).length) return;
+      const x = document.createElement('script');
+      x.type = 'application/json';
+      x.setAttribute('data-extras', 'story');
+      x.textContent = JSON.stringify(story);
+      host.appendChild(x);
     }
 
     _renderMultiBars(block, mode) {
