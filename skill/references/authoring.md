@@ -94,6 +94,8 @@ carry a count of primitives in prose: it goes stale the day one lands.
 when it finds a span naming a file that is really there, and **`oku
 check --fix` rewrites every one of them** — in prose, in GFM cells
 and inside `oku-*` payloads alike (`oku done` applies the same rewrite).
+A name secrets are kept under (`.env`, a key file) stays a code span:
+a chip would carry its content into the page.
 Reach for the chip while
 writing; run `--fix` over a page you have converted from somewhere
 else. The path resolves against the page's directory first, then
@@ -109,6 +111,7 @@ preview, opens the file on a click (markdown in the kit's viewer,
 images and video inline, anything else as highlighted source) and copies
 the path. `oku spec filepath` prints the syntax with a note on when to
 reach for it. Registry ids in `#g/` and `#x/` links may contain spaces.
+A `.csv` separated by `;`, as a Turkish Excel writes it, is read too.
 A markdown file a chip opens may hold `{"src":"data/x.csv"}` tables and
 charts of its own: the build carries those rows too, resolved beside
 that file.

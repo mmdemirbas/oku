@@ -71,7 +71,7 @@ Failure recovery rules:
   AND each cell's `{ values: [...], value: "display text" }`. The
   pipe-separated-string shape is invalid.
 - `engine` is NOT a valid key on `diagram` blocks — Mermaid is the
-  only engine; just pass `source: "..."`.
+  only engine; just pass `src: "..."`.
 - `info-tip.content` must be a **block array**, never a bare string —
   the linter says so (`'…' is not of type 'array'`). The schema covers
   the shape and cannot cover the render: a disclosure that drops its

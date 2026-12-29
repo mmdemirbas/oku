@@ -66,7 +66,7 @@ by what the primitive **encodes**.
 | Fence | The relationship it carries | Reach for it when |
 |---|---|---|
 | `oku-chart` | magnitude, distribution, change over time, part-to-whole, correlation | Any set of numbers that share a unit. ~50 types; `bar` and `plot` cover most cases. |
-| `oku-chart-grid` | the same shape repeated across N groups | Small multiples — one chart per region, per engine, per week. |
+| `oku-chart-grid` | the same shape repeated across N groups | Small multiples — one chart per region, per engine, per week. The panels share one scale; `"scales":"separate"` when their units differ. |
 | `oku-table` | a matrix — N things × M attributes | More than three parallel things with the same fields. Every table, a GFM one included, gains filter, sort, group-by and card/board views. |
 | `oku-compare-grid` | two or more options weighed side by side | A decision with alternatives. `verdict` marks the winner; `accent` colours the card. `preview: true` turns a grid of in-page links into a picker — each card shows a silhouette of the figure it points at, cloned from the render so it cannot drift. |
 | `oku-step-flow` | ordered stages, or unordered parallel options | A pipeline, a procedure, a migration. `ordered: false` for a 2-up grid of links with no implied sequence. |
@@ -74,7 +74,7 @@ by what the primitive **encodes**.
 | `oku-kpi-grid` | headline numbers, no shared axis | Two to four figures that open a section — and know that this is a tier-three shape: nothing is encoded, adjacency is not comparison. Values that share a unit belong in a chart. |
 | `mermaid` | topology, sequence, state, containment, timing | Any diagram. Mermaid computes positions and avoids label collision; prefer it over hand-drawn SVG. |
 | `oku-info-tip` | detail the curious 5% want and the rest do not | A `<details>` disclosure. Keeps a long aside off the main line. |
-| `oku-diagram` | the same, with a caption | When the figure needs a caption line. A plain `mermaid` fence with an italic line under it produces the same thing. |
+| `oku-diagram` | the same, with steps or a caption | When the reader should follow it step by step (`steps`). For a caption alone, a plain `mermaid` fence with an italic line under it does. |
 | `oku-annotated-code` | a line of code and the reason for it | Walking through an implementation. Numbered markers in the source pair with a side panel. |
 | `oku-example` | input beside its rendered output | Documenting a format. This is how `docs/reference.md` shows every primitive. |
 | `oku-copy` | text the reader will paste elsewhere, and what it replaces | Pointed edits to a document someone else owns. Three clipboard formats off one source — markdown verbatim, plain, rich — and `before` adds a word-level diff so the edit is visible rather than inferred. |
@@ -92,8 +92,9 @@ a `caption` or an `id` is "Figure N"; a table with either is "Table N",
 each counted in document order. A link with no words, `[](#id)`, writes
 the number (or a section's title), so a reference stays right when a
 figure is inserted above it. In a payload the figure takes `"id"` and
-`"caption"`; under a mermaid fence the italic caption line takes the id:
-`*The pipeline.* {#flow}`.
+`"caption"`; an italic line right under a mermaid, chart, chart-grid,
+table or diagram fence, or under an image, is the caption and takes the
+id: `*The pipeline.* {#flow}`.
 
 **Numbers on equations.** A display formula is numbered only when it has
 an id, written in the info string: ```` ```math {#eq-energy} ````. It

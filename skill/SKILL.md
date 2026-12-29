@@ -59,14 +59,17 @@ Lead paragraph, full GFM. The title is the front matter's — no `# H1`.
 flowchart LR
   A --> B
 ```
-*An italic line right after a mermaid fence is its caption.* {#flow}
+*An italic line right after a figure's fence or an image is its caption.* {#flow}
 ````
 
 - `##` opens a section (TOC, rail); `###` inside it; never deeper than H4.
 - A typed fence holds ONE JSON object. Charts and tables colour
-  themselves: leave `color` out unless `oku spec` shows it there.
+  themselves: leave `color` out unless it states a status (over budget,
+  at risk), never to tell categories apart.
 - A data table is a plain GFM table: filter, sort, group-by on any
-  column and card / list views come free, nothing to configure. Long
+  column and card / list views come free, nothing to configure. The kit
+  aligns numbers and marks known levels, states and yes/no: do neither
+  by hand, and keep one unit per column. Long
   rows live in a .csv / .tsv / .json beside the page:
   `{"src":"data/x.csv"}` in `oku-table` or `oku-chart` (`oku spec data`).
   `oku-table` inline only for chip-filter columns or titled row groups.
@@ -82,7 +85,8 @@ flowchart LR
   wherever you would have put a path in a code span (tables too).
   Glossary and sources: `[term](#g/id)`, `[label](#x/id)`.
 - Only `title` and `summary` in front matter; `oku spec front-matter`
-  lists the rest. Reading time, dates and the accent are derived.
+  lists the rest. Reading time, dates and the accent are derived. A
+  report adds up to five `facts: Status=Solved; Owner=Depot`.
 
 ## Visual first — the judgement no check makes
 
@@ -107,10 +111,29 @@ richer than nine paragraphs. On a scatter, label only the few points the
 text names; the table carries every value, and 40 labels drift off their
 dots and are unreadable on a phone.
 
+**Let the figure say why.** Each of these is a field or a line, not a
+figure of its own; reach for one when its case is there:
+
+- A chart: `annotate` for what happened (an event, a target, a period),
+  `highlight` for the one the text is about, `source` for where the
+  numbers come from. Dates go into `x` as ISO dates; `y_scale` when the
+  values span more than two powers of ten; `forecast_from` where
+  measurement ends and estimate begins (`oku spec chart-fields`).
+- A table: `"show":"bar"` on a header when the size matters,
+  `"show":"line"` with a list of numbers per cell when the course does.
+- A diagram of more than about six boxes whose order matters:
+  `oku-diagram` with `steps`, a `path` and one sentence each.
+- One place in two states: `![Before | …](a.png)` and
+  `![After | …](b.png)` on consecutive lines open a slider. Other images
+  on consecutive lines stand side by side.
+- Code: `title="src/app.py" {3-5}` in the info string when the text names
+  a file or lines; a change is `diff lang=python`; a note on one line is
+  `oku-annotated-code` with `"notes":"under"`.
+
 | Fence | Carries |
 |---|---|
 | `oku-chart` | magnitude, change, distribution, part-to-whole, correlation (`bar`, `line`, `scatter`… `oku spec` lists all) |
-| `oku-chart-grid` | one chart shape repeated across groups |
+| `oku-chart-grid` | one chart shape repeated across groups, on one shared scale (`"scales":"separate"` when units differ) |
 | GFM table / `oku-table` | N × M; see the table rule above |
 | `oku-compare-grid` | options weighed side by side; `verdict` marks the pick |
 | `oku-step-flow` / `oku-timeline` | ordered stages / what happened when, with status |
@@ -123,7 +146,8 @@ dots and are unreadable on a phone.
 ## What you never write
 
 - Chrome, a stylesheet, a `:root` block or a per-page accent. Theme,
-  TOC, search, rail, code line numbers, lightbox and print are the kit's.
+  TOC, search, rail, code line numbers, lightbox, print and the back
+  button are the kit's; no "back to index" link at the top.
 - An HTML island (a block tag at column 0) when a primitive fits. When
   none does, read `references/islands.md` first: an island's own colours
   come from kit variables, never hex.
@@ -140,6 +164,7 @@ follow-up questions in an FAQ.
 
 ## Also there when a page needs it
 
+- `oku pdf <page>.md` prints the page to a PDF.
 - `oku build --changes-since <rev>` marks the blocks changed since a git
   revision, for a reader reviewing an update.
 
