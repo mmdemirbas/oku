@@ -156,6 +156,9 @@ def main() -> int:
     a = ap.parse_args()
     global SITE
     SITE = OUT / a.site
+    # emptied below: an absolute path, `..` or an empty name would empty another folder
+    if SITE.resolve().parent != OUT.resolve():
+        ap.error(f"--site is the name of one folder in {OUT}, not {a.site!r}")
     if SITE.exists():
         shutil.rmtree(SITE)
     SITE.mkdir(parents=True)
